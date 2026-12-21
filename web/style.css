@@ -1,0 +1,156 @@
+* { box-sizing: border-box }
+:root {
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: #20332f;
+  background: #fcfbf8;
+  --pine: #17634f;
+  --muted: #64736e;
+  --line: #e3e7e1;
+  --shadow: 0 10px 40px #233f3210, 0 2px 6px #233f3205;
+}
+body, h1, h2, p, pre, dl, dd { margin: 0 }
+button, textarea, input { color: inherit; font: inherit }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+  transition: background .15s;
+}
+button:hover:not(:disabled) { background: #e4ede7 }
+button:disabled { cursor: default; opacity: .55 }
+button:focus-visible, summary:focus-visible { outline: 3px solid #7ebba6; outline-offset: 2px }
+svg { flex-shrink: 0 }
+small, p, footer { color: var(--muted); line-height: 1.7 }
+small { display: block; font-size: 12px }
+footer, .tags, .tags span, .sidehead, .brand, .brand span, .tools, .tools span, .recent, .profile, header,
+header span, .reply, .cardfoot, .cardfoot span, .token { display: flex; align-items: center; gap: 7px }
+footer { font-size: 13px; justify-content: center }
+[role=alert], .historyError { color: #aa432c; font-size: 14px; margin-top: 14px }
+.primary {
+  background: var(--pine);
+  color: white;
+  padding: 0 18px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.primary:hover:not(:disabled) { background: #104e3e }
+.brand { gap: 10px; letter-spacing: -.65px; font: 700 22px system-ui, sans-serif }
+.brand span { color: #fff; background: var(--pine); border-radius: 11px; height: 35px; width: 35px; justify-content: center }
+
+.welcome {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 24px;
+  min-height: 100dvh;
+  padding: 20px;
+  background: radial-gradient(ellipse at 22% 16%, #e6f1e6, transparent 62%),
+              radial-gradient(ellipse at 90% 85%, #f9f0dc, transparent 55%);
+}
+.login {
+  width: min(100%, 416px);
+  border: 1px solid var(--line);
+  background: #ffffffed;
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  padding: clamp(24px, 6vw, 40px);
+  font-size: 14px;
+}
+.login h1 { margin: 36px 0 6px; font-size: 26px }
+.login label { display: block; font-weight: 600; margin: 28px 0 9px }
+.token { border: 1px solid #d6ddd8; color: var(--muted); padding: 0 14px; border-radius: 11px }
+.token input { width: 100%; min-width: 0; background: transparent; border: 0; outline: 0; padding: 14px 5px; font-size: 16px }
+.login .primary { width: 100%; margin: 17px 0 }
+.workspace { display: grid; grid-template-columns: 268px 1fr; height: 100dvh; overflow: hidden }
+aside { display: flex; flex-direction: column; padding: 0 18px; background: #f1f4ee; border-right: 1px solid var(--line) }
+.sidehead { padding: 0 8px; height: 84px; justify-content: space-between }
+.new {
+  background: #fff;
+  min-height: 45px;
+  border: 1px solid #dce3da;
+  color: var(--pine);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 2px 4px #25483005;
+}
+.recent { margin: 32px 10px 12px; color: var(--muted); font-size: 13px }
+nav { flex: 1; overflow: auto }
+nav > small { margin: 12px 10px; color: #77827d }
+nav button { text-align: left; font-size: 14px; width: 100%; gap: 10px; justify-content: start; padding: 11px 10px }
+nav button span { overflow: hidden }
+nav button strong { display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-weight: 500 }
+nav button small { margin-top: 3px }
+nav button[aria-current] { background: #dceae0; color: #154f40 }
+.profile { border-top: 1px solid #dce3da; padding: 18px 4px; font-size: 14px; gap: 11px; font-weight: 600 }
+.profile small { font-weight: 400; margin-top: 2px }
+.avatar { display: grid; place-items: center; height: 37px; width: 37px; border-radius: 50%; background: #d7e6d9; color: #185744 }
+.profile button { margin-left: auto; color: var(--muted) }
+.mobile, .shade { display: none }
+.room, aside { min-width: 0; min-height: 0 }
+.room { display: flex; flex-direction: column; overflow-y: auto }
+header { padding: 0 32px; min-height: 70px; gap: 10px; border-bottom: 1px solid #eeeee8 }
+header h1 { font-size: 17px; font-weight: 600 }
+header svg { color: var(--pine) }
+header span { margin-left: auto; color: var(--muted); font-size: 13px; gap: 5px }
+.compose, .thread { width: min(700px, 100% - 64px); margin: 0 auto }
+.compose { text-align: center; margin-block: auto; padding: 36px 0 max(48px, 12vh) }
+.paper { width: 132px }
+.compose h2 { font-size: clamp(24px, 3vw, 30px); margin: 16px 0 10px; letter-spacing: .4px }
+.compose p { font-size: 15px }
+.compose form, article { background: white; border: 1px solid #dce2db; border-radius: 20px; box-shadow: var(--shadow) }
+.compose form { margin: 32px 0 0; padding: 21px 20px 17px }
+.compose form:focus-within, .token:focus-within { border-color: #6f9c87; box-shadow: 0 0 0 3px #26745510, var(--shadow) }
+textarea { resize: vertical; border: 0; outline: 0; width: 100%; min-height: 114px; font-size: 16px; line-height: 1.8; background: transparent }
+textarea::placeholder { color: #89918d }
+.tools { justify-content: space-between; padding-top: 12px }
+.tools span { color: var(--muted); font-size: 13px }
+.tools span svg { color: var(--pine) }
+.compose footer { margin-top: 18px }
+.thread { padding: 30px 0 64px; overflow-wrap: anywhere }
+.timestamp { color: var(--muted); font-size: 12px; text-align: center; margin-bottom: 22px }
+.message { width: fit-content; max-width: 86%; margin-left: auto; padding: 14px 20px; background: #deeee2; border-radius: 17px 4px 17px 17px }
+.message, pre { white-space: pre-wrap; font: inherit; line-height: 1.85 }
+.message:focus { outline: 2px solid #69a38a; outline-offset: 4px }
+.reply { font-size: 14px; margin: 32px 0 14px; color: var(--pine) }
+article { padding: 26px 30px 16px }
+.tags { gap: 10px; font-size: 13px; color: var(--pine) }
+.tags span:first-of-type { padding: 3px 7px; background: #e6f2eb; font-weight: 600; border-radius: 6px }
+article h2 { font-size: 23px; margin: 23px 0 13px }
+pre { line-height: 2.1 }
+.cardfoot { justify-content: space-between; border-top: 1px solid var(--line); margin-top: 28px; padding-top: 12px; color: var(--pine); font-size: 14px }
+.cardfoot span { font-size: 13px; color: var(--muted) }
+details { font-size: 13px; color: var(--muted); margin: 20px 4px 0 }
+summary { cursor: pointer; width: fit-content; padding: 5px 0 }
+dl div { display: grid; grid-template-columns: 44px 1fr; margin-top: 8px }
+dd { font: 12px/1.6 monospace }
+@media (max-width: 760px) {
+  .workspace { display: flex }
+  .room { flex: 1 }
+  .chatIcon { display: none }
+  .mobile { display: flex }
+  aside { display: none; position: fixed; inset: 0 auto 0 0; z-index: 2; width: min(82vw, 300px) }
+  aside.open { display: flex }
+  .shade, .shade:hover:not(:disabled) { display: block; z-index: 1; position: fixed; inset: 0; background: #19332a4a; border-radius: 0 }
+  header { min-height: 60px; padding: 0 16px 0 9px; gap: 6px }
+  header h1 { font-size: 16px }
+  .compose, .thread { width: calc(100% - 32px) }
+  .paper { width: 110px }
+  .compose p { font-size: 14px; margin-inline: auto }
+  .compose form { margin-top: 25px; padding: 14px }
+  textarea { min-height: 132px }
+  .tools span, .compose footer { font-size: 12px; gap: 4px }
+  .tools button { padding: 0 12px; font-size: 14px }
+  .thread { padding-top: 22px }
+  .message, pre { font-size: 15px }
+  article { padding: 20px 18px 10px }
+  article h2 { font-size: 20px; margin-top: 18px }
+  .cardfoot { margin-top: 18px }
+  .profile { padding-bottom: max(18px, env(safe-area-inset-bottom)) }
+}

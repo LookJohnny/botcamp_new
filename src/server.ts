@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openSite, siteDir, type Site } from './site.ts'
+import { handle } from './api.ts'
 
 export function start(site: Site, port = 0) {
   const server = createServer((request, response) => {
@@ -15,8 +16,19 @@ export function start(site: Site, port = 0) {
       return
     }
     const path = request.url ?? ''
+    if (request.method === 'POST' && path.startsWith('/api/v1/')) {
+      void handle(site.db, request, response)
+      return
+    }
     if (request.method === 'GET' && path === '/api/v1/health') {
-      const ok = site.db.prepare('SELECT id FROM site').get()?.id === site.id
+      let ok = false
+      try {
+        ok = site.db.prepare('SELECT id FROM site').get()?.id === site.id
+      } catch {
+        response.writeHead(503, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ version: 1, ok: false }))
+        return
+      }
       response.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify({ version: 1, ok, site: site.id }))
       return

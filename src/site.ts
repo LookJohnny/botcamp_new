@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { upgrade } from './schema.ts'
 import { actors } from '../packages/contracts/index.ts'
 export { actors }
 
@@ -47,12 +48,12 @@ export function openSite(dir: string) {
   const id = readFileSync(join(dir, 'site.id'), 'utf8')
   const db = new DatabaseSync(path, { timeout: 5000 })
   try {
-    if (db.prepare('PRAGMA user_version').get()?.user_version !== 1 ||
-        db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok' ||
+    if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok' ||
         db.prepare('SELECT id FROM site').get()?.id !== id ||
         db.prepare('SELECT COUNT(*) AS total FROM identities').get()?.total !== actors.length) {
       throw Error('Wrong or damaged site')
     }
+    upgrade(db)
     return { db, id }
   } catch (error) {
     db.close()
