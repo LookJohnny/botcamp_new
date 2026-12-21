@@ -53,7 +53,7 @@ export function openSite(dir: string) {
         db.prepare('SELECT COUNT(*) AS total FROM identities').get()?.total !== actors.length) {
       throw Error('Wrong or damaged site')
     }
-    upgrade(db)
+    upgrade(db, join(dir, 'before-b02-' + randomUUID() + '.sqlite'))
     return { db, id }
   } catch (error) {
     db.close()

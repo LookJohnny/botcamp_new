@@ -10,7 +10,12 @@ const descriptions: Record<Operation, string> = {
   'session.info': '核对当前开发身份',
   'task.list': '列出本人私人任务',
   'task.submit': '按明确指令整理成稿。受托提交必须携带原 grantId 和 taskId。',
-  'task.read': '读取获准的任务原文和 V1',
+  'task.read': '读取获准的原文、讨论和各版稿件',
+  'task.choose': '保留续改要求，按标题查找本人候选，必须由本人明确选择，不写入',
+  'chat.list': '查看本人私聊消息，按时间向前翻页',
+  'task.append': '按明确选择在底稿末尾另起一行追加 text，instruction 仅作要求记录',
+  'task.note': '向指定任务归档文字，不改稿',
+  'message.move': '将指定消息从 taskId 纠正到 targetTaskId，不改变来源及权限',
   'grant.issue': '仅本人可授权指定助手，expiresAt 为 UTC 毫秒时间戳',
   'grant.revoke': '仅本人可撤回自己的授权',
 }

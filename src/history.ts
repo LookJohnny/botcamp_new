@@ -1,0 +1,72 @@
+import type { DatabaseSync } from 'node:sqlite'
+import { failure, method, version, type Actor, type RequestFor } from '../packages/contracts/index.ts'
+
+const ok = { version, ok: true } as const
+
+// A cursor freezes the progress sequence. A task updated between pages is still
+// returned at its previous position, with the version it had at that point.
+export function list(db: DatabaseSync, actor: Actor, page: RequestFor<'task.list'>, title?: string) {
+  const limit = page.limit ?? 3
+  const snapshot = page.cursor?.snapshot ??
+    Number(db.prepare('SELECT coalesce(max(seq),0) AS seq FROM progress WHERE owner=?').get(actor)!.seq)
+  // Exact-title lookup starts at title_scope, even when the matching tasks
+  // are buried under years of unrelated activity. The unfiltered feed uses recent.
+  const scope = title ? `
+    FROM tasks t JOIN progress p ON p.seq=(
+      SELECT max(seq) FROM progress WHERE task=t.id AND seq<=:snapshot
+    ) JOIN versions v ON v.id=p.version
+    WHERE t.owner=:actor AND t.title=:title AND p.seq<:before
+  ` : `
+    FROM progress p JOIN tasks t ON t.id=p.task JOIN versions v ON v.id=p.version
+    WHERE p.owner=:actor AND p.seq<=:snapshot AND p.seq<:before
+      AND p.seq=(SELECT max(seq) FROM progress WHERE task=p.task AND seq<=:snapshot)
+  `
+  const rows = db.prepare(`
+    SELECT p.seq, t.id AS taskId, t.title, t.created AS createdAt, p.updated AS updatedAt,
+      v.id AS versionId, v.number, substr(v.body,1,120) AS excerpt
+    ${scope} ORDER BY p.seq DESC LIMIT :take
+  `).all({ actor, snapshot, before: page.cursor?.before ?? Number.MAX_SAFE_INTEGER, take: limit + 1,
+    ...(title ? { title } : {}) })
+  const next = rows.length > limit ? { snapshot, before: rows[limit - 1]!.seq } : undefined
+  return { ...ok, tasks: rows.slice(0, limit).map(({ seq, ...summary }) => summary), ...(next && { next }) }
+}
+
+const messages = `
+  SELECT m.rowid AS seq, m.id AS messageId, m.assigned AS taskId, m.task AS originTaskId,
+    t.title, m.text, m.author, m.created AS createdAt, m.kind, m.addition, v.id AS versionId, v.number
+  FROM messages m JOIN tasks t ON t.id=m.assigned LEFT JOIN versions v ON v.message=m.id
+`
+
+export function chat(db: DatabaseSync, actor: Actor, before = Number.MAX_SAFE_INTEGER) {
+  const rows = db.prepare(messages + ' WHERE m.owner=? AND m.rowid<? ORDER BY m.rowid DESC LIMIT 13').all(actor, before)
+  return { ...ok, messages: rows.slice(0, 12).map(({ seq, ...message }) => message),
+    ...(rows.length > 12 && { next: rows[11]!.seq }) }
+}
+
+export function read(db: DatabaseSync, actor: Actor, taskId: string) {
+  const task = db.prepare(`
+    SELECT id AS taskId, title, created AS createdAt, owner FROM tasks
+    WHERE id=? AND (owner=? OR EXISTS (
+      SELECT 1 FROM grants WHERE task=tasks.id AND owner=tasks.owner AND helper=?
+      AND permission='read' AND expires>? AND revoked=0
+    ))`).get(taskId, actor, actor, Date.now())
+  if (!task) return failure('forbidden')
+  const { owner, ...summary } = task
+  const rows = db.prepare(`
+    SELECT v.id AS versionId, v.number, v.body, v.base AS baseVersionId, m.id AS sourceId,
+      m.text AS instruction, m.author, m.created AS createdAt, r.id AS receiptId
+    FROM versions v JOIN messages m ON m.id=v.message JOIN receipts r ON r.version=v.id
+    WHERE v.task=? ORDER BY v.number`).all(taskId)
+  const first = rows[0]!
+  const history = rows.map(({ receiptId, ...row }) => row.number === 1 ?
+    { versionId: row.versionId, number: 1, method, sourceId: row.sourceId, body: row.body } :
+    { ...row, method: '本地文字追加', ...(owner === actor && { receiptId }) })
+  // A moved-in message is visible here only to the owner. A read grant
+  // on this task still covers its own original immutable version sources.
+  const discussion = db.prepare(messages + `
+    WHERE m.assigned=? AND (m.owner=? OR m.task=m.assigned) ORDER BY m.rowid
+  `).all(taskId, actor).map(({ seq, ...message }) => message)
+  return { ...ok, ...summary, author: first.author, history, discussion,
+    message: { messageId: first.sourceId, text: first.instruction },
+    ...(owner === actor && { receiptId: first.receiptId }) }
+}

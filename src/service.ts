@@ -2,90 +2,147 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { ZodError } from 'zod'
 import {
-  failure, input, method, owners, result, version,
+  failure, input, owners, result, version,
   type Actor, type Operation, type RequestFor, type ResponseFor,
 } from '../packages/contracts/index.ts'
+import { chat, list, read } from './history.ts'
 import { digest } from './site.ts'
 
 const ok = { version, ok: true } as const
 const denied = failure('forbidden')
 const isOwner = (actor: Actor) => owners.some(owner => owner === actor)
 
+type Edit = RequestFor<'task.append' | 'task.note' | 'message.move'>
+type Write = Edit | RequestFor<'task.submit'>
+
+// Share the exact field order between grant issuance and invocation. Keep the
+// B01 digest format for its outstanding one-shot grants.
+function fingerprint(data: Write) {
+  if ('action' in data) return digest(data.text)
+  if ('messageId' in data) return digest(JSON.stringify([data.taskId, data.messageId, data.targetTaskId]))
+  if ('baseVersionId' in data) return digest(JSON.stringify([data.taskId, data.baseVersionId,
+    data.expectedLatestVersionId, data.instruction, data.text]))
+  return digest(JSON.stringify([data.taskId, data.text]))
+}
+
+function owns(db: DatabaseSync, owner: string, taskId: string) {
+  return !!db.prepare('SELECT 1 FROM tasks WHERE id=? AND owner=?').get(taskId, owner)
+}
+
+function head(db: DatabaseSync, taskId: string) {
+  return db.prepare('SELECT id, number FROM versions WHERE task=? ORDER BY number DESC LIMIT 1').get(taskId)!
+}
+
+function validateEdit(db: DatabaseSync, owner: string, data: Edit) {
+  if ('messageId' in data) {
+    if (!owns(db, owner, data.targetTaskId)) return denied
+    if (data.taskId === data.targetTaskId) return failure('invalid')
+    const message = db.prepare('SELECT assigned FROM messages WHERE id=? AND owner=?').get(data.messageId, owner)
+    if (!message) return denied
+    if (message.assigned !== data.taskId) return failure('conflict')
+  } else if ('baseVersionId' in data) {
+    if (head(db, data.taskId).id !== data.expectedLatestVersionId) return failure('conflict')
+    if (!db.prepare('SELECT 1 FROM versions WHERE task=? AND id=?').get(data.taskId, data.baseVersionId)) return denied
+  }
+}
+
 function authorize(db: DatabaseSync, actor: Actor, data: RequestFor<'grant.issue'>) {
   if (!isOwner(actor)) return denied
   const now = Date.now()
   if (data.expiresAt <= now || data.expiresAt > now + 86400000) return failure('invalid')
   const grantId = randomUUID()
-  const taskId = data.permission === 'read' ? data.taskId : randomUUID()
-  if (data.permission === 'read' &&
-      !db.prepare('SELECT id FROM tasks WHERE id=? AND owner=?').get(taskId, actor)) return denied
+  const taskId = data.permission === 'submit' ? randomUUID() : data.taskId
+  if (data.permission !== 'submit' && !owns(db, actor, taskId)) return denied
+  if (data.permission !== 'submit' && data.permission !== 'read') {
+    const problem = validateEdit(db, actor, data)
+    if (problem) return problem
+  }
   db.prepare(`INSERT INTO grants
     (id, owner, helper, permission, task, expires, request_key, source_digest)
     VALUES (?,?,?,?,?,?,?,?)`).run(grantId, actor, data.helper, data.permission, taskId, data.expiresAt,
-      data.permission === 'submit' ? data.requestKey : null,
-      data.permission === 'submit' ? digest(data.text) : null)
+      data.permission === 'read' ? null : data.requestKey,
+      data.permission === 'read' ? null : data.permission === 'submit' ? digest(data.text) : fingerprint(data))
   return { ...ok, grantId, taskId }
 }
 
-const delivery = `
-  SELECT tasks.id AS taskId, tasks.title, tasks.created AS createdAt, messages.id AS messageId,
-         messages.text, versions.id AS versionId, versions.body, receipts.id AS receiptId,
-         receipts.grant_id AS grantId
-  FROM tasks JOIN messages ON messages.task=tasks.id
-  JOIN versions ON versions.message=messages.id JOIN receipts ON receipts.task=tasks.id
-`
-
-function read(db: DatabaseSync, actor: Actor, taskId: string) {
-  const row = db.prepare(delivery + `
-    WHERE tasks.id=? AND (tasks.owner=? OR EXISTS (
-      SELECT 1 FROM grants WHERE task=tasks.id AND owner=tasks.owner AND helper=?
-      AND permission='read' AND expires>? AND revoked=0
-    ))`).get(taskId, actor, actor, Date.now())
-  if (!row) return denied
-  return {
-    ...ok, taskId, title: row.title, createdAt: row.createdAt,
-    message: { messageId: row.messageId, text: row.text },
-    history: [{ versionId: row.versionId, number: 1, sourceId: row.messageId, method, body: row.body }],
-    ...(isOwner(actor) ? { receiptId: row.receiptId } : {}),
-  }
+function progress(db: DatabaseSync, owner: string, taskId: string, now: number) {
+  db.prepare('INSERT INTO progress(owner,task,updated,version) VALUES (?,?,?,?)')
+    .run(owner, taskId, now, head(db, taskId).id!)
 }
 
-function submit(db: DatabaseSync, actor: Actor, data: RequestFor<'task.submit'>) {
-  const { text, requestKey } = data
+function write(db: DatabaseSync, actor: Actor, data: Write) {
+  const operation = 'action' in data ? 'submit' : 'messageId' in data ? 'move' : 'baseVersionId' in data ? 'append' : 'note'
   const now = Date.now()
+  const { requestKey } = data
+  const grantId = 'grantId' in data ? data.grantId ?? null : null
+  const taskId = 'taskId' in data ? data.taskId : randomUUID()
+  const hash = fingerprint(data)
   let owner: string = actor
-  let grantId: string | null = null
-  if ('grantId' in data) {
+  if (grantId) {
     if (isOwner(actor)) return denied
     const grant = db.prepare(`
-      SELECT owner FROM grants WHERE id=? AND helper=? AND permission='submit'
-      AND task=? AND request_key=? AND source_digest=? AND expires>? AND revoked=0
-    `).get(data.grantId, actor, data.taskId, requestKey, digest(text), now)
-    if (!grant || typeof grant.owner !== 'string') return denied
+      SELECT owner FROM grants WHERE id=? AND helper=? AND permission=? AND task=?
+        AND request_key=? AND source_digest=? AND expires>? AND revoked=0
+    `).get(grantId, actor, operation, taskId, requestKey, hash, now)
+    if (typeof grant?.owner !== 'string') return denied
     owner = grant.owner
-    grantId = data.grantId
-  } else if (!isOwner(actor)) {
-    return denied
+  } else if (!isOwner(actor)) return denied
+  if (operation !== 'submit' && !owns(db, owner, taskId)) return denied
+  if ('targetTaskId' in data && !owns(db, owner, data.targetTaskId)) return denied
+
+  // Authorization always precedes replay. State-dependent checks follow it so a
+  // successful append or move can still recover the original receipt.
+  const previous = db.prepare(`
+    SELECT r.id AS receiptId, r.operation, r.task AS taskId, r.message AS messageId, r.version AS versionId,
+      r.grant_id AS grantId, r.request_digest AS hash, m.text
+    FROM receipts r JOIN messages m ON m.id=r.message WHERE r.actor=? AND r.request_key=?
+  `).get(actor, requestKey)
+  if (previous) {
+    if (previous.grantId !== grantId || previous.operation !== operation ||
+        (previous.hash === null ? !('action' in data) || previous.text !== data.text : previous.hash !== hash)) {
+      return failure('conflict')
+    }
+    const { taskId, messageId, versionId, receiptId } = previous
+    return { ...ok, taskId, messageId, receiptId, ...(versionId && { versionId }) }
   }
 
-  const previous = db.prepare(delivery + ' WHERE receipts.actor=? AND receipts.request_key=?').get(actor, requestKey)
-  if (previous) {
-    if (previous.grantId !== grantId || previous.text !== text) return failure('conflict')
-    const { taskId, messageId, versionId, receiptId } = previous
-    return { ...ok, taskId, messageId, versionId, receiptId }
+  if (!('action' in data)) {
+    const problem = validateEdit(db, owner, data)
+    if (problem) return problem
   }
-  const taskId = 'taskId' in data ? data.taskId : randomUUID()
-  const messageId = randomUUID()
-  const versionId = randomUUID()
+  const messageId = 'messageId' in data ? data.messageId : randomUUID()
   const receiptId = randomUUID()
-  const lines = text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean)
-  const title = Array.from(lines[0]!).slice(0, 48).join('')
-  const body = lines.map((line, index) => (index + 1) + '. ' + line).join('\n')
-  db.prepare('INSERT INTO tasks VALUES (?,?,?,?)').run(taskId, owner, title, now)
-  db.prepare('INSERT INTO messages VALUES (?,?,?)').run(messageId, taskId, text)
-  db.prepare('INSERT INTO versions VALUES (?,?,?)').run(versionId, messageId, body)
-  db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?)').run(receiptId, actor, requestKey, grantId, taskId)
-  return { ...ok, taskId, messageId, versionId, receiptId }
+  const target = 'targetTaskId' in data ? data.targetTaskId : taskId
+  let versionId: string | null = null
+  if ('messageId' in data) {
+    db.prepare('UPDATE messages SET assigned=? WHERE id=?').run(target, messageId)
+    progress(db, owner, taskId, now)
+  } else {
+    let body: string | undefined
+    let number = 1
+    if ('action' in data) {
+      const lines = data.text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean)
+      const title = Array.from(lines[0]!).slice(0, 48).join('')
+      body = lines.map((line, index) => (index + 1) + '. ' + line).join('\n')
+      db.prepare('INSERT INTO tasks VALUES (?,?,?,?)').run(taskId, owner, title, now)
+    } else if ('baseVersionId' in data) {
+      const base = db.prepare('SELECT body FROM versions WHERE id=? AND task=?').get(data.baseVersionId, taskId)!
+      body = base.body + '\n' + data.text
+      number = Number(head(db, taskId).number) + 1
+    }
+    db.prepare('INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,?)').run(messageId, taskId, taskId, owner, actor, now,
+      operation === 'submit' ? 'organize' : operation, 'instruction' in data ? data.instruction : data.text,
+      'instruction' in data ? data.text : null)
+    if (body !== undefined) {
+      versionId = randomUUID()
+      db.prepare('INSERT INTO versions VALUES (?,?,?,?,?,?)').run(versionId, taskId, number, messageId,
+        'baseVersionId' in data ? data.baseVersionId : null, body)
+    }
+  }
+  progress(db, owner, target, now)
+  db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(receiptId, actor, requestKey, grantId, target, operation, messageId, versionId, hash)
+  return { ...ok, taskId: target, messageId, receiptId, ...(versionId && { versionId }) }
 }
 
 function route(db: DatabaseSync, actor: Actor, name: Operation, body: unknown) {
@@ -94,11 +151,14 @@ function route(db: DatabaseSync, actor: Actor, name: Operation, body: unknown) {
       input[name].parse(body)
       return { ...ok, actor }
     case 'task.list':
-      input[name].parse(body)
+      return isOwner(actor) ? list(db, actor, input[name].parse(body)) : denied
+    case 'task.choose': {
       if (!isOwner(actor)) return denied
-      return { ...ok, tasks: db.prepare(`
-        SELECT id AS taskId, title, created AS createdAt FROM tasks
-        WHERE owner=? ORDER BY created DESC, rowid DESC`).all(actor) }
+      const data = input[name].parse(body)
+      return { ...list(db, actor, data, data.title), status: 'choose', instruction: data.instruction }
+    }
+    case 'chat.list':
+      return isOwner(actor) ? chat(db, actor, input[name].parse(body).before) : denied
     case 'grant.issue':
       return authorize(db, actor, input[name].parse(body))
     case 'grant.revoke': {
@@ -110,7 +170,10 @@ function route(db: DatabaseSync, actor: Actor, name: Operation, body: unknown) {
     case 'task.read':
       return read(db, actor, input[name].parse(body).taskId)
     case 'task.submit':
-      return submit(db, actor, input[name].parse(body))
+    case 'task.append':
+    case 'task.note':
+    case 'message.move':
+      return write(db, actor, input[name].parse(body))
   }
 }
 
@@ -118,7 +181,8 @@ export function execute<Name extends Operation>(
   db: DatabaseSync, token: string, name: Name, body: unknown,
 ): ResponseFor<Name> {
   try {
-    db.exec('BEGIN IMMEDIATE')
+    db.exec(['session.info', 'task.list', 'task.choose', 'chat.list', 'task.read'].includes(name) ?
+      'BEGIN' : 'BEGIN IMMEDIATE')
     const identity = db.prepare('SELECT actor FROM identities WHERE digest=?').get(digest(token))
     if (!identity) {
       db.exec('ROLLBACK')
