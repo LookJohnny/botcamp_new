@@ -91,8 +91,11 @@ function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...
         <span><CheckCheck size={17}/>已保存</span>
         <DownloadDraft key={revision.versionId} token={replyProps.token} taskId={draft.taskId} file={file} body={revision.body}/>
         <button onClick={focusSource}>查看原文<ArrowUpRight size={15}/></button>
-        {!draft.continuationPaused && <button onClick={() => edit({ kind: 'whole', instruction: '', draft,
-          versionId: revision.versionId })}>继续修改</button>}
+        <button onClick={() => edit(draft.continuationPaused
+          ? { kind: 'append', instruction: '', addition: '', draft, versionId: revision.versionId }
+          : { kind: 'whole', instruction: '', draft, versionId: revision.versionId })}>
+          {draft.continuationPaused ? '追加正文' : '继续修改'}
+        </button>
         <Compare logout={logout} key={'compare-' + revision.versionId} draft={draft} token={replyProps.token} selected={revision.versionId}/>
       </div>
     </article>

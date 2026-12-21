@@ -78,6 +78,7 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
     if (!cursor) setListing(undefined)
     const page = writing || command ? await call('task.choose', { instruction: whole ? ending || '选择旧稿' : instruction, title, cursor, limit: 8 }, token) :
       await call('task.list', { cursor, limit: 8 }, token)
+    if (!page.ok && page.error === 'unauthenticated') return logout()
     if (page.ok) {
       const tasks = moving ? page.tasks.filter(task => task.taskId !== action.message.taskId) : page.tasks
       setListing({ ...page, tasks: [...(cursor ? listing!.tasks : []), ...tasks] })
@@ -96,6 +97,7 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
     setBusy(true)
     setError('')
     const draft = await call('task.read', { taskId: task.taskId }, token)
+    if (!draft.ok && draft.error === 'unauthenticated') return logout()
     if (!draft.ok || draft.history.at(-1)?.versionId !== task.versionId) {
       setError('任务不可用或版本已更新，请重新选择。')
       setStale(true)

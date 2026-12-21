@@ -52,6 +52,7 @@ export function Compare({ draft, token, selected, logout }: Props) {
   const left = history.find(v => v.versionId === baseline)
   const manual = baseline !== sourceOf(right)
   function change(a: string, b: string) {
+    if (a === baseline && b === target) return
     setAnswer(undefined)
     setBaseline(a)
     setTarget(b)
@@ -91,7 +92,7 @@ export function Compare({ draft, token, selected, logout }: Props) {
           <label>对比基准<select value={baseline} onChange={e => change(e.target.value, target)}>
             {!baseline && <option value="">请选择</option>}{options}
           </select></label>
-          <button disabled={!left} aria-label="互换左右版本" onClick={() => change(target, baseline)}><ArrowRightLeft size={18}/></button>
+          <button disabled={!left || baseline === target} aria-label="互换左右版本" onClick={() => change(target, baseline)}><ArrowRightLeft size={18}/></button>
           <label>查看版本<select value={target} onChange={e => {
             const next = history.find(v => v.versionId === e.target.value)!
             change(baseline || sourceOf(next), next.versionId)

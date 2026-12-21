@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page, type Download } from 'playwright'
 import { digest, initSite } from '../src/site.ts'
-import { launch } from './chrome-service.ts'
+import { launch, revokeBefore } from './chrome-service.ts'
 import { select } from './selection.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit, delta } from './b042-audit.ts'
@@ -44,7 +44,7 @@ for (const width of [1440,375]) test('S16-A1/A4 · empty Chrome to personal V3, 
     })
     const inspect = () => audit(join(dir, 'site.sqlite'))
     async function visit() {
-      page = await browser.newPage({ viewport: { width, height: narrow ? 812 : 1000 },
+      page = await browser.newPage({ viewport: { width, height: narrow ? 812 : 900 },
         isMobile: narrow, hasTouch: narrow, locale: 'zh-CN', acceptDownloads: true })
       page.setDefaultTimeout(6500)
       page.on('pageerror', e => errors.push(e.name))
@@ -231,6 +231,33 @@ for (const width of [1440,375]) test('S16-A1/A4 · empty Chrome to personal V3, 
     await wait(2,2)
     await dialog().getByText('正文无改动').waitFor()
     await capture('10-identical')
+    const swap = dialog().getByRole('button', { name: '互换左右版本' })
+    const originalButton = dialog().getByRole('button', { name: '与原稿对比' })
+    async function trySwap() {
+      // Use real pointer input even when the button is disabled.
+      await swap.scrollIntoViewIfNeeded()
+      const box = await swap.boundingBox()
+      assert.ok(box)
+      const x = box.x + box.width / 2, y = box.y + box.height / 2
+      if (narrow) await page.touchscreen.tap(x, y)
+      else await page.mouse.click(x, y)
+    }
+    const identicalCount = requests.length
+    for (let i = 1; i <= 3; i++) {
+      await trySwap()
+      const summary = await dialog().getByText('正文无改动').isVisible()
+      const loading = await dialog().getByText('正在核对两版…').isVisible()
+      const back = await originalButton.isVisible()
+      console.log(width, 'V2 → V2 swap', i, { summary, loading, back, requests: requests.length - identicalCount })
+      assert.deepEqual({ summary, loading, back }, { summary: true, loading: false, back: true })
+      await wait(2,2)
+    }
+    assert.equal(requests.length, identicalCount)
+    await capture('11-after-swap')
+    await press('与原稿对比')
+    await wait(1,2)
+    await left().selectOption(option(2))
+    await wait(2,2)
     await page.context().setOffline(true)
     await right().selectOption(option(5))
     await dialog().getByRole('alert').waitFor()
@@ -238,11 +265,45 @@ for (const width of [1440,375]) test('S16-A1/A4 · empty Chrome to personal V3, 
     await page.context().setOffline(false)
     await press('重试对比')
     await wait(2,5)
+    await right().selectOption(option(3))
+    await wait(2,3)
+    await page.route('**/task.compare', route => route.abort('failed'), { times: 1 })
+    await left().selectOption(option(3))
+    const retry = dialog().getByRole('button', { name: '重试对比' })
+    await retry.waitFor()
+    const interrupted = requests.length
+    await trySwap()
+    assert.ok(await retry.isVisible())
+    assert.equal(await dialog().locator('.differences').count(), 0)
+    await press('重试对比')
+    await wait(3,3)
+    await trySwap()
+    assert.ok(await dialog().getByText('正文无改动').isVisible())
+    assert.equal(requests.length, interrupted + 1)
+    await capture('12-retried')
+    await right().selectOption(option(6))
+    await wait(3,6)
+    await press('互换左右版本')
+    await wait(6,3)
+    assert.equal(await dialog().locator('del').textContent(), '周五，一起开拍！↵\n')
+    assert.equal(await dialog().locator('ins').textContent(), closing.trim() + '↵\n')
+    await capture('13-reversed')
+    await press('与原稿对比')
+    await wait(2,3)
+    await capture('14-source')
+    await press('关闭对比')
+    await dialog().waitFor({ state: 'hidden' })
+    const closed = requests.length
+    await press('改动对比')
+    await wait(3,6)
+    assert.equal(requests.length, closed + 1)
+    await capture('15-reopened')
     await page.keyboard.press('Escape')
     await dialog().waitFor({ state: 'hidden' })
     assert.ok(await page.getByRole('button', { name: '改动对比' }).evaluate(el => el === document.activeElement))
     await verify(6)
     assert.ok(requests.slice(count).every(op => op === 'task.compare'))
+    console.log(width, 'read-only comparison window', requests.slice(count).length, 'task.compare only, V3 → V3 retry once, V6 → V3 reversed, V2 → V3 source, V3 → V6 reopened')
     delta(beforeCompare, inspect(), 0)
     for (const n of [6,3,5]) {
       await press('查看 V' + n)
@@ -361,14 +422,7 @@ test('F50/F53 · shared source, duplicate titles, stale reselect, long text, rev
   assert.ok(!(await dialog.innerText()).includes('keep '))
   await capture('05-long-diff')
   delta(after, inspect(), 0)
-  // Invalidate only this disposable browser's own session via the real service.
-  await page.route('**/task.compare', async route => {
-    const response = await page.request.post(site.url + '/api/v1/session.logout', { data: {}, headers: {
-      Authorization: route.request().headers().authorization!,
-    } })
-    assert.equal(response.status(), 200)
-    await route.continue()
-  }, { times: 1 })
+  await revokeBefore(page, site.url, 'task.compare')
   await dialog.getByLabel('对比基准').selectOption(second.versions[1]!.versionId)
   await page.getByLabel('开发登录码').waitFor()
   assert.equal(await page.locator('del,ins,article,.base,.differences').count(), 0)
