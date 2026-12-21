@@ -6,7 +6,7 @@ import {
 import { DownloadDraft, DraftCommand, unscoped } from './DraftActions.tsx'
 import { SelectionReply, type ReplyProps } from './SelectionReply.tsx'
 import { call } from '../src/client.ts'
-import { ReviewDetail } from './Review.tsx'
+import { ReviewDetail, type Access } from './Review.tsx'
 import { Compare } from './Compare.tsx'
 import { EditDialog, wholeCommand, continuation, date, type Action, type Draft } from './EditDialog.tsx'
 import type { Success } from '../packages/contracts/index.ts'
@@ -36,8 +36,8 @@ function Paper() {
   </svg>
 }
 
-function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...replyProps }: ReplyProps & {
-  actor: string, reviewed: () => void, denied: () => void, logout: () => void, draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
+function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...replyProps }: ReplyProps & Access & {
+  reviewed: () => void, draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
 }) {
   const [active, setActive] = useState(initial)
   const revision = draft.history.find(entry => entry.versionId === active) ?? draft.history.at(-1)!
@@ -150,7 +150,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   const busy = reading || submitting
   const generation = useRef(0)
 
-  function denied(origin: 'review' | 'open' = 'review') {
+  function denied(origin: 'review' | 'open' | 'revise' = 'review') {
     generation.current++
     setAction(undefined)
     setChatReview(undefined)
@@ -165,6 +165,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       setPending(undefined)
     }
     setError(origin === 'open' ? '没有打开该任务的权限，请刷新任务列表。' :
+      origin === 'revise' ? '权限不足，无法确认改稿结果。请刷新任务列表。' :
       '权限不足，无法核实。请刷新任务列表，重新选择获准的内容。')
     setHistoryError('请重新读取任务列表')
   }

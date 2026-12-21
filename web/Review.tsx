@@ -6,7 +6,7 @@ import { date, type Draft } from './EditDialog.tsx'
 
 export type Review = RequestFor<'task.review'>
 export type RecordRef = { reviewId: string, receiptId?: string }
-export type Access = { token: string, actor: string, logout: () => void, denied: () => void }
+export type Access = { token: string, actor: string, logout: () => void, denied: (origin?: 'review' | 'revise') => void }
 type Listing = Success<'review.list'>
 type Answer = Extract<Success<'review.read'>, { status: 'reviewed' }>
 

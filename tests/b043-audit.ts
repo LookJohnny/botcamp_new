@@ -13,33 +13,60 @@ const fingerprint = (...fields: unknown[]) => sha(JSON.stringify(fields))
 const tables = ['approvals', 'assistants', 'draft_actions', 'files', 'grants', 'identities', 'messages', 'progress',
   'receipts', 'reviews', 'revision_jobs', 'revisions', 'sessions', 'site', 'tasks', 'versions']
 
+// Ignore spacing only in the question's framing. Advance over the matched
+// words in the original so that spaces and newlines inside a claim stay exact.
+function skipWords(text: string, prefix: RegExp) {
+  const match = text.replace(/\s/gu, '').match(prefix)?.[0]
+  if (!match) return text
+  let end = 0
+  for (const char of match) end = text.indexOf(char, end) + char.length
+  return text.slice(end).trimStart()
+}
+
+const address = /^(?:请问|请|麻烦|劳烦|劳驾|你觉得|你认为|你|主助手|助手|用?Codex|帮我|帮忙|(?:复核|核对|核实|核验|核查|查证|查|确认)(?:一下|下)?)[，,：:、；;]*/iu
+const pronoun = /^(?:这|该|那)(?:一句话|句话|句|项功能|个功能|功能|个说法|说法|件事|项|一项|个|段话|段)[，,：:、；;]*/u
+const support = /^(?:资料|材料|证据|依据)(?:是否|能否|能)?支持[，,：:、；;]*/u
+const quotes = ['「」', '『』', '“”', '""', '‘’', "''"]
+
 // A description or a substring is never positive evidence. The two kinds
 // of question require different pairs of records, independent of note order.
-function expected(question: string, focus: string, notes: string[]) {
+export function expectedOutcome(question: string, focus: string, notes: readonly string[]) {
   const plain = (text: string) => text.trim().replace(/[。.]$/u, '')
   const claim = plain(focus)
   if (!claim) return 'unverified'
 
-  // Compare the complete quoted subject before stripping question punctuation.
-  // An explicit quotation of a different subject is never a pronoun for this one.
-  const request = question.trim()
-    .replace(/^(?:请问|请)?\s*(?:你觉得|你认为|你|主助手|助手|(?:用\s*)?Codex)?\s*(?:帮我)?/iu, '')
-    .replace(/^(?:(?:复核|核对|核实|核查|查证|查|确认)(?:一下|下)?)?[，,：:\s]*/u, '')
-  const subject = request.replace(/^(?:资料|材料|证据|依据)(?:是否|能否|能)?支持/u, '')
-  const quote = subject.match(/^(?:「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*")/u)?.[0]
-  if (quote && plain(quote.slice(1, -1)) !== claim) return 'unverified'
-  const mention = quote ?? (subject.startsWith(claim) ? claim : '')
-  const rest = subject.slice(mention.length).replace(/[，。？！,.?!：:\s]/gu, '')
-  const predicate = rest.replace(/^(?:这|该|那)(?:一句话|句话|句|项功能|个功能|功能|个说法|说法|件事|项|一项|个|段话|段)/u, '')
+  let request = question.trim()
+  // Stop at the actual claim, even if it begins with a review command.
+  while (!request.startsWith(claim)) {
+    const rest = skipWords(request, address)
+    if (rest === request) break
+    request = rest
+  }
+  const subject = request.startsWith(claim) ? request : skipWords(request, support)
+  let rest = subject.startsWith(claim) ? subject : skipWords(subject, pronoun)
+  // Consume exactly the known original, not everything up to the first closing
+  // quote. A nested quote belongs to the claim; a changed subject cannot match.
+  const pair = quotes.find(p => rest.startsWith(p[0]!))
+  if (rest.startsWith(claim)) {
+    rest = rest.slice(claim.length)
+  } else if (pair) {
+    const inside = rest.slice(1).trimStart()
+    if (!inside.startsWith(claim)) return 'unverified'
+    const end = inside.slice(claim.length).replace(/^[。.]?\s*/u, '')
+    if (!end.startsWith(pair[1]!)) return 'unverified'
+    rest = end.slice(1)
+  }
+  const mentioned = rest !== subject
+  const predicate = rest.replace(/[，。？！,.?!：:、；;\s]/gu, '').replace(pronoun, '')
   // A material-support question ends with its subject. Otherwise require a
   // complete predicate. Do not turn an opinion, negation or qualifier into proof.
   const topic = predicate.replace(/^到底/u, '')
-  const release = /^(?:是否|真的|已|已经|是否已|是否已经|有没有)?(?:上线|发布)(?:吗|了吗|了|了没|情况|记录|没有)?$/u.test(topic)
+  const release = /^(?:是否|真的|已|已经|是否已|是否已经|有没有)?(?:上线|发布)(?:吗|了吗|了|了没|了没有|情况|记录|没有)?$/u.test(topic)
     || /^(?:有|有没有|是否有)(?:上线|发布)记录(?:吗|呢|么)?$/u.test(topic)
-  const fact = /^(?:是否|真的|是|是不是)?(?:属实|真假|真实|准确|正确|可靠|可信|真的|事实|对不对|对)(?:吗|呢|么)?$/u.test(topic)
-    || /^(?:是否有|有|有没有)?(?:证据|依据|资料)(?:吗|呢|么)?$/u.test(topic)
+  const fact = /^(?:是否|真的|是|是不是)?(?:属实|真假|真实|准确|正确|可靠|靠谱|可信|真的|事实|对不对|对)(?:吗|呢|么)?$/u.test(topic)
+    || /^(?:是否有|有|有没有)?(?:证据|依据|资料|材料)(?:吗|呢|么)?$/u.test(topic)
   if (subject !== request) {
-    if ((!mention && predicate === rest) || !/^(?:吗|呢|么)?$/u.test(predicate)) return 'unverified'
+    if (!mentioned || !/^(?:吗|呢|么)?$/u.test(predicate)) return 'unverified'
   } else if (!fact && !release) return 'unverified'
   const labels = release || /上线|发布/u.test(focus) ? ['上线记录', '未上线记录'] : ['验证通过', '验证未通过']
   const matches = labels.map(label => notes.some(note => {
@@ -116,8 +143,8 @@ function reviews(db: DatabaseSync, before?: Baseline) {
       assert.ok(note)
       return String(note.text)
     })
-    const outcome = expected(question, focus, notes)
-    assert.ok(row.outcome === outcome)
+    const outcome = expectedOutcome(question, focus, notes)
+    assert.equal(row.outcome, outcome, 'outcome disagrees with review evidence')
     const answer = String(row.answer)
     assert.ok(answer.includes({ supported: '仅核对记录', contradicted: '不符', conflict: '矛盾', unverified: '未核实' }[outcome]))
     rows.push({ reviewId, taskId, versionId, fileId, number, owner, actor, helper, createdAt, receiptId, messageId, replyId,

@@ -267,7 +267,8 @@ export function execute<Name extends SyncOperation>(
       // from a selection must tell the client to discard that range.
       const paths = error.issues.map(issue => issue.path.join('.'))
       const badSelection = name === 'task.review' && paths.includes('scope.excerpt') &&
-        paths.every(path => path === 'scope.excerpt' || path === 'focus')
+        paths.every(path => path === 'scope.excerpt' || path === 'focus') &&
+        error.issues.every(issue => issue.code === 'too_small' || issue.code === 'custom')
       value = failure(badSelection ? 'reselect' : 'invalid')
     }
     const outcome = result[name].parse(value)

@@ -113,9 +113,9 @@ export function status(db: DatabaseSync, actor: Actor, d: Query) {
 }
 
 // Deliberately narrow local language rules. Unknown intent never implies a write.
-function intent(instruction: string) {
+function intent(instruction: string, excerpt: string) {
   const value = instruction.trim()
-  const replacement = replacementCommand(value)
+  const replacement = replacementCommand(value, excerpt)
   if (replacement !== undefined) return { replacement }
   if (/字数|多少个?字/.test(value)) return 'count' as const
   if (/核实|原意|什么意思/.test(value)) return 'meaning' as const
@@ -176,7 +176,7 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
     return state
   }
   if (finish) return denied
-  const next = intent(d.instruction)
+  const next = intent(d.instruction, d.excerpt)
   if (next === 'count' || next === 'meaning') {
     if (d.grantId) return denied
     return { ...ok, status: 'readonly', answer: next === 'count' ?

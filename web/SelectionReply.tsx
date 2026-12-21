@@ -149,12 +149,12 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
     })
   }
 
-  async function reselect(origin: HTMLPreElement) {
+  async function reselect(origin: HTMLPreElement, operation: 'review' | 'revise') {
     reset()
     const fresh = await call('task.read', { taskId: draft.taskId }, token)
     if (pre.current !== origin) return
     if (!fresh.ok && fresh.error === 'unauthenticated') return logout()
-    if (!fresh.ok && fresh.error === 'forbidden') return denied()
+    if (!fresh.ok && fresh.error === 'forbidden') return denied(operation)
     if (fresh.ok) refresh(fresh)
     setFeedback(fresh.ok ? '稿件或选区已更新，请重新选择。要求已保留。' : '无法刷新稿件，请重开后重新选择。')
   }
@@ -170,7 +170,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
         return setFeedback('暂未收到复核回执，请恢复连接后用原请求重试。')
       }
       setRetry(undefined)
-      if (result.error === 'reselect' || result.error === 'stale') return reselect(origin)
+      if (result.error === 'reselect' || result.error === 'stale') return reselect(origin, 'review')
       return setFeedback(result.error === 'conflict' ? '请求编号冲突，请核对复核记录。' :
         result.error === 'clarify' ? '请单独说明要核对的问题，改稿请另行发送。' : '请检查引用的原句、问题和资料后重试。')
     }
@@ -222,8 +222,8 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
         }
         setRetry(undefined)
         if (result.error === 'unauthenticated') return logout()
-        if (result.error === 'forbidden') return denied()
-        if (result.error === 'reselect' || result.error === 'stale') await reselect(origin)
+        if (result.error === 'forbidden') return denied('revise')
+        if (result.error === 'reselect' || result.error === 'stale') await reselect(origin, 'revise')
         else if (result.error === 'conflict') setFeedback('请求编号冲突，请核对版本记录后再试。')
         else if (result.error === 'clarify') setFeedback('请写明新句，例如“改为周六”。原稿未改动。')
         else setFeedback('无法改稿，请检查权限或重新登录。')
@@ -243,7 +243,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
       const read = await call('task.read', { taskId: request.taskId }, token)
       if (!pre.current || pre.current !== origin) return
       if (!read.ok && read.error === 'unauthenticated') return logout()
-      if (!read.ok && read.error === 'forbidden') return denied()
+      if (!read.ok && read.error === 'forbidden') return denied('revise')
       const v = read.ok && read.history.find(item => item.versionId === result.versionId)
       if (!read.ok || !v || !('selection' in v) || v.receiptId !== result.receiptId ||
           v.baseVersionId !== request.baseVersionId || v.selection?.start !== request.start ||

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, version, type Actor, type RequestFor } from '../packages/contracts/index.ts'
-import { isReviewQuestion, normalizeClaim, opinion, questionText } from '../packages/contracts/review.ts'
+import { isReviewQuestion, normalizeClaim, questionKind, questionText } from '../packages/contracts/review.ts'
 import { authorize, recordGrant } from './delivery.ts'
 import { assistant } from './revision.ts'
 import { digest } from './site.ts'
@@ -109,24 +109,8 @@ function access(db: DatabaseSync, actor: Actor, d: Request | Lookup, target: Tar
   return pending ?? auth
 }
 
-function questionKind(words: string) {
-  // Only a complete single predicate can inherit proof for the bound claim.
-  const question = words.replace(/[\s，,。.?？!！：:]/gu, '')
-    .replace(/^(?:请问|请)?(?:你觉得|你认为|你|主助手|助手|用?Codex)?(?:帮我)?(?:(?:查证|查|核实|核对|核查|确认|复核)(?:一下|下)?)?/iu, '')
-  const reference = /^(?:这|该|那)(?:一句话|句话|句|一项|项功能|项|个功能|功能|个说法|说法|件事|个|段话|段)/u
-  const subject = question.replace(/^(?:资料|材料|证据|依据)(?:是否|能否|能)?支持/u, '')
-  const rest = subject.replace(/^这句(?=这|该|那)/u, '').replace(reference, '')
-  if (subject !== question) return rest !== subject && /^(?:吗|呢|么)?$/u.test(rest) ? 'fact' : undefined
-  const predicate = rest.replace(/^到底/u, '')
-  if (/^(?:是否|已经|已|真的|有没有|是否已经|是否已)?(?:上线|发布)(?:记录|情况|了吗|了没|吗|了|没有)?$/u.test(predicate) ||
-      /^(?:有|是否有|有没有)(?:上线|发布)记录(?:吗|呢|么)?$/u.test(predicate)) return 'release'
-  if (/^(?:是否|是|真的|是不是)?(?:属实|真实|真的|准确|正确|可靠|可信|真假|对不对|对|事实)(?:吗|么|呢)?$/u.test(predicate) ||
-      /^(?:是否有|有|有没有)?(?:依据|证据|资料)(?:吗|么|呢)?$/u.test(predicate)) return 'fact'
-  if (opinion.test(words)) return 'opinion'
-}
-
 function conclude(d: Request, notes: { text: string }[]) {
-  const kind = questionKind(questionText(d.question, d.focus))
+  const kind = questionKind(questionText(d.question, d.focus), d.question)
   if (kind === 'opinion') {
     const length = Array.from(d.focus).length
     const tip = length > 35 ? '句子较长，可以考虑分句。' : '朗读时可结合上下文检查主语和停顿。'

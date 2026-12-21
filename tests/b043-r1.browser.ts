@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { chromium, type APIResponse, type Locator, type Page } from 'playwright'
 import { digest, initSite } from '../src/site.ts'
-import { launch } from './chrome-service.ts'
+import { launch, revokeBefore } from './chrome-service.ts'
 import { select } from './selection.ts'
 import { reviewLedger } from './b043-browser-observer.ts'
 import { result } from '../packages/contracts/index.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit } from './b042-audit.ts'
+import { audit as auditReviews, delta } from './b043-audit.ts'
 
 const phrase = '周五'
 const question = '这句话属实吗？'
@@ -57,7 +59,7 @@ async function open(t: TestContext, width: number) {
       [...document.querySelectorAll('.room,article,.revise,.quotation')].every(el => el.scrollWidth <= el.clientWidth)))
     await page.screenshot({ path: join(evidence, name + '.png') })
   }
-  console.log(browser.version(), viewport, 'touch emulation', touch)
+  console.log('src/server.ts', site.url, browser.version(), viewport, 'touch emulation', touch)
   await page.goto(site.url)
   await page.getByLabel('开发登录码').fill(credential(site, 'a'))
   await press('进入我的 Agent')
@@ -75,14 +77,22 @@ async function open(t: TestContext, width: number) {
     return material
   }
   const material = await add(proof)
-  async function pick(text = phrase) {
-    const offset = (await page.locator('article pre').innerText()).indexOf(text)
+  async function pick(text = phrase, last = false) {
+    const content = await page.locator('article pre').innerText()
+    const offset = last ? content.lastIndexOf(text) : content.indexOf(text)
     assert.ok(offset >= 0)
     await select(page, touch, offset, offset + text.length)
     await press('回复')
     assert.equal(await quote.locator('div').textContent(), text)
   }
-  return { touch, page, button, click, press, field, focus, quote, note, inspect, capture, pick,
+  async function hideDraft(text: string) {
+    await press('← 返回私聊')
+    await page.getByLabel('私聊内容').fill(text)
+    if (touch) await press('打开任务列表')
+    await click(page.locator('nav [data-task]'))
+    await page.locator('article pre').waitFor()
+  }
+  return { touch, page, button, click, press, field, focus, quote, note, inspect, capture, pick, hideDraft,
     database, attempts, material, site, add }
 }
 
@@ -197,38 +207,72 @@ for (const width of [1440, 375]) {
       console.log(kind, 'offline → committed and held → lost → replay: 3 identical requests, 1 receipt, 0 new versions')
     })
 
-  test('F52-01 · clarify mixed commands before sending, then review and edit separately ' + width, async t => {
-    const { page, press, pick, quote, field, attempts, button, inspect, capture } = await open(t, width)
-    await pick()
+  test('F52-01 · clarify mixed commands before sending, then review and edit separately ' + width, { timeout: 60000 }, async t => {
+    const { page, press, click, pick, quote, focus, note, field, attempts, button, inspect, capture, database, material } = await open(t, width)
+    const mixed = [
+      '改为周六，请主助手查上线记录', '改为周六，让主助手看证据', '改为周六，顺带查资料', '改为周六，一起查资料',
+      '改为周六，上线没有', '改为周六，另外，查资料',
+      '改为周六请主助手查上线记录', '改为周六顺带查资料', '改为周六上线没有',
+      '改为周六先从资料里找依据', '改为周六先给结论', '把这句改成周六查上线记录',
+      '改为周六，麻烦 主助手 查 阅 本地 记录', '改为周六\n顺带对比一下资料', '请主助手看证据\n然后改为周六',
+      '改为「周六」，一起查资料', '改为“查资料”，上线没有', '先查资料，再把这句改成周六',
+      '改为周六，请先帮我确认资料', '改为周六，顺便看看上线了没', '把这句改成周六并先看下证据',
+      '改为周六，再查一查上线时间', '改为周六并核验上线记录', '请将这句替换为周二再查查依据',
+      '改成日落前并确认一下', '请先核实再把这句改为山路封闭',
+      '改为周六，证据给我看', '改为周六，查原文', '改为周六有无上线记录', '改为周六，先别改',
+    ]
     const before = inspect()
-    for (const [index, mixed] of ['改为周六，请先帮我确认资料', '改为周六，顺便看看上线了没', '把这句改成周六并先看下证据',
-      '改为周六，再查一查上线时间', '改为周六并核验上线记录', '请将这句替换为周二再查查依据', '改成日落前并确认一下', '请先核实再把这句改为山路封闭'].entries()) {
-      await field.fill(mixed)
-      await press('发送')
-      const alert = page.getByRole('alert')
-      await alert.or(button('查看 V2')).first().waitFor()
-      if (attempts.length) console.log('Unexpected submissions', attempts.length, 'versions after mixed command', inspect().counts.versions)
-      if (index === 0 || index === 3) await capture('mixed-' + index)
-      assert.equal(attempts.length, 0, 'An ambiguous command reached the service')
-      assert.match(await alert.innerText(), /分开|单独/)
-      assert.equal(await field.inputValue(), mixed)
-      assert.equal(await quote.locator('div').textContent(), phrase)
-      assert.deepEqual(inspect(), before)
+    for (const kind of ['selection', 'whole']) {
+      if (kind === 'selection') await pick()
+      else {
+        await press('引用整稿')
+        await focus.fill(phrase)
+        await click(note)
+      }
+      const original = await quote.innerText()
+      for (const [index, instruction] of mixed.entries()) {
+        await field.fill(instruction)
+        await press('发送')
+        const alert = page.getByRole('alert')
+        await alert.or(button('查看 V2')).first().waitFor()
+        if (attempts.length) console.log('Unexpected submissions', attempts.length, 'versions after mixed command', inspect().counts.versions)
+        if ([0, 3, 7, 13, 16].includes(index)) await capture('mixed-' + kind + '-' + index)
+        assert.equal(attempts.length, 0, kind + ' mixed command reached the service: ' + instruction)
+        assert.match(await alert.innerText(), /分开|单独/)
+        assert.equal(await field.inputValue(), instruction)
+        assert.equal(await quote.innerText(), original)
+        assert.equal(await quote.locator('div').textContent(), kind === 'whole' ? body : phrase)
+        assert.equal(await page.locator('article pre').textContent(), body)
+        if (kind === 'whole') {
+          assert.equal(await focus.inputValue(), phrase)
+          assert.ok(await note.isChecked())
+        }
+        assert.deepEqual(inspect(), before)
+      }
+      console.log(kind, mixed.length, 'mixed instructions: 0 review/revise requests, 0 writes')
     }
+    await pick()
     await field.fill(question)
+    await click(note)
+    const sent = page.waitForResponse('**/task.review')
     await press('发送')
+    const review = result['task.review'].parse(await (await sent).json())
+    assert.ok(review.ok && review.status === 'reviewed' && review.outcome === 'supported')
+    assert.deepEqual(review.sources, [{ text: proof, messageId: material.messageId }])
     await page.locator('[aria-label="复核结论"]').waitFor()
-    const checked = inspect()
+    const checked = reviewLedger(database, before, review)
     assert.equal(checked.counts.versions, 1)
     assert.equal(checked.counts.reviews, 1)
-    assert.equal(checked.counts.receipts, before.counts.receipts! + 1)
-    assert.equal(checked.counts.messages, before.counts.messages! + 2)
     assert.deepEqual(checked.versions, before.versions)
-    console.log('8 mixed instructions: no requests or writes; review only: 1 review, 0 revisions')
-    for (const [i, instruction, literal] of [
-      [2, '改为周六', '周六'], [3, '改为「请先确认资料，再看看上线了没？」', '请先确认资料，再看看上线了没？'],
-    ] as const) {
-      if (i === 3) await pick('周六')
+    const replacements = [
+      ['改为周六', '周六'], ['改为「查资料」', '查资料'], ['替换成下周一发布', '下周一发布'],
+      ['改为资料核对窗口在西侧', '资料核对窗口在西侧'],
+      ['改为「请先确认资料，再看看上线了没？」', '请先确认资料，再看看上线了没？'],
+    ] as const
+    let previous = phrase
+    for (const [index, [instruction, literal]] of replacements.entries()) {
+      const i = index + 2
+      if (index) await pick(previous)
       await field.fill(instruction)
       const revised = page.waitForResponse('**/task.revise')
       await press('发送')
@@ -239,10 +283,131 @@ for (const width of [1440, 375]) {
       assert.equal(edited.counts.versions, i)
       assert.equal(edited.counts.receipts, checked.counts.receipts! + i - 1)
       assert.equal(edited.hashes.reviews, checked.hashes.reviews)
+      previous = literal
       await capture('explicit-v' + i)
     }
-    assert.equal(attempts.length, 3)
-    console.log('2 explicit replacements including quoted question: 2 revisions, original review unchanged')
+    assert.equal(attempts.length, 1 + replacements.length)
+    console.log(replacements.length, 'explicit replacements, original review unchanged')
+  })
+
+  for (const stage of ['revise', 'reselect', 'readback', 'expired']) {
+    test('F52 R2 · private chat draft on edit access loss · ' + stage + ' ' + width, async t => {
+      const { page, press, pick, field, inspect, capture, hideDraft, site } = await open(t, width)
+      const input = page.getByLabel('私聊内容')
+      const draft = '下一次会议的私聊草稿，尚未发送。'
+      await hideDraft(draft)
+      await pick()
+      await field.fill('改为周六')
+      const before = inspect()
+      const read = stage === 'readback' || stage === 'reselect'
+      if (stage === 'expired') await revokeBefore(page, site.url, 'task.revise')
+      else {
+        // Send the real service an unknown task id, directly or on the subsequent refresh.
+        await page.route(read ? '**/task.read' : '**/task.revise', route => route.continue({
+          postData: JSON.stringify({ ...route.request().postDataJSON(), taskId: randomUUID() }),
+        }), { times: 1 })
+        if (stage === 'reselect') await page.route('**/task.revise', route => route.continue({
+          postData: JSON.stringify({ ...route.request().postDataJSON(), start: 0 }),
+        }), { times: 1 })
+      }
+      const edit = page.waitForResponse('**/task.revise')
+      const refresh = read && page.waitForResponse('**/task.read')
+      await press('发送')
+      const result = await edit
+      if (refresh) assert.equal((await refresh).status(), 403)
+      if (stage === 'expired') {
+        assert.equal(result.status(), 401)
+        await page.getByLabel('开发登录码').fill(credential(site, 'b'))
+        await press('进入我的 Agent')
+        await page.getByText('今天想整理什么？').waitFor()
+        assert.equal(await input.inputValue(), '')
+        assert.ok(!(await page.content()).includes(draft))
+        assert.deepEqual(inspect().versions, before.versions)
+      } else {
+        assert.equal(result.status(), stage === 'readback' ? 200 : stage === 'reselect' ? 422 : 403)
+        await input.waitFor()
+        await capture('edit-denied-' + stage, input)
+        const after = inspect()
+        if (stage === 'readback') {
+          assert.equal(after.counts.versions, 2)
+          assert.equal(after.counts.receipts, before.counts.receipts! + 1)
+          assert.equal(after.versions[1]!.sha256, digest(body.replace(phrase, '周六')))
+        } else assert.deepEqual(after, before)
+        assert.equal(await input.inputValue(), draft)
+        assert.match(await page.locator('main [role=alert]').innerText(), /改稿/)
+      }
+      assert.equal(await page.locator('article, .quotation, [data-review], nav [data-task], .turn').count(), 0)
+      assert.ok(!(await page.content()).includes(proof))
+      console.log('task.revise', result.status(), stage, read ? 'task.read 403' : '', 'versions', inspect().counts.versions)
+    })
+  }
+
+  test('F52 R2 · natural questions with exact quotes and authorized sources ' + width, { timeout: 60000 }, async t => {
+    const { page, press, click, pick, focus, field, add, button, inspect, database, capture, attempts } = await open(t, width)
+    const live = '预约功能已经上线', ticket = '入馆需出示纸质票'
+    const offline = '支持离线使用', nested = '点击「离线模式」开关', command = '改为周五'
+    const extra = [live, ticket, offline, nested, command, live].join('\n')
+    const full = body + '\n' + extra
+    await press('继续修改')
+    await page.getByLabel('追加的正文').fill(extra)
+    await press('确认生成 V2')
+    await button('查看 V2').waitFor()
+    const published = '上线记录：' + live, pending = '未上线记录：' + live, description = '功能说明：' + live
+    const questions = [
+      ['selection', live, '请复核预约功能已经上线属实吗？', [published], 'supported'],
+      ['whole', live, '请核实一下，预约功能已经上线是否属实？', [published], 'supported'],
+      ['selection', ticket, '资料是否支持入馆需出示纸质票？', ['验证通过：' + ticket], 'supported'],
+      ['whole', offline, '「 支持离线使用 」属实吗？', ['验证通过：' + offline], 'supported'],
+      ['selection', nested, '「点击「离线模式」开关」属实吗？', ['验证通过：' + nested], 'supported'],
+      ['whole', command, '请核实一下，改为周五属实吗？', ['验证通过：' + command], 'supported'],
+      ['selection', offline, '这句「支持离线使用」属实吗？', ['验证通过：' + offline], 'supported'],
+      ['whole', offline, '请问，帮我查一下这句话属实吗？', ['验证通过：' + offline], 'supported'],
+      ...(['selection', 'whole'] as const).flatMap(kind => [
+        [kind, live, '请问主助手，帮我查一下，这个功能上线了吗？', [description], 'unverified'],
+        [kind, live, '资料是否支持预约功能已经上线？', [pending], 'contradicted'],
+        [kind, live, '请核实一下，预约功能已经上线是否属实？', [published, pending], 'conflict'],
+      ] as const),
+    ] as const
+    const notes = new Map<string, string>()
+    for (const [, , , sources] of questions) {
+      for (const text of sources) if (!notes.has(text)) notes.set(text, (await add(text)).messageId)
+    }
+    const baseline = auditReviews(database)
+    for (const [index, [kind, text, query, sources, outcome]] of questions.entries()) {
+      const start = full.lastIndexOf(text)
+      if (kind === 'whole') {
+        await press('引用整稿')
+        await focus.fill(text)
+      } else await pick(text, true)
+      await field.fill(query)
+      assert.match(await page.locator('.review-intent').innerText(), /本次只复核/)
+      for (const source of sources) await click(page.getByRole('checkbox', { name: new RegExp('^' + source) }))
+      const before = inspect()
+      const sent = page.waitForResponse(/\/task\.(review|revise)$/)
+      await press('发送')
+      const response = await sent
+      assert.ok(response.url().endsWith('/task.review'))
+      assert.equal(response.status(), 200)
+      const saved = result['task.review'].parse(await response.json())
+      assert.ok(saved.ok && saved.status === 'reviewed' && !saved.replayed)
+      console.log('natural', index + 1, kind, 'expected', outcome, 'actual', saved.outcome)
+      assert.equal(saved.outcome, outcome)
+      assert.equal(saved.question, query)
+      assert.equal(saved.focus, text)
+      assert.deepEqual(saved.scope, kind === 'whole' ? { kind, bodyDigest: digest(full) } :
+        { kind, start, end: start + text.length, excerpt: text })
+      assert.deepEqual(saved.sources, sources.map(text => ({ text, messageId: notes.get(text) })))
+      const card = page.locator('[aria-label="复核结论"][data-receipt="' + saved.receiptId + '"]')
+      await card.waitFor()
+      assert.equal(await card.locator('blockquote').textContent(), text)
+      assert.equal(await card.locator('.review-question').textContent(), query)
+      assert.equal(await card.locator('[data-outcome]').getAttribute('data-outcome'), outcome)
+      assert.equal(await page.locator('article pre').textContent(), full)
+      reviewLedger(database, before, saved)
+      await capture('natural-' + (index + 1) + '-' + kind + '-' + outcome, card)
+    }
+    assert.equal(attempts.length, questions.length)
+    delta(baseline, auditReviews(database, baseline), questions.length)
   })
 
   test('F52-02 · word count and sending inside a quotation remain facts to check ' + width, async t => {
@@ -278,7 +443,8 @@ for (const width of [1440, 375]) {
   })
 
   test('F52-03 · cancel, change scope, reselect and lose access ' + width, { timeout: 30000 }, async t => {
-    const { page, button, press, click, pick, quote, focus, note, field, inspect, capture, site, material } = await open(t, width)
+    const { page, button, press, click, pick, quote, focus, note, field, inspect, capture, site, material, hideDraft } = await open(t, width)
+    await hideDraft('本人甲尚未发送的私聊草稿')
     const before = inspect()
     const retry = button('原请求重试')
     async function offline() {
@@ -341,6 +507,7 @@ for (const width of [1440, 375]) {
     await page.getByText(/权限不足/).first().waitFor()
     assert.equal(await page.locator('article, .quotation, [data-review], nav [data-task]').count(), 0)
     assert.ok(!(await page.content()).includes(proof))
+    assert.equal(await page.getByLabel('私聊内容').inputValue(), '')
     assert.deepEqual(inspect(), moved)
     await capture('revoked')
   })
