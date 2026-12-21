@@ -254,7 +254,9 @@ for (const mode of ['revoke', 'switch', 'advance']) test('R16 · late answer aft
     done(await a('task.revise', { ...edit, instruction: '改为先到的结果' }))
   }
   resume.resolve()
-  assert.deepEqual(await inFlight, mode === 'advance' ? failure('stale') : denied)
+  const outcome = mode === 'advance' ? failure('stale') : denied
+  assert.deepEqual(await inFlight, outcome)
+  assert.deepEqual(await writer('revision.status', query(exact, exact.grantId)), outcome)
   assert.equal(calls.length, 1)
   assert.equal(site.db.prepare('SELECT replacement FROM revision_jobs').get()!.replacement, null)
   ledger(site.db, exact.taskId, mode === 'advance' ? 6 : 5, 1)

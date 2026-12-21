@@ -73,7 +73,7 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   }
   checkLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 5)
+  assert.equal(schema(db), 6)
   assert.deepEqual(rows(db), before)
   const current = execute(db, a, 'task.read', { taskId })
   success(current)
@@ -111,6 +111,6 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   checkLegacy(backup)
   checkLegacy(restored)
-  console.log(parent, '3 → 5, tasks/messages/versions/receipts/grants/progress', before.map(t => t.length),
+  console.log(parent, '3 → 6, tasks/messages/versions/receipts/grants/progress', before.map(t => t.length),
     'DDL rollback + whole backup + automatic snapshot verified by B02; cold V6 replay verified by B03')
 })

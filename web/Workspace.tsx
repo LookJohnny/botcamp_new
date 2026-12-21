@@ -6,7 +6,8 @@ import {
 import { DownloadDraft, DraftCommand, unscoped } from './DraftActions.tsx'
 import { SelectionReply, type ReplyProps } from './SelectionReply.tsx'
 import { call } from '../src/client.ts'
-import { EditDialog, continuation, date, type Action, type Draft } from './EditDialog.tsx'
+import { Compare } from './Compare.tsx'
+import { EditDialog, wholeCommand, continuation, date, type Action, type Draft } from './EditDialog.tsx'
 import type { Success } from '../packages/contracts/index.ts'
 
 export type Session = { token: string, actor: 'a' | 'b' }
@@ -34,17 +35,24 @@ function Paper() {
   </svg>
 }
 
-function Delivery({ draft, initial, edit, back, notice, instruction, ...replyProps }: ReplyProps & {
-  draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
+function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...replyProps }: ReplyProps & {
+  logout: () => void, draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
 }) {
   const [active, setActive] = useState(initial)
   const revision = draft.history.find(entry => entry.versionId === active) ?? draft.history.at(-1)!
   const latest = draft.history.at(-1)!
   const final = draft.personalFinal
   const first = !('baseVersionId' in revision)
-  const file = draft.files.find(f => f.versionId === revision.versionId)!
+  const file = draft.files.find(f => f.versionId === revision.versionId)
+  if (!file) return <section className="thread">
+    <button onClick={back}>← 返回私聊</button>
+    <p role="alert">这版正文文件不可用，请重新选择稿件。</p>
+    {draft.history.filter(v => draft.files.some(f => f.versionId === v.versionId)).map(v =>
+      <button key={v.versionId} onClick={() => setActive(v.versionId)}>查看 V{v.number}</button>)}
+  </section>
   const selection = first ? undefined : revision.selection
-  const expected = draft.history.find(v => v.versionId === selection?.expectedLatestVersionId)
+  const changed = first ? undefined : revision.continuation
+  const expected = draft.history.find(v => v.versionId === (selection ?? changed)?.expectedLatestVersionId)
   const sourceText = first ? draft.message.text : revision.instruction
   const receipt = first ? draft.receiptId : revision.receiptId
   const author = first ? draft.author : revision.author
@@ -66,11 +74,11 @@ function Delivery({ draft, initial, edit, back, notice, instruction, ...replyPro
     {notice && <p role="status">{notice}</p>}
     <div className="timestamp">{date(first ? draft.createdAt : revision.createdAt)}</div>
     <div className="message" id={revision.sourceId} tabIndex={-1} aria-label="原始消息">{sourceText}</div>
-    <div className="meta">{signature(author)} · {first ? '原文' : selection ? '改稿要求' : '续写要求'}
+    <div className="meta">{signature(author)} · {first ? '原文' : selection || changed ? '改稿要求' : '续写要求'}
       {source ? <button onClick={() => edit({ kind: 'move', message: source })}>纠正归类</button> : ' · 已归入其他任务'}
     </div>
     <div className="reply"><Sparkles size={17} />{revision.method === '历史快照' || !receipt ? '历史稿件' : first ? '已根据你的原文整理成稿' :
-      '基于 V' + base?.number + (selection ? ' 只改选中处' : revision.method === '本地缩短' ? ' 缩短文稿' : ' 追加文字')}</div>
+      '基于 V' + base?.number + (changed ? ' 改写结尾' : selection ? ' 只改选中处' : revision.method === '本地缩短' ? ' 缩短文稿' : ' 追加文字')}</div>
     <article data-task={draft.taskId} data-version={revision.versionId} data-receipt={receipt}>
       <div className="tags"><FileText size={19}/><span>V{revision.number}</span>
         {revision === latest && <strong>最新</strong>}
@@ -83,7 +91,9 @@ function Delivery({ draft, initial, edit, back, notice, instruction, ...replyPro
         <span><CheckCheck size={17}/>已保存</span>
         <DownloadDraft key={revision.versionId} token={replyProps.token} taskId={draft.taskId} file={file} body={revision.body}/>
         <button onClick={focusSource}>查看原文<ArrowUpRight size={15}/></button>
-        <button onClick={() => edit({ kind: 'append', instruction: '', addition: '', draft, versionId: revision.versionId })}>继续修改</button>
+        {!draft.continuationPaused && <button onClick={() => edit({ kind: 'whole', instruction: '', draft,
+          versionId: revision.versionId })}>继续修改</button>}
+        <Compare logout={logout} key={'compare-' + revision.versionId} draft={draft} token={replyProps.token} selected={revision.versionId}/>
       </div>
     </article>
     <div className="versions" aria-label="各版稿件">{draft.history.map(v =>
@@ -98,7 +108,7 @@ function Delivery({ draft, initial, edit, back, notice, instruction, ...replyPro
       <dl>{[['任务', draft.taskId], ['V' + revision.number, revision.versionId], ['原文', revision.sourceId],
         ['署名', signature(author)], ['底稿', base && 'V' + base.number + ' · ' + base.versionId], ['正文', file.fileId], ['附注', file.noteId],
         ['选区', selection && '[' + selection.start + ', ' + selection.end + ') · ' + selection.excerpt],
-        ['当时最新', expected && 'V' + expected.number + ' · ' + expected.versionId], ['回复', selection?.replyId], ['回执', receipt]].map(([key, value]) => value &&
+        ['当时最新', expected && 'V' + expected.number + ' · ' + expected.versionId], ['回复', (selection ?? changed)?.replyId], ['回执', receipt]].map(([key, value]) => value &&
         <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
     </details>
     <h3>任务讨论</h3>
@@ -180,7 +190,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     document.querySelector('.room')?.scrollTo(0, 0)
   }
 
-  async function open(taskId: string, versionId?: string, edit = false) {
+  async function open(taskId: string, versionId?: string, sourceId?: string) {
     setReading(true)
     const response = await call('task.read', { taskId }, token)
     setReading(false)
@@ -191,8 +201,11 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     }
     setHistoryError('')
     setError('')
-    if (edit) setAction({ kind: 'append', draft: response, versionId, instruction: text, addition: continuation(text).addition })
-    else show(response, '', versionId)
+    if (sourceId) {
+      const sources = response.history.filter(v => v.sourceId === sourceId)
+      setAction({ kind: 'whole', draft: response, sourceId,
+        versionId: sources.length === 1 && sources[0]!.versionId === versionId ? versionId : undefined, instruction: text })
+    } else show(response, '', versionId)
   }
 
   function delivered(read: Draft, message: string, versionId?: string) {
@@ -207,8 +220,8 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   async function organize(event: FormEvent) {
     event.preventDefault()
     if (!text.trim() || busy) return
-    const taskCommand = unscoped(text)
-    if (taskCommand) { setAction(taskCommand); return }
+    const explicit = wholeCommand(text) ?? unscoped(text)
+    if (explicit) { setAction(explicit); return }
     const request = continuation(text)
     if (request.title) { setAction(request); return }
     const requestKey = pending?.original === text ? pending.key : crypto.randomUUID()
@@ -229,7 +242,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
 
   const tasks = directory?.tasks ?? []
   const label = actor === 'a' ? '甲' : '乙'
-  const command = continuation(text)
+  const command = wholeCommand(text) ?? continuation(text)
   return <div className="workspace" onKeyDown={event => { if (event.key === 'Escape') setMenu(false) }}>
     {menu && <button className="shade" aria-label="收起任务列表" onClick={() => setMenu(false)} />}
     <aside className={menu ? 'open' : ''}>
@@ -266,7 +279,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       </header>
       {draft ? <>
         {error && <p role="alert">{error}</p>}
-        <Delivery key={draft.taskId + (initial ?? '')} draft={draft} initial={initial} instruction={instruction}
+        <Delivery logout={logout} key={draft.taskId + (initial ?? '')} draft={draft} initial={initial} instruction={instruction}
           token={token} saved={delivered} refresh={read => { setNotice(''); setDraft(read) }} edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
       </> : <>
         {!!chat?.messages.length && <div ref={stream} className="stream" aria-label="私聊记录">
@@ -279,8 +292,10 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
             </div>
             <div className="links">
               <button disabled={busy} onClick={() => open(message.taskId, message.taskId === message.originTaskId ? message.versionId ?? undefined : undefined)}>查看任务</button>
-              {message.versionId && <button disabled={busy}
-                onClick={() => open(message.originTaskId, message.versionId!, true)}>继续修改 V{message.number}</button>}
+              {message.versionId && <>
+                <button disabled={busy} onClick={() => open(message.originTaskId, message.versionId!, message.messageId)}>回复</button>
+                <button disabled={busy} onClick={() => open(message.originTaskId, message.versionId!, message.messageId)}>继续修改 V{message.number}</button>
+              </>}
               <button disabled={busy} onClick={() => setAction({ kind: 'move', message })}>纠正归类</button>
             </div>
           </section>)}
@@ -290,7 +305,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
             <p>首行写标题，按行整理成稿。也可以接着改上次的稿件。</p></>}
           <form onSubmit={organize}>
             <textarea aria-label="私聊内容" value={text} maxLength={8000} disabled={submitting}
-              placeholder={'写下想法，或说：给「任务名」补一句「要加的话」'} onChange={event => {
+              placeholder={'写下想法，或说「任务名」第三版，把结尾改为『新句』'} onChange={event => {
                 setText(event.target.value)
                 setError('')
               }}/>
@@ -298,7 +313,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
               <button type="button" disabled={busy} onClick={() => setAction(command)}>续写原稿</button>
               <button type="button" disabled={busy} onClick={() => setAction({ kind: 'note', text })}>补充资料</button>
               <button className="primary" disabled={busy || !text.trim()}>
-                {submitting ? '正在整理…' : unscoped(text) ? '选择任务' : command.title ? '选择底稿' : pending && error ? '重试整理' : '整理成稿'}<ArrowUpRight size={18}/>
+                {submitting ? '正在整理…' : command.kind === 'whole' ? '选择底稿' : unscoped(text) ? '选择任务' : command.title ? '选择底稿' : pending && error ? '重试整理' : '整理成稿'}<ArrowUpRight size={18}/>
               </button>
             </div>
           </form>
@@ -307,7 +322,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
         </section>
       </>}
     </main>
-    {action && <EditDialog action={action} token={token} saved={delivered}
+    {action && <EditDialog logout={logout} action={action} token={token} saved={delivered}
       openCommand={(read, value) => {
         setAction(undefined)
         show(read)

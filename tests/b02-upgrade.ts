@@ -70,7 +70,7 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
   preserved.db.close()
 
   const upgraded = openSite(dir)
-  assert.equal(schema(upgraded.db), 5)
+  assert.equal(schema(upgraded.db), 6)
   assert.equal(upgraded.id, original.id)
   assert.deepEqual(bytes(upgraded.db), originals)
   assert.deepEqual(grantRows(upgraded.db), grants)
@@ -113,6 +113,6 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
     assert.deepEqual(service.execute(recovered.db, writer, 'task.submit', exact), receipt)
     recovered.db.close()
   }
-  console.log(baseline, 'schema 2 → 5; 2 V1 bytes, 2 grants, 2 receipts preserved; +1 V2; integrity ok')
+  console.log(baseline, 'schema 2 → 6; 2 V1 bytes, 2 grants, 2 receipts preserved; +1 V2; integrity ok')
   console.log('Forced migration DDL error: schema 2 unchanged; restore: full directory and automatic snapshot read by B01')
 })

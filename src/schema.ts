@@ -8,7 +8,7 @@ const grantTable = (name: string) => `
     id TEXT PRIMARY KEY,
     owner TEXT NOT NULL REFERENCES identities,
     helper TEXT NOT NULL REFERENCES identities,
-    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise','download','finalize','shorten')),
+    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise','download','finalize','shorten','continue','compare')),
     task TEXT NOT NULL,
     expires INTEGER NOT NULL,
     request_key TEXT,
@@ -24,7 +24,7 @@ const messageTable = (name: string) => `
     owner TEXT NOT NULL REFERENCES identities,
     author TEXT NOT NULL REFERENCES identities,
     created INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply','finalize','shorten')),
+    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply','finalize','shorten','continue')),
     text TEXT NOT NULL,
     addition TEXT
   ) STRICT;
@@ -147,7 +147,7 @@ const selection = `
 
 // SQLite cannot widen a CHECK constraint in place. Keep every external
 // reference and the original rowids (including gaps in the chat cursor).
-const fromB03 = `
+const widenScopes = `
   ${grantTable('new_grants')}
   ${messageTable('new_messages')}
   INSERT INTO new_grants(rowid,id,owner,helper,permission,task,expires,request_key,source_digest,revoked)
@@ -179,11 +179,11 @@ const delivery = `
 export function upgrade(db: DatabaseSync, directory: string) {
   // VACUUM INTO takes a consistent, stand-alone copy, including any committed WAL pages.
   const previous = db.prepare('PRAGMA user_version').get()?.user_version
-  if (previous === 2 || previous === 3 || previous === 4) {
-    const name = (previous === 2 ? 'before-b02-' : previous === 3 ? 'before-b03-' : 'before-b041-') + randomUUID() + '.sqlite'
+  if (previous === 2 || previous === 3 || previous === 4 || previous === 5) {
+    const name = (previous === 2 ? 'before-b02-' : previous === 3 ? 'before-b03-' : previous === 4 ? 'before-b041-' : 'before-b042-') + randomUUID() + '.sqlite'
     db.prepare('VACUUM INTO ?').run(join(directory, name))
   }
-  if (previous === 4) db.exec('PRAGMA foreign_keys=OFF')
+  if (previous === 4 || previous === 5) db.exec('PRAGMA foreign_keys=OFF')
   try {
     db.exec('BEGIN IMMEDIATE')
     const current = db.prepare('PRAGMA user_version').get()?.user_version
@@ -211,15 +211,22 @@ export function upgrade(db: DatabaseSync, directory: string) {
       db.exec('DROP TABLE old_receipts; DROP TABLE old_versions; DROP TABLE old_messages; DROP TABLE old_grants')
     } else if (current === 3) {
       db.exec(fromB02)
-    } else if (current === 4 && previous === 4) {
-      db.exec(fromB03)
-    } else if (current !== 5) throw Error('Incompatible site')
-    if (current !== 4 && current !== 5) {
+    } else if ((current === 4 || current === 5) && previous === current) {
+      db.exec(widenScopes)
+    } else if (current !== 6) throw Error('Incompatible site')
+    if (current !== 4 && current !== 5 && current !== 6) {
       db.exec(selection)
       const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
       for (const row of db.prepare('SELECT id FROM versions').iterate()) insert.run(row.id!, randomUUID(), randomUUID())
     }
-    if (current !== 5) db.exec(delivery)
+    if (current !== 6) {
+      if (current !== 5) db.exec(delivery)
+      db.exec(`
+        ALTER TABLE draft_actions ADD COLUMN expected TEXT REFERENCES versions;
+        ALTER TABLE revision_jobs ADD COLUMN expected TEXT REFERENCES versions;
+      `)
+    }
+    db.prepare('SELECT a.expected,j.expected FROM draft_actions a, revision_jobs j LIMIT 0').all()
     db.prepare('SELECT task,version,receipt,generation,reply FROM draft_actions LIMIT 0').all()
     db.prepare('SELECT f.filename, a.epoch, r.reply, j.state, p.state, s.expires FROM files f, assistants a, revisions r, revision_jobs j, approvals p, sessions s LIMIT 0').all()
     db.prepare('SELECT m.assigned, v.base, r.request_digest, p.seq, g.permission FROM messages m, versions v, receipts r, progress p, grants g, tasks LIMIT 0').all()
@@ -227,11 +234,11 @@ export function upgrade(db: DatabaseSync, directory: string) {
       throw Error('Missing version file')
     }
     if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
-    db.exec('PRAGMA user_version=5; COMMIT')
+    db.exec('PRAGMA user_version=6; COMMIT')
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
     throw error
   } finally {
-    if (previous === 4) db.exec('PRAGMA foreign_keys=ON')
+    if (previous === 4 || previous === 5) db.exec('PRAGMA foreign_keys=ON')
   }
 }

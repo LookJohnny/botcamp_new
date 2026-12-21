@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { launch } from './chrome-service.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,23 +9,6 @@ import { digest, initSite } from '../src/site.ts'
 import { channels, connect, credential, success } from './driver.ts'
 import { audit } from './b041-audit.ts'
 import { seed } from './b041-fixture.ts'
-
-async function launch(dir: string) {
-  const child = spawn(process.execPath, ['--import', './tests/b041-observer.ts', 'src/server.ts'], { env: { BC_DATA: dir, PORT: '0' } })
-  let outbound = ''
-  child.stderr.on('data', bytes => { outbound += bytes })
-  const exit = once(child, 'exit')
-  const [line] = await Promise.race([once(child.stdout, 'data'), exit.then(() => { throw Error('startup') })])
-  const url = String(line).trim()
-  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
-  return { dir, url, async stop() {
-    if (child.exitCode !== null) return
-    child.kill('SIGTERM')
-    assert.equal((await exit)[0], 0)
-    assert.equal(outbound, 'observing\n')
-    console.log('S15-R01 service observer: 0 outgoing net.client.socket / http.client.request.start / undici:request:create')
-  } }
-}
 
 const original = '宣传片口播\n脚本写好了，谁来一起拍？'
 const second = '🎬 把想法告诉你的搭档。\n\n你们聊聊剧本，一起拍出第一条短片。'

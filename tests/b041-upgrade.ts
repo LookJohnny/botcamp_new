@@ -69,9 +69,16 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   }
   await verifyLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 5)
+  assert.equal(schema(db), 6)
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
-  assert.deepEqual(rows(db), before)
+  const upgraded = rows(db)
+  // Existing jobs predate the expected-head column. Verify the new default
+  // and compare every original cell, including the physical rowid.
+  for (const row of upgraded[tables.indexOf('revision_jobs')]!) {
+    assert.equal(row.expected, null)
+    delete row.expected
+  }
+  assert.deepEqual(upgraded, before)
   assert.deepEqual(execute(db, a, 'task.read', { taskId }), history)
   assert.equal(db.prepare('SELECT count(*) n FROM draft_actions').get()!.n, 0)
   const download = { taskId, versionId, fileId }
@@ -114,6 +121,6 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   await verifyLegacy(backup)
   await verifyLegacy(restored)
-  console.log(parent, '4 → 5', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
+  console.log(parent, '4 → 6', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
     'DDL rollback, manual backup + automatic snapshot read by B03, previous V6 receipt replayed, new choices disabled')
 })

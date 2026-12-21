@@ -102,7 +102,7 @@ for (const mode of ['abort', 'loss']) test(mode === 'abort' ?
   console.log('R27 redacted traces', traces, 'CLI', { ...receipt, requestKey: '[redacted]' })
 })
 
-for (const mode of ['same', 'changed', 'different']) test('R11/R12 · two processes ' + mode,
+for (const mode of ['same', 'changed', 'different', 'observer-error']) test('R11/R12 · two processes ' + mode,
   { timeout: 20000 }, async t => {
     const root = mkdtempSync(join(tmpdir(), 'b03-burst-'))
     const dir = join(root, 'site')
@@ -114,18 +114,28 @@ for (const mode of ['same', 'changed', 'different']) test('R11/R12 · two proces
     const servers = await Promise.all([gateway(t, dir, 'pause'), gateway(t, dir, 'pause')])
     try {
       const [a, b] = await Promise.all(servers.map(server => connect(t, server, 'a', 'http')))
-      const model = mode === 'same'
+      const model = mode === 'same' || mode === 'observer-error'
       if (model) edit.instruction = casual
+      const paused = model ? Promise.race(servers.map(s => once(s.child, 'message'))) : undefined
       const attempts = Array.from({ length: 16 }, (_, i) => (i % 2 ? a! : b!)('task.revise', {
         ...edit, requestKey: mode === 'different' ? randomUUID() : edit.requestKey,
         instruction: model || i % 2 ? edit.instruction : '改为另一句',
       }))
       if (model) {
-        await Promise.race(servers.map(s => once(s.child, 'message')))
-        const check = await a!('revision.status', { taskId: edit.taskId, requestKey: edit.requestKey })
-        assert.ok(check.ok && check.status === 'processing')
-        try { assert.deepEqual(ledger(dir, 'model paused'), [5,4,0]) }
-        finally { for (const s of servers) s.child.send('release') }
+        const observationError = Error('observer cut')
+        async function observe() {
+          await paused
+          const check = await a!('revision.status', { taskId: edit.taskId, requestKey: edit.requestKey })
+          assert.ok(check.ok && check.status === 'processing')
+          assert.deepEqual(ledger(dir, 'model paused'), [5,4,0])
+          if (mode === 'observer-error') throw observationError
+        }
+        const inspected = observe().finally(async () => {
+          for (const s of servers) if (s.child.connected) s.child.send('release')
+          await Promise.allSettled(attempts)
+        })
+        if (mode === 'observer-error') await assert.rejects(inspected, error => error === observationError)
+        else await inspected
       }
       const responses = await Promise.all(attempts)
       const ids = new Set<string>()
@@ -148,5 +158,6 @@ for (const mode of ['same', 'changed', 'different']) test('R11/R12 · two proces
       assert.deepEqual(ledger(dir, 'after competition'), [6,6,1])
     } finally {
       await Promise.all(servers.map(s => s.close()))
+      for (const server of servers) assert.equal(server.child.exitCode, 0)
     }
   })

@@ -106,6 +106,8 @@ export function status(db: DatabaseSync, actor: Actor, d: Query) {
   if (saved) return saved
   const job = jobFor(db, actor, d.requestKey)
   if (!job || job.epoch !== auth.epoch || job.task !== d.taskId || job.grant_id !== (d.grantId ?? null)) return denied
+  if (job.expected && db.prepare('SELECT id FROM versions WHERE task=? ORDER BY number DESC LIMIT 1')
+      .get(d.taskId)?.id !== job.expected) return failure('stale')
   return job.state === 'failed' ? failure('clarify') : pending(job)
 }
 
@@ -190,8 +192,8 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
     return publish(db, actor, d, auth.owner, auth.helper, base, 'direct', next.replacement)
   }
   const callId = randomUUID(), engine = options.model ? 'model' : 'builtin'
-  db.prepare(`INSERT INTO revision_jobs VALUES (?,?,?,?,?,?,?,?,?,'processing',NULL)`)
-    .run(callId, actor, d.requestKey, d.taskId, d.grantId ?? null, fingerprint, auth.epoch, Date.now(), engine)
+  db.prepare(`INSERT INTO revision_jobs VALUES (?,?,?,?,?,?,?,?,?,'processing',NULL,?)`)
+    .run(callId, actor, d.requestKey, d.taskId, d.grantId ?? null, fingerprint, auth.epoch, Date.now(), engine, d.expectedLatestVersionId)
   return { engine, callId, lookup: false }
 }
 

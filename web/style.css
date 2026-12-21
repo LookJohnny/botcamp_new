@@ -272,3 +272,51 @@ dialog textarea:focus { border-color: var(--pine); box-shadow: 0 0 0 3px #17634f
   .thread .cardfoot { margin-top: 10px; padding-top: 8px }
   .thread .versions { margin-top: 8px }
 }
+
+.ending, .extra { display: block; font-weight: 600; color: var(--pine) }
+.ending textarea, .extra textarea, .ending small, .extra small { font-weight: 400; color: #364e46 }
+.ending + .extra { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line) }
+.ending + .extra textarea { min-height: 56px; height: 56px }
+.compare-open { color: var(--pine); background: #edf5ef; font-weight: 600 }
+.compare { width: min(660px, 100% - 24px); padding-bottom: 16px; text-align: left }
+.compare .dialogtitle { justify-content: flex-start; gap: 12px }
+.compare .dialogtitle small { flex: 1; min-width: 0 }
+.compare .dialogtitle button { background: #f1f5ef; margin-left: auto }
+.pair { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: end }
+.pair label { min-width: 0; color: var(--muted); font-size: 13px }
+.pair select {
+  display: block; margin-top: 5px; width: 100%; height: 44px; border: 1px solid #bad1c7;
+  background: #f6faf7; color: #1b4b3b; padding: 0 10px; border-radius: 10px;
+  font-family: inherit; font-size: 15px; font-weight: 600;
+}
+.pair button { height: 44px; color: var(--pine) }
+.pair-caption, .diff-summary {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between;
+  color: var(--muted); font-size: 13px; gap: 4px; min-height: 48px;
+}
+.pair-caption button, .compare p button { color: var(--pine); font-weight: 600 }
+.compare p { padding-top: 16px }
+.diff-summary { background: #f2f6f2; padding: 8px 12px; border-radius: 10px; color: #374b45 }
+.differences { overflow-y: auto; max-height: 48dvh; overscroll-behavior: contain; padding: 4px 0 }
+.differences > div { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px; padding: 14px 0 }
+.differences > div + div { border-top: 1px solid var(--line) }
+.differences b { font-size: 12px; line-height: 22px; align-self: start; padding: 0 7px; background: #edf3ee; color: var(--pine); border-radius: 5px }
+.differences pre { font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; white-space: pre-wrap }
+.differences pre + pre { margin-top: 8px }
+.differences del { color: #9a3426; background: #fdeae5 }
+.differences ins { color: #065641; background: #d9f6e7; text-underline-offset: 3px }
+.differences details { margin: 8px 0 }
+.differences details pre { max-height: 18dvh; overflow: auto }
+@media (max-width: 520px) {
+  .pair { gap: 2px }
+  .pair-caption { padding-block: 6px; font-size: 12px }
+  .pair-caption button { padding-right: 0 }
+  .differences > div { gap: 7px }
+  .diff-summary { font-size: 12px; padding-inline: 8px }
+  .compare .dialogtitle small { font-size: 11px }
+}
+
+.cardfoot .differences pre > span { display: inline; font: inherit; color: inherit }
+.compare .dialogtitle h2 { font-size: 19px; margin: 0 }
+
+.ending .previous-ending { color: var(--pine); padding-bottom: 4px; max-height: 5em; overflow: auto; white-space: pre-wrap }

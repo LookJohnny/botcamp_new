@@ -63,14 +63,20 @@ export function issueDelivery(db: DatabaseSync, owner: Actor, grantId: string, d
   if (active.helper !== d.helper) return denied
   const source = target(db, d, owner)
   if (!source.ok) return source
-  const { permission, hash, key } = scope(d)
+  return recordGrant(db, owner, grantId, d, active.epoch, scope(d))
+}
+
+type Binding = { permission: string, hash: string, key: string | null }
+export function recordGrant(db: DatabaseSync, owner: Actor, grantId: string,
+  d: { taskId: string, helper: string, expiresAt: number, pending?: boolean }, epoch: number,
+  { permission, hash, key }: Binding) {
   db.prepare(`INSERT INTO grants (id,owner,helper,permission,task,expires,request_key,source_digest)
     VALUES (?,?,?,?,?,?,?,?)`).run(grantId, owner, d.helper, permission, d.taskId, d.expiresAt, key, hash)
-  db.prepare('INSERT INTO approvals VALUES (?,?,?)').run(grantId, active.epoch, d.pending ? 'pending' : 'approved')
+  db.prepare('INSERT INTO approvals VALUES (?,?,?)').run(grantId, epoch, d.pending ? 'pending' : 'approved')
   return { ...ok, grantId, taskId: d.taskId }
 }
 
-function authorize(db: DatabaseSync, actor: Actor, d: Request, binding: ReturnType<typeof scope>) {
+export function authorize(db: DatabaseSync, actor: Actor, d: { taskId: string, grantId?: string }, binding: Binding) {
   if (!d.grantId) {
     return db.prepare('SELECT 1 FROM tasks WHERE id=? AND owner=?').get(d.taskId, actor) ?
       { ...ok, owner: actor } : denied
@@ -133,7 +139,7 @@ export function deliver(db: DatabaseSync, actor: Actor, d: Request) {
     db.prepare('INSERT INTO files VALUES (?,?,?,?,?)').run(versionId, randomUUID(), source.filename, randomUUID(), source.note)
     db.prepare('INSERT INTO progress(owner,task,updated,version) VALUES (?,?,?,?)').run(auth.owner, taskId, now, versionId)
   }
-  db.prepare('INSERT INTO draft_actions VALUES (?,?,?,?,?)')
+  db.prepare('INSERT INTO draft_actions(receipt,task,version,reply,generation) VALUES (?,?,?,?,?)')
     .run(receiptId, taskId, versionId, reply, choice ? d.expectedGeneration + 1 : null)
   db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)')
     .run(receiptId, actor, d.requestKey, d.grantId ?? null, taskId, binding.permission, message, choice ? null : versionId, binding.hash)

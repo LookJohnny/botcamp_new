@@ -45,6 +45,7 @@ server.once('listening', () => {
   notify('http://127.0.0.1:' + address.port)
 })
 process.on('disconnect', () => {
+  gate.resolve()
   server.close(() => site.db.close())
   server.closeAllConnections()
 })

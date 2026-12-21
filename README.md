@@ -26,7 +26,7 @@ pnpm site:init 只用于首次创建不存在的 .local 目录。切换目录须
 2. 另开同目录终端，在 macOS 用 pbcopy < .local/a.token 复制甲的开发登录码，在 http://127.0.0.1:4317 粘贴并进入「我的 Agent」。使用自定义 BC_DATA 时替换路径。登录码在内存中使用，刷新需重登；只在自己的测试机操作，粘贴后清空剪贴板，不在聊天、截图、共享终端或日志里展示凭据。
 3. 在「新私聊」分别输入「周五前交第一版」「下周一复核」。只按回车换行，不会写入。点击「整理成稿」才提交。按行去空、编号，标题取首个非空行前 48 个码点，原消息原样保留。成功后可点「查看原文」和展开「版本记录与回执」。每次新提交产生独立的私人任务，只有 V1。
 4. 关闭页面，用 Ctrl+C 停服，在同一目录、同一 BC_DATA 运行 pnpm start，重登甲。选「最近在做」里的原任务（窄屏点左上角菜单），按时间和标识核对原稿。退出登录后切到 b.token 不能看到甲的内容。只有已提交的内容会持久化。
-5. 断网时不要刷新或编辑原文，恢复连接后点「重试整理」复用请求键。若已关页，先重登核对最近任务再决定是否新建。更改内容是新请求。服务中断时直接用原目录重启，保留 SQLite 日志，不要手工删除。发现损坏、目录不符或未知库版本时停服并核对路径；必要时在独立目录恢复同一时点的整套备份。本版在首次打开时将 schema 1、2、3 或 4 事务升级到 5。旧程序不能读新版库，回退须隔离使用原备份。
+5. 断网时不要刷新或编辑原文，恢复连接后点「重试整理」复用请求键。若已关页，先重登核对最近任务再决定是否新建。更改内容是新请求。服务中断时直接用原目录重启，保留 SQLite 日志，不要手工删除。发现损坏、目录不符或未知库版本时停服并核对路径；必要时在独立目录恢复同一时点的整套备份。本版在首次打开时将 schema 1 至 5 事务升级到 6。旧程序不能读新版库，回退须隔离使用原备份。
 
 ## 三个入口与授权
 
@@ -113,7 +113,7 @@ test -d "$BC_DATA" && test ! -e "$BC_DATA.backup-b01" && cp -pR "$BC_DATA" "$BC_
 sqlite3 -readonly "$BC_DATA.backup-b01/site.sqlite" 'PRAGMA user_version; PRAGMA integrity_check;'
 ```
 
-确认备份为版本 2 且完整性为 ok 后才用新版启动原测试目录。程序在迁移前额外生成独立的 `before-b02-<uuid>.sqlite` 一致快照，事务迁移至 5。损坏、路径不符、备份或迁移失败时停止，保留现场，不换库或重复初始化。校验原消息、V1 字节、授权和回执后再写入。系统不会自动归类，可一直使用显式任务和底稿选择。
+确认备份为版本 2 且完整性为 ok 后才用新版启动原测试目录。程序在迁移前额外生成独立的 `before-b02-<uuid>.sqlite` 一致快照，事务迁移至 6。损坏、路径不符、备份或迁移失败时停止，保留现场，不换库或重复初始化。校验原消息、V1 字节、授权和回执后再写入。系统不会自动归类，可一直使用显式任务和底稿选择。
 
 回退时停服，另存整个新版目录和日志，禁止就地降级。用 B01 冻结代码 `c5a85cd5eebd387dbf2b30f52b6179f09afa1116` 和原备份的新副本启动，指定其独立路径及端口。也可在全新目录只复制同站点升级时的 site.id、*.token 和一致快照，将快照命名为 site.sqlite，禁止混入其他数据库的日志。回退只恢复升级前的状态，新写入保留在停用的新版目录。自动复验使用 `node --test tests/b02-upgrade.ts`，需本地 Git 对象中有上述 SHA。脚本只在临时目录读取冻结版的建站和业务模块，校验迁移故障、两种回退和旧权限。
 
@@ -184,7 +184,7 @@ BC_TOKEN="$(cat "$BC_DATA/a.token")" node src/cli.ts task.revise < "$BC_DATA/edi
 
 ### 升级、回退与独立复验
 
-停掉所有使用该隔离站点的进程，核对 site.id、目录和数据库版本。按 B01 备份方法将完整目录复制到不存在的私有路径，备份名改为 backup-b02。检查 `PRAGMA user_version` 为 3 且完整性为 ok。新版首次打开 B02 库自动生成 before-b03-*.sqlite 一致快照，事务升级至 5，为旧正文分配文件 ID 和空附注，保留任务、版本、消息、归类、授权及历史回执。失败时停止写入、保留失败副本，用旧代码在独立备份副本复查。不要覆盖或混用数据库日志。
+停掉所有使用该隔离站点的进程，核对 site.id、目录和数据库版本。按 B01 备份方法将完整目录复制到不存在的私有路径，备份名改为 backup-b02。检查 `PRAGMA user_version` 为 3 且完整性为 ok。新版首次打开 B02 库自动生成 before-b03-*.sqlite 一致快照，事务升级至 6，为旧正文分配文件 ID 和空附注，保留任务、版本、消息、归类、授权及历史回执。失败时停止写入、保留失败副本，用旧代码在独立备份副本复查。不要覆盖或混用数据库日志。
 
 回退前停服并封存整个新版站点及日志。只在独立目录恢复升级前的整套备份，或复制同一时点的 site.id、*.token 和一致快照，将快照命名为 site.sqlite。用 B02 冻结代码 `5db5700b3db89a3ae59fd34f6652e25d76e52d03` 隔离复读，旧入口保持只读。新版历史、回执和未决调用留在封存库，需要时用相同新版在隔离副本核查。旧版不能直接打开新版库。
 
@@ -250,7 +250,7 @@ pnpm start
 
 ### B03 旧库与回退
 
-先停止使用该隔离目录的所有进程，按上文方式将含 site.id、数据库、日志和开发身份的整个目录复制到全新私有路径，检查备份 `PRAGMA user_version` 为 4、`PRAGMA integrity_check` 为 ok。首次启动会额外生成 `before-b041-*.sqlite` 一致快照，事务升级到 5，保留原许可、行号、消息、文件、版本、进展和回执。历史版本不会自动定稿。失败时停止，保留现场，不重建目录。停写定稿可在所有实例启动时设置 `BC_FINAL_READONLY=1`，保留授权查询、下载与旧回执重放。完整回退须在另一隔离目录中用原 B03 代码打开升级前整套备份的副本。不要降级或覆盖新库，升级后新增的记录留在新版库中。
+先停止使用该隔离目录的所有进程，按上文方式将含 site.id、数据库、日志和开发身份的整个目录复制到全新私有路径，检查备份 `PRAGMA user_version` 为 4、`PRAGMA integrity_check` 为 ok。首次启动会额外生成 `before-b041-*.sqlite` 一致快照，事务升级到 6，保留原许可、行号、消息、文件、版本、进展和回执。历史版本不会自动定稿。失败时停止，保留现场，不重建目录。停写定稿可在所有实例启动时设置 `BC_FINAL_READONLY=1`，保留授权查询、下载与旧回执重放。完整回退须在另一隔离目录中用原 B03 代码打开升级前整套备份的副本。不要降级或覆盖新库，升级后新增的记录留在新版库中。
 
 ### 独立准备与核账
 
@@ -281,3 +281,65 @@ node tests/b041-audit.ts "$BC_DATA/site.sqlite" > "$RUN/after.json"
 - 只读检查器限上述夹具及整理、追加、定稿、缩短场景。检查完整性、外键、版本链、进展、署名、回执、有效委托与选择序号。输出 versions 的 UTF-8 字节数与 SHA-256、actions 的授权、请求键摘要与回执、当前 choices 及全表计数。独立客户端仍须记录每次尝试、授权与撤回时序、预期文件和哈希、冲突、拒绝、实际状态与唯一回执。按 actor 和原请求键的 SHA-256 逐笔配对，勿仅对总数。
 - 一次新定稿增加 2 条消息、1 条 draft_actions 和 1 条 receipts。generation 每任务从 1 起递增，最大值是当前定稿，回执的 version 为空，指定版本在 draft_actions.version。缩短同样增加两条消息、一个动作和一份回执，另增加版本、文件、进度各 1，generation 为空，两个 version 字段都指新稿。下载、拒绝、原键重放各项业务增量为零。核对 `grants`、`approvals`、`assistants`、`sessions` 的变化时分开统计授权和登录操作。
 - 并发写用同一目录不同端口的进程。测试用网关只在临时库注入回执失败、SIGKILL 或提交后断连，双进程先各收到请求头再同时发请求体。正式服务无故障入口。S15-R01 结合页面请求、服务进程出站事件、SQLite 消息、动作、回执与表清单核对。正式分档压测、独立账本与验收由 QA 在冻结版另行执行。
+
+## B04.2 · 从第三版改出第六版，直接对比两版改动
+
+### 在隔离站体验
+
+先加载本机环境，在项目根目录运行。下例新建一次性合成站，甲乙各有两项同名的「宣传片口播」。每项都有五个版本，V3 是个人定稿，V4 与 V5 共用一条历史消息，V5 直接源自 V2。目录仅供本地测试，凭据不进日志或 Git。
+
+```sh
+source /Users/lovelyjoy/Developer/BotCampHost/env.sh
+cd /Users/lovelyjoy/Developer/BotCampHost/botcamp_new
+export BC_RUN="$(mktemp -d)"
+export BC_DATA="$BC_RUN/site"
+node tests/b042-fixture.ts "$BC_DATA" 2 > "$BC_RUN/manifest.json"
+node tests/b042-audit.ts "$BC_DATA/site.sqlite" > "$BC_RUN/before.json"
+pnpm build && pnpm start
+```
+
+1. 在 Chrome 打开服务打印的回环地址。用该隔离目录内的甲登录码进入「我的 Agent」，从「最近在做」打开其中一项。点「查看 V3」再点「继续修改」。核对私聊中的任务名、短编号、版号和原文，可以换版或取消。
+2. 在「整稿修改要求」输入 `把结尾改为『周五，一起开拍！』`，核对原结尾后确认生成 V6。也可返回私聊点原稿消息下的「回复」，或在私聊输入 `「宣传片口播」第三版，把结尾改为『周五，一起开拍！』`。同名时按短编号、时间和节选选任务。一条消息关联多版时另选具体版本。缺稿或过期时保留要求，点「重新选择」。断网后保留原页面，恢复连接后用原请求重试。
+3. 在「版本记录与回执」核对 V3 底稿、当时最新 V5、署名及回执。最新稿是 V6，个人定稿仍是 V3。点「改动对比」默认看 V3 → V6。「对比基准」改成第二版，「查看版本」改成第五版。可互换左右、与原稿对比、展开相同正文，用 Esc 退出。重新打开历史稿也能对比。重启时仅在同一 BC_DATA 上再运行 `pnpm start`，清浏览器缓存后重新登录。
+4. 从空站体验可把夹具和核账两行换成 `pnpm site:init`。输入两行「宣传片口播」「昨晚，我写完了一个剧本。」整理成 V1。分别在「继续修改」的「追加的正文」加入中段、旧结尾形成 V2、V3。回到 V1，选中开场句点「回复」改成另一句得 V4，再追加另一个结尾得 V5。在任务要求中发送「第三版定稿」，随后按上面步骤修改。选中文字时的「回复」只改选区。空站新稿附注为空，夹具另外覆盖各版附注不同的情形。
+
+改结尾使用确定性本地文字规则。指令为「把结尾改为『新句』」，也接受「将」、改成、换成、替换为，以及成对的「」、双引号。只接收单行非空新句。最后一个非空行按句号、问号、感叹号和分号分句，英文句点不分句。末尾表情和引号随最后一句一起替换。保留前文、缩进、整理器的行首编号、尾随空白、换行与附注。无法确认或新旧句相同不写入。选「追加的正文」会另起一行追加，要求与正文分开输入。全程不接外部模型、签收、发布、收费或外发。
+
+### 三入口与精确授权
+
+HTTP POST `/api/v1/动作名`、`node src/cli.ts 动作名` 和 `node src/mcp.ts` 的 stdio 工具共享 v1 契约。先用本人的 `task.read` 获取 `history` 和 `files`，按 versionId 匹配正文 fileId。文件名相同也不能混用不同任务或版本的 ID，附注 noteId 不可当正文。
+
+| 动作 | 输入及返回 |
+|---|---|
+| `task.continue` | 传 taskId、baseVersionId、该版 sourceId 和 fileId、expectedLatestVersionId、instruction、requestKey。成功返回 completed、任务、底稿、原来最新版本、新版本、版号、指令、作者、消息、回复及回执标识。旧键同输入重放原结果，同键异文或换目标冲突。异键争同一预期最新版只允许一次成功。 |
+| `task.compare` | 传 taskId、right，可选 left。每侧含 versionId、fileId。省略 left 时沿 right 的真实 base 查找，首版返回 no_base。成功返回 compared、两侧标识与版号、可见的 sourceNumber 及 changes。逐项拼接 before 或 after 可重建对应正文，含原始行尾。类型为 same、insert、delete、replace。仅展示正文，附注不参与。 |
+| `grant.issue` | 本人指定当前助手 helper、expiresAt。permission 为 continue 时带上完整续改输入。compare 每份正文各发一项，带 taskId、versionId、fileId。可加 pending=true 由本人再用 grant.decide 批准或拒绝。 |
+| 助手调用 | 续改加 grantId。自选对比时左右各带自己的 grantId。默认对比只给 right 的 grantId 和顶层 baseGrantId。换任一侧重新核验。旧 read、download、revise 等许可不能代替。grant.revoke、换助手、到期后连同原键一起失效。本人会话注销后原会话不能使用。 |
+
+对比在同一 SQLite 读快照完成，不新建回执或进度。按行找公共子序列，首尾相同内容先剥离。中间矩阵超过一百万格时把剩余部分作为一整块呈现，仍可逐字还原两侧。新版选区执行记录会保存预期最新版本，失效后提交及 `revision.status` 均提示 stale。旧库没有记录该字段的未决执行无法推断当时最新版本。
+
+### 旧库升级、暂停与隔离回退
+
+停掉所有使用该测试站点的进程。确认站点目录和 site.id 后，把完整目录复制到全新私有备份路径，含身份文件与 SQLite 日志。在备份运行 `sqlite3 -readonly "$BACKUP/site.sqlite" 'PRAGMA user_version; PRAGMA integrity_check; PRAGMA foreign_key_check;'`，B04.1 应为 5、ok、外键检查无行。首次用新版打开原隔离站时，先生成 `before-b042-*.sqlite` 快照，再事务升级到 6，保留行号及来源。出错即停，保留现场。在独立目录用 B04.1 原代码读取升级前整套备份的副本，切勿用旧程序覆盖新版库。升级后记录保留在新版库。
+
+仅暂停改结尾时，所有实例设置 `BC_CONTINUE_READONLY=1` 后重启。拒绝新续改和相关新委托，保留原回执重放、来源、历史、定稿、下载和比较。恢复时移除此变量后重启。旧有追加、选区修改和个人定稿分别沿用已有规则。
+
+### 自测与独立核账
+
+```sh
+pnpm build
+node --test tests/b042.test.ts tests/b042-recovery.test.ts tests/b042-smoke.ts
+node --test tests/b02-upgrade.ts tests/b03-upgrade.ts tests/b041-upgrade.ts tests/b042-upgrade.ts
+BC_EVIDENCE="$BC_RUN/chrome" node --test tests/b042.browser.ts
+pnpm test
+```
+
+压测用全新隔离站，把上面夹具数量改为每人 1,000 项，记录固定客户端种子、清单和起始核账结果。清单中的 grants 对应 writer 的 V2、V3、V5 比较权，reader 有任务读权，none 无权限。合成内容与任务次序确定，真实标识和凭据每次随机。客户端按任务串行更新 edit.expectedLatestVersionId，保留 V3 的 baseVersionId、sourceId、fileId，用新键和新结尾持续另存。预期字节由清单 prefix、新句和 suffix 拼接。分散任务与热点分开，争用时只按成功结果更新预期，复用同键验证重放。独立记录每次发起、完成、冲突、拒绝、撤权、授权变化与实际在途，预建数据不计入请求量。测试脚本 b042-smoke 只做 8 个任务、64 次续改的可重复性检查。
+
+每次唯一成功向客户端 JSONL 写一行 receiptId、taskId、versionId、baseVersionId、expectedLatestVersionId、messageId、replyId、actor、bodyHash，最后一项为客户端独立预期正文的 UTF-8 SHA-256 小写十六进制。停压并完成恢复请求和原库冷重启复读后，在停服库运行以下命令。
+
+```sh
+node tests/b042-audit.ts "$BC_DATA/site.sqlite" "$BC_RUN/before.json" "$BC_RUN/success.jsonl" > "$BC_RUN/after.json"
+```
+
+每次新续改增加 messages 两行，versions、files、progress、draft_actions、receipts 各一行。历史版本、来源、文件字节与个人定稿不变。对比、拒绝、冲突及重放均不写业务行。核对 before 与 after 的 counts、hashes、versions、finals 和 writes，登录、换助手、授权和撤权另按客户端时间线核实。只提供数据库路径可生成基准快照。核账脚本不接收令牌，不输出正文，不代替正式压测和逐笔授权审查。

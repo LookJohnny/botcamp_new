@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { fork } from 'node:child_process'
+import { launch } from './gateway.ts'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { request } from 'node:http'
@@ -34,23 +34,6 @@ function prepare(t: TestContext) {
     return now
   }
   return { dir, taskId, mark, trim, other, check, before }
-}
-
-async function launch(t: TestContext, dir: string, mode: string) {
-  const child = fork('tests/b041-gateway.ts', [], { env: { BC_DATA: dir, MODE: mode }, silent: true })
-  let log = ''
-  child.stderr!.on('data', data => { log += data })
-  const closed = once(child, 'exit')
-  const close = async () => {
-    if (child.connected) child.disconnect()
-    const [code, signal] = await closed
-    if (mode === 'kill') assert.equal(signal, 'SIGKILL')
-    else assert.equal(code, 0, log)
-  }
-  t.after(close)
-  const [url] = await Promise.race([once(child, 'message'), closed.then(() => { throw Error('server exited: ' + log) })])
-  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
-  return { dir, url: String(url), child, close, log: () => log }
 }
 
 for (const operation of ['task.finalize', 'task.shorten'] as const) for (const mode of ['abort','kill','loss']) {
