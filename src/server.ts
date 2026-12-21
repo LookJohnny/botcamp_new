@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openSite, siteDir, type Site } from './site.ts'
+import type { Options } from './revision.ts'
 import { handle } from './api.ts'
 
-export function start(site: Site, port = 0) {
+export function start(site: Site, port = 0, options: Options = {}) {
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('X-Content-Type-Options', 'nosniff')
@@ -17,7 +18,7 @@ export function start(site: Site, port = 0) {
     }
     const path = request.url ?? ''
     if (request.method === 'POST' && path.startsWith('/api/v1/')) {
-      void handle(site.db, request, response)
+      void handle(site.db, request, response, options)
       return
     }
     if (request.method === 'GET' && path === '/api/v1/health') {
@@ -48,7 +49,9 @@ export function start(site: Site, port = 0) {
 
 if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) {
   const site = openSite(siteDir)
-  const server = start(site, Number(process.env.PORT ?? 4317))
+  const server = start(site, Number(process.env.PORT ?? 4317), {
+    trace: process.env.BC_TRACE === '1' ? event => console.error(JSON.stringify(event)) : undefined,
+  })
   server.once('listening', () => {
     const address = server.address()
     if (address && typeof address !== 'string') console.log('http://127.0.0.1:' + address.port)

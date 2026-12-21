@@ -3,6 +3,7 @@ import {
   ArrowUpRight, CheckCheck, FileText, History, LockKeyhole, LogOut,
   Menu, MessageSquareText, MountainSnow, Plus, ShieldCheck, Sparkles, X,
 } from 'lucide-react'
+import { SelectionReply, type ReplyProps } from './SelectionReply.tsx'
 import { call } from '../src/client.ts'
 import { EditDialog, continuation, date, type Action, type Draft } from './EditDialog.tsx'
 import type { Success } from '../packages/contracts/index.ts'
@@ -32,12 +33,15 @@ function Paper() {
   </svg>
 }
 
-function Delivery({ draft, initial, edit, back, notice }: {
+function Delivery({ draft, initial, edit, back, notice, ...replyProps }: ReplyProps & {
   draft: Draft, initial?: string, edit: (action: Action) => void, back: () => void, notice: string
 }) {
   const [active, setActive] = useState(initial)
   const revision = draft.history.find(entry => entry.versionId === active) ?? draft.history.at(-1)!
   const first = !('baseVersionId' in revision)
+  const file = draft.files.find(f => f.versionId === revision.versionId)!
+  const selection = first ? undefined : revision.selection
+  const expected = draft.history.find(v => v.versionId === selection?.expectedLatestVersionId)
   const sourceText = first ? draft.message.text : revision.instruction
   const receipt = first ? draft.receiptId : revision.receiptId
   const author = first ? draft.author : revision.author
@@ -55,14 +59,16 @@ function Delivery({ draft, initial, edit, back, notice }: {
     {notice && <p role="status">{notice}</p>}
     <div className="timestamp">{date(first ? draft.createdAt : revision.createdAt)}</div>
     <div className="message" id={revision.sourceId} tabIndex={-1} aria-label="原始消息">{sourceText}</div>
-    <div className="meta">{signature(author)} · {first ? '原文' : '续写要求'}
+    <div className="meta">{signature(author)} · {first ? '原文' : selection ? '改稿要求' : '续写要求'}
       {source ? <button onClick={() => edit({ kind: 'move', message: source })}>纠正归类</button> : ' · 已归入其他任务'}
     </div>
-    <div className="reply"><Sparkles size={17} />{first ? '已根据你的原文整理成稿' : '基于 V' + base?.number + ' 追加文字'}</div>
+    <div className="reply"><Sparkles size={17} />{revision.method === '历史快照' || !receipt ? '历史稿件' : first ? '已根据你的原文整理成稿' :
+      '基于 V' + base?.number + (selection ? ' 只改选中处' : ' 追加文字')}</div>
     <article data-task={draft.taskId} data-version={revision.versionId} data-receipt={receipt}>
-      <div className="tags"><FileText size={19}/><span>V{revision.number}</span><span>{revision.method}</span></div>
+      <div className="tags"><FileText size={19}/><span>V{revision.number}</span><span>{receipt ? revision.method : '历史快照'}</span><span>{file.filename}</span></div>
       <h2>{draft.title}</h2>
-      <pre>{revision.body}</pre>
+      <SelectionReply draft={draft} revision={revision} {...replyProps}/>
+      {file.note && <small className="file-note">附注 · {file.note}</small>}
       <div className="cardfoot">
         <span><CheckCheck size={17}/>已保存</span>
         <button onClick={focusSource}>查看原文<ArrowUpRight size={15}/></button>
@@ -74,13 +80,15 @@ function Delivery({ draft, initial, edit, back, notice }: {
         onClick={() => { setActive(v.versionId); document.querySelector('.room')?.scrollTo(0, 0) }}>查看 V{v.number}</button>)}</div>
     <details><summary>版本记录与回执</summary>
       <dl>{[['任务', draft.taskId], ['V' + revision.number, revision.versionId], ['原文', revision.sourceId],
-        ['署名', signature(author)], ['底稿', base?.versionId], ['回执', receipt]].map(([key, value]) => value &&
+        ['署名', signature(author)], ['底稿', base && 'V' + base.number + ' · ' + base.versionId], ['正文', file.fileId], ['附注', file.noteId],
+        ['选区', selection && '[' + selection.start + ', ' + selection.end + ') · ' + selection.excerpt],
+        ['当时最新', expected && 'V' + expected.number + ' · ' + expected.versionId], ['回复', selection?.replyId], ['回执', receipt]].map(([key, value]) => value &&
         <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
     </details>
     <h3>任务讨论</h3>
     {!draft.discussion.length && <p>当前没有归入这项任务的消息。</p>}
     {draft.discussion.map(message => <div className="note" key={message.messageId}>
-      <small>{signature(message.author)} · {date(message.createdAt)} · {message.number ? 'V' + message.number + ' 来源' : '文字资料'}</small>
+      <small>{signature(message.author)} · {date(message.createdAt)} · {message.number ? 'V' + message.number + ' 来源' : message.kind === 'reply' ? '改稿回复' : '文字资料'}</small>
       <div>{message.text}</div>
       {message.addition && <small>追加正文 · {message.addition}</small>}
       {message !== source && <button onClick={() => edit({ kind: 'move', message })}>纠正归类</button>}
@@ -238,8 +246,8 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       </header>
       {draft ? <>
         {error && <p role="alert">{error}</p>}
-        <Delivery key={draft.taskId + (initial ?? '') + draft.history.length} draft={draft} initial={initial}
-          edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
+        <Delivery key={draft.taskId + (initial ?? '')} draft={draft} initial={initial}
+          token={token} saved={delivered} refresh={setDraft} edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
       </> : <>
         {!!chat?.messages.length && <div ref={stream} className="stream" aria-label="私聊记录">
           {chat.next && <button className="more" disabled={busy} onClick={earlier}>加载更早消息</button>}
@@ -247,7 +255,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
             <small>{signature(message.author)} · {date(message.createdAt)}</small>
             <div className="message">{message.text}</div>
             <div className="replyline"><Sparkles size={16}/><strong>{message.title}</strong>
-              {message.number ? <span>V{message.number}{message.taskId !== message.originTaskId && ' · 原稿在其他任务'}</span> : '资料已归档'}
+              {message.number ? <span>V{message.number}{message.taskId !== message.originTaskId && ' · 原稿在其他任务'}</span> : message.kind === 'reply' ? '改稿回复' : '资料已归档'}
             </div>
             <div className="links">
               <button disabled={busy} onClick={() => open(message.taskId, message.taskId === message.originTaskId ? message.versionId ?? undefined : undefined)}>查看任务</button>

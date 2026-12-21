@@ -57,6 +57,7 @@ test('T03 · HTTP / CLI / MCP equivalent success, fields, errors and effects', a
     const normalized = JSON.stringify({ submission, read, scoped })
       .replaceAll(submission.taskId, 'TASK').replaceAll(submission.versionId, 'VERSION')
       .replaceAll(submission.messageId, 'MESSAGE').replaceAll(receiptId!, 'RECEIPT')
+      .replaceAll(read.files[0]!.fileId, 'FILE').replaceAll(read.files[0]!.noteId, 'NOTE')
       .replaceAll(String(read.createdAt), 'TIME')
     projections.push(normalized)
     console.log('T03', channel, 'success / read projection / forbidden / conflict / invalid / revoked')

@@ -35,7 +35,7 @@ export async function connect(context: TestContext, site: Endpoint, actor: Actor
       payload = await response.json()
       const parsed = result[name].parse(payload)
       assert.equal(response.status, parsed.ok ? 200 : {
-        forbidden: 403, unauthenticated: 401, invalid: 400, conflict: 409, unavailable: 503,
+        forbidden: 403, unauthenticated: 401, invalid: 400, conflict: 409, unavailable: 503, reselect: 422, stale: 409, clarify: 422,
       }[parsed.error])
     } else if (channel === 'cli') {
       const child = spawn(process.execPath, ['src/cli.ts', name], { env })

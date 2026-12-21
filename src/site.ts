@@ -3,11 +3,18 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { upgrade } from './schema.ts'
-import { actors } from '../packages/contracts/index.ts'
+import { actors, type Actor } from '../packages/contracts/index.ts'
 export { actors }
 
 export function digest(token: string) {
   return createHash('sha256').update(token).digest('hex')
+}
+
+export function identify(db: DatabaseSync, token: string) {
+  const key = digest(token)
+  const row = db.prepare(`SELECT actor FROM identities WHERE digest=? UNION ALL
+    SELECT actor FROM sessions WHERE digest=? AND expires>?`).get(key, key, Date.now())
+  return row?.actor as Actor | undefined
 }
 
 function ensureLocal() {
@@ -53,7 +60,7 @@ export function openSite(dir: string) {
         db.prepare('SELECT COUNT(*) AS total FROM identities').get()?.total !== actors.length) {
       throw Error('Wrong or damaged site')
     }
-    upgrade(db, join(dir, 'before-b02-' + randomUUID() + '.sqlite'))
+    upgrade(db, dir)
     return { db, id }
   } catch (error) {
     db.close()

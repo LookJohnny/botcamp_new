@@ -128,7 +128,7 @@ pre { line-height: 2.1 }
 .cardfoot span { font-size: 13px; color: var(--muted) }
 details { font-size: 13px; color: var(--muted); margin: 20px 4px 0 }
 summary { cursor: pointer; width: fit-content; padding: 5px 0 }
-dl div { display: grid; grid-template-columns: 44px 1fr; margin-top: 8px }
+dl div { display: grid; grid-template-columns: 65px 1fr; margin-top: 8px }
 dd { font: 12px/1.6 monospace }
 @media (max-width: 760px) {
   .workspace { display: flex }
@@ -223,3 +223,19 @@ dialog textarea:focus { border-color: var(--pine); box-shadow: 0 0 0 3px #17634f
   .actions .primary { padding-inline: 12px }
   .cardfoot button { padding-inline: 3px }
 }
+
+.selectable { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere }
+.selectable::selection { background: #bedfd0; color: #123d32 }
+.pick { display: flex; align-items: center; min-height: 44px; margin-top: 6px }
+.pick button { background: #e5f2e9; color: var(--pine); padding: 10px 17px; font-size: 14px; font-weight: 600 }
+.file-note { white-space: pre-wrap; margin-top: 6px }
+.revise { border: 1px solid #bdd3c7; border-radius: 16px; padding: 8px 12px 12px; margin: 6px 0 14px }
+.revise:focus-within { border-color: #548a76; box-shadow: 0 0 0 3px #26745510 }
+.quotation { background: #eff6f0; padding: 10px 12px; border-left: 3px solid var(--pine); border-radius: 4px 10px 10px 4px }
+.quotation strong { font-size: 13px; color: var(--pine) }
+.quotation button { float: right; padding: 5px; color: #52685f }
+.quotation div { white-space: pre-wrap; margin-top: 4px; font-size: 14px; max-height: 6em; overflow: auto; line-height: 1.5 }
+.revise textarea { margin-top: 9px; min-height: 56px; max-height: 26dvh; display: block }
+.revise .tools { padding-top: 4px }
+.revise .primary { min-height: 40px; font-size: 14px }
+.revise [role=alert] { margin-top: 7px }

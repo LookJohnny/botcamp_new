@@ -26,7 +26,7 @@ pnpm site:init 只用于首次创建不存在的 .local 目录。切换目录须
 2. 另开同目录终端，在 macOS 用 pbcopy < .local/a.token 复制甲的开发登录码，在 http://127.0.0.1:4317 粘贴并进入「我的 Agent」。使用自定义 BC_DATA 时替换路径。登录码在内存中使用，刷新需重登；只在自己的测试机操作，粘贴后清空剪贴板，不在聊天、截图、共享终端或日志里展示凭据。
 3. 在「新私聊」分别输入「周五前交第一版」「下周一复核」。只按回车换行，不会写入。点击「整理成稿」才提交。按行去空、编号，标题取首个非空行前 48 个码点，原消息原样保留。成功后可点「查看原文」和展开「版本记录与回执」。每次新提交产生独立的私人任务，只有 V1。
 4. 关闭页面，用 Ctrl+C 停服，在同一目录、同一 BC_DATA 运行 pnpm start，重登甲。选「最近在做」里的原任务（窄屏点左上角菜单），按时间和标识核对原稿。退出登录后切到 b.token 不能看到甲的内容。只有已提交的内容会持久化。
-5. 断网时不要刷新或编辑原文，恢复连接后点「重试整理」复用请求键。若已关页，先重登核对最近任务再决定是否新建。更改内容是新请求。服务中断时直接用原目录重启，保留 SQLite 日志，不要手工删除。发现损坏、目录不符或未知库版本时停服并核对路径；必要时在独立目录恢复同一时点的整套备份。本版在首次打开时将 schema 1 或 2 事务升级到 3。旧程序不能读新版库，回退须隔离使用原备份。
+5. 断网时不要刷新或编辑原文，恢复连接后点「重试整理」复用请求键。若已关页，先重登核对最近任务再决定是否新建。更改内容是新请求。服务中断时直接用原目录重启，保留 SQLite 日志，不要手工删除。发现损坏、目录不符或未知库版本时停服并核对路径；必要时在独立目录恢复同一时点的整套备份。本版在首次打开时将 schema 1、2 或 3 事务升级到 4。旧程序不能读新版库，回退须隔离使用原备份。
 
 ## 三个入口与授权
 
@@ -40,7 +40,7 @@ printf '{}' | BC_TOKEN="$(cat .local/a.token)" node src/cli.ts task.list
 printf '%s' '{"taskId":"替换为返回的任务号"}' | BC_TOKEN="$(cat .local/a.token)" node src/cli.ts task.read
 ```
 
-本人明确核对后，通过 CLI 发放或撤销授权。expiresAt 是未来 24 小时内的 Unix 毫秒数。只读权限绑定已有的本人任务，不含回执；单次整理授权预留一个新 taskId，绑定 helper、grantId、原文摘要与键，不允许追加到其他任务或读取内容。助手不能自批、撤销、遍历任务或无目标新建。拒绝采用 forbidden，不提供待批队列。
+本人明确核对后，通过 CLI 发放或撤销授权。expiresAt 是未来 24 小时内的 Unix 毫秒数。只读权限绑定已有的本人任务，不含回执；单次整理授权预留一个新 taskId，绑定 helper、grantId、原文摘要与键，不允许追加到其他任务或读取内容。助手不能自批、撤销、遍历任务或无目标新建。普通整理不提供待批队列，选区改稿的单次申请见 B03。
 
 ```sh
 node -e 'console.log(JSON.stringify({permission:"read",helper:"reader",taskId:"替换为本人任务号",expiresAt:Date.now()+600000}))' | BC_TOKEN="$(cat .local/a.token)" node src/cli.ts grant.issue
@@ -113,7 +113,7 @@ test -d "$BC_DATA" && test ! -e "$BC_DATA.backup-b01" && cp -pR "$BC_DATA" "$BC_
 sqlite3 -readonly "$BC_DATA.backup-b01/site.sqlite" 'PRAGMA user_version; PRAGMA integrity_check;'
 ```
 
-确认备份为版本 2 且完整性为 ok 后才用新版启动原测试目录。程序在迁移前额外生成独立的 `before-b02-<uuid>.sqlite` 一致快照，事务迁移至 3。损坏、路径不符、备份或迁移失败时停止，保留现场，不换库或重复初始化。校验原消息、V1 字节、授权和回执后再写入。系统不会自动归类，可一直使用显式任务和底稿选择。
+确认备份为版本 2 且完整性为 ok 后才用新版启动原测试目录。程序在迁移前额外生成独立的 `before-b02-<uuid>.sqlite` 一致快照，事务迁移至 4。损坏、路径不符、备份或迁移失败时停止，保留现场，不换库或重复初始化。校验原消息、V1 字节、授权和回执后再写入。系统不会自动归类，可一直使用显式任务和底稿选择。
 
 回退时停服，另存整个新版目录和日志，禁止就地降级。用 B01 冻结代码 `c5a85cd5eebd387dbf2b30f52b6179f09afa1116` 和原备份的新副本启动，指定其独立路径及端口。也可在全新目录只复制同站点升级时的 site.id、*.token 和一致快照，将快照命名为 site.sqlite，禁止混入其他数据库的日志。回退只恢复升级前的状态，新写入保留在停用的新版目录。自动复验使用 `node --test tests/b02-upgrade.ts`，需本地 Git 对象中有上述 SHA。脚本只在临时目录读取冻结版的建站和业务模块，校验迁移故障、两种回退和旧权限。
 
@@ -124,3 +124,80 @@ sqlite3 -readonly "$BC_DATA.backup-b01/site.sqlite" 'PRAGMA user_version; PRAGMA
 - B02-08 使用冻结提交、独立进程、端口、合成身份和新目录。夹具准备量不计入业务请求。按验收卡预热、分档并做同步突发，记录连接、在途、排队、完成、超时和资源。按返回的 ID 更新每个任务的预期最新版本。每个请求单独记录实际主体、操作、键、授权、输入、预期任务和底稿、返回的消息、版本、回执和时间，不记录令牌。重放只认同一结果，拒绝、冲突和待选择的写入增量为零。跨入口调用和撤权也记入账本。
 - 停压后做正常续写，重开原目录并逐笔比对。停服后执行 `sqlite3 -readonly "$BC_DATA/site.sqlite" < tests/b02-audit.sql`。完整性应为 ok，无外键异常，各 broken 计数应为 0。用 receipts 的 (actor, request_key) 对照独立账本，连接 messages.id=receipts.message、versions.id=receipts.version，比对消息、署名、要求、正文、底稿和新版本 ID。messages.task 为原权限范围，assigned 为当前归属。按时间核对 grants 的限定输入、撤销结果和请求时是否仍有效。结构检查不能替代客户端账本。
 - 以任务、消息、版本、回执、进展的顺序，整理增加 1/1/1/1/1，续稿增加 0/1/1/1/1，补充增加 0/1/0/1/1，纠正增加 0/0/0/1/2。另核对授权表的新增与撤销。目录只取摘要，单个任务详情返回该任务完整版本历史和可见讨论，大量长稿的成本需按实测报告。
+
+## B03 · 回看旧稿，只改选中的一处
+
+### 首次体验和重开
+
+在 Mac mini 的每个新终端先执行前两行。已装依赖可直接构建。只在全新隔离路径使用合成账号，记下命令显示的 BC_DATA 以便重开。
+
+```sh
+source /Users/lovelyjoy/Developer/BotCampHost/env.sh
+cd /Users/lovelyjoy/Developer/BotCampHost/botcamp_new
+umask 077
+pnpm build
+mkdir -p .evidence
+export BC_DATA="$(mktemp -d "$PWD/.evidence/b03-demo.XXXXXXXX")/site"
+printf '%s\n' "$BC_DATA"
+node tests/b03-fixture.ts "$BC_DATA"
+pnpm start
+```
+
+1. 在 http://127.0.0.1:4317 用该目录 a.token 登录。窄屏点左上角菜单，在「最近在做」打开「拍摄邀请稿 1」。确认当前 V5，再点「查看 V3」。
+2. 鼠标拖选第二个「BotCamp 能为你匹配具有互补技能的创作者。」。触屏可从首字前长按约半秒再拖到句号后。点「回复」，核对「邀请稿.txt · 引用 V3」和原句。输入 `改为『BotCamp 会帮你找到技能互补的搭档。』`，点叉取消，要求保留。重新选第二处，点「回复」「发送」。
+3. V6 应基于 V3，保留第一句、空行、尾段、末尾换行和附注 keep 3。展开「版本记录与回执」核对底稿、当时最新、选区、回复和回执。点「查看 V3」可回读原文。停服重开时设回相同的 BC_DATA，只执行 `pnpm start`，重登原身份再开这项任务。不要再次初始化。另用乙的独立样本体验「这句改得口语一点」。也能从空账号整理「周五 / 周五」，选第二处回复「改为周六」。
+4. 选区失效或版本过期时重新选择，输入保留。断线时在原页面点「原请求重试」，不改指令或换键。若已关页，先在历史中核对结果。只问字数或核实原意不写消息、不增版。内置助手仅做有限的中文措辞替换，不能识别时请直接给出新句。没有联网、计费或真实模型配置。
+
+浏览器用登录码创建最长 24 小时的临时会话，只在内存中持有会话令牌。在线退出调用 session.logout，旧会话不能再重放或查询。关页会尝试撤销，离线时无法确认服务端注销。本机开发登录码仍可用于重新登录和可信 CLI。不要交给受限工具。
+
+### 三入口和核账
+
+HTTP、CLI 和 stdio MCP 均用同一契约。获取 `task.read` 的 history 和 files，按 versionId 匹配底稿和文件。下面示例用本机合成站点的甲读取最近任务并生成独立请求文件，适用于尚在 V5 的新夹具。只在可信终端操作，文件包含合成引文，不写入日志或版本库。
+
+```sh
+umask 077
+node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs"
+import { call } from "./src/client.ts"
+const dir = process.env.BC_DATA
+const token = readFileSync(dir + "/a.token", "utf8")
+const url = process.env.BC_URL || "http://127.0.0.1:4317"
+const list = await call("task.list", {}, token, url)
+const taskId = list.tasks[0].taskId
+const read = await call("task.read", { taskId }, token, url)
+if (read.history.length !== 5) throw Error("Use a fresh V5 fixture")
+const base = read.history[2], file = read.files.find(f => f.versionId === base.versionId)
+const excerpt = "BotCamp 能为你匹配具有互补技能的创作者。"
+const start = base.body.lastIndexOf(excerpt)
+if (start <= base.body.indexOf(excerpt)) throw Error("Missing second occurrence")
+writeFileSync(dir + "/edit.json", JSON.stringify({ taskId, requestKey: crypto.randomUUID(),
+  baseVersionId: base.versionId, expectedLatestVersionId: read.history[4].versionId,
+  fileId: file.fileId, filename: file.filename, start, end: start + excerpt.length, excerpt,
+  instruction: "改为「BotCamp 会帮你找到技能互补的搭档。」" }), { flag: "wx" })'
+BC_TOKEN="$(cat "$BC_DATA/a.token")" node src/cli.ts task.revise < "$BC_DATA/edit.json"
+```
+
+- 只能使用原文 UTF-16 左闭右开偏移。服务核对底稿所属任务、正文文件 ID、文件名、区间和引文，不按字符串搜索定位。每个引文或指令上限 8,000 UTF-16 单元，HTTP 请求上限 65,536 字节。给定替换句可使用「改为」「改成」「替换为」「换成」，保留引号内的换行和空格。
+- 仅 `status=completed` 表示已提交。核对 requestKey、sourceRevision、resultRevision、versionId、messageId、replyId、receiptId 和 replayed。即使后续有新版，相同授权原样重试仍指向原结果。查询 `revision.status` 要 taskId、requestKey，受托者另带原 grantId。只读回答为 readonly，待批为 pending，处理中为 processing，执行结果待核对为 unknown。reselect 要重选，stale 要刷新后重选，conflict 表示编号已用于其他输入，clarify 要补充明确新句。未认证或失权时不返回历史结果。
+- 默认主助手为 writer。仅本人可用 `grant.issue` 将完整原请求加 helper、expiresAt 和 permission（revise 或 request）绑定为一次许可。revise 可直接使用。request 只准提交申请，助手携 grantId 调用 task.revise，得到申请编号和所需范围。本人按原授权记录核对，用 `grant.decide` 传 grantId 和 approve 布尔值，拒绝后该许可失效。批准后同一助手原样重试。撤销用 `grant.revoke`。本人用 `assistant.switch` 传 taskId 和 helper 会更新主助手并使旧选区许可和在途结果失效。助手只有指定标识与状态，读权另授。
+- 给定新句直接在事务内拼接。改写先持久认领，事务外只传调用编号、片段与要求。服务内注入的测试适配器见 tests/b03-gateway.ts 和 tests/b03.test.ts，正式启动仅有本地规则。断联时保留 callId，原样重试仅按编号 lookup，未确认不再次生成。长时间未结束的认领在 30 秒后按未知处理，没有查询能力时保持待核对。确认后再核对会话、授权、主助手、原文和预期最新，短事务内一起保存要求、回复、版本、文件、来源、进展与最终回执。生成结果已确定而回执提交失败时原键重用已生成文字。可选 `BC_TRACE=1` 只记录关联摘要、阶段、分类和耗时，不记录引文、指令、文件内容或凭据。
+
+### 升级、回退与独立复验
+
+停掉所有使用该隔离站点的进程，核对 site.id、目录和数据库版本。按 B01 备份方法将完整目录复制到不存在的私有路径，备份名改为 backup-b02。检查 `PRAGMA user_version` 为 3 且完整性为 ok。新版首次打开 B02 库自动生成 before-b03-*.sqlite 一致快照，事务升级至 4，为旧正文分配文件 ID 和空附注，保留任务、版本、消息、归类、授权及历史回执。失败时停止写入、保留失败副本，用旧代码在独立备份副本复查。不要覆盖或混用数据库日志。
+
+回退前停服并封存整个新版站点及日志。只在独立目录恢复升级前的整套备份，或复制同一时点的 site.id、*.token 和一致快照，将快照命名为 site.sqlite。用 B02 冻结代码 `5db5700b3db89a3ae59fd34f6652e25d76e52d03` 隔离复读，旧入口保持只读。新版历史、回执和未决调用留在封存库，需要时用相同新版在隔离副本核查。旧版不能直接打开新版库。
+
+```sh
+node --test tests/b03.test.ts tests/b03-recovery.test.ts
+node --test tests/b02-upgrade.ts tests/b03-upgrade.ts
+pnpm build
+BC_EVIDENCE=.evidence/b03-browser node --test tests/b03.browser.ts
+pnpm test
+```
+
+升级测试另跑，需本地 Git 对象中有 B01 和 B02 冻结版本。浏览器测试用 Chrome 鼠标和 375px 触控模拟，未覆盖真机。R23 未授权不执行。这里只支持 SQLite，不提供 PostgreSQL 结论。
+
+并发准备可用 `node tests/b03-fixture.ts "$BC_DATA" 1000`，每名本人各 1,000 个任务，固定正文和索引，输出角色与随机记录 ID。每个任务有五版、五组文件、四条原消息和零份回执，末两版共享一次历史要求。夹具初始化不计入业务负载。加压时固定请求种子，轮换任务和底稿，保留热点。用多个独立 PORT 和同一 BC_DATA 做双进程竞争。读、有效改稿、重放、过期或竞争、越权分别约占 50%、20%、10%、10%、10%。记录各档实际连接、在途、排队、耗时、错误、资源与恢复，CLI 和 MCP 交叉请求单独记账。
+
+对每笔请求在客户端保存主体、授权和撤销时序、请求摘要、预期底稿、选区、结果摘要和响应标识。预期正文由客户端从原底稿切片拼接后取 SHA-256，不能用服务返回的正文倒推。每次成功只增加一版、一对消息、一份回执、一条进展、一组文件和一条选区来源。重放和拒绝不增业务行，改写调用按独立 callId 逐笔核实。停压后正常修改并重启原库，三端复读。停服后运行 `node tests/b03-audit.ts "$BC_DATA/site.sqlite" [成功账本路径]`。只用于上述纯 B03 夹具，省略账本只做结构核对。可选 JSONL 每个唯一成功一行，含 receiptId、taskId、versionId、baseVersionId、messageId、replyId 和客户端预期 bodyHash（UTF-8 SHA-256 小写十六进制）。另核对每次拒绝、重放、原版哈希、实际调用、未决项、逐笔权限和时间线。正式分档压测及签收由独立验收执行。

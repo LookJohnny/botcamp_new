@@ -5,7 +5,7 @@ import { call } from '../src/client.ts'
 import { Brand, Workspace, type Session } from './Workspace.tsx'
 import './style.css'
 
-function Login({ enter }: { enter: (session: Session) => void }) {
+function Login({ enter, warning }: { enter: (session: Session) => void, warning: string }) {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -21,13 +21,19 @@ function Login({ enter }: { enter: (session: Session) => void }) {
     const token = value.trim()
     setBusy(true)
     const response = await call('session.info', {}, token)
-    setBusy(false)
     if (response.ok && (response.actor === 'a' || response.actor === 'b')) {
-      enter({ actor: response.actor, token })
-    } else {
-      setError(response.ok ? '助手不能登录私人工作区。' :
-        response.error === 'unavailable' ? '暂时无法连接本地服务，请重试。' : '登录码不正确，请检查当前站点的登录码。')
+      const hex = (bytes: Uint8Array) => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('')
+      const session = hex(crypto.getRandomValues(new Uint8Array(32)))
+      const sessionDigest = hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(session))))
+      const opened = await call('session.open', { sessionDigest }, token)
+      if (opened.ok) { enter({ actor: response.actor, token: session }); return }
+      setBusy(false)
+      setError('无法建立会话，请重试。')
+      return
     }
+    setBusy(false)
+    setError(response.ok ? '助手不能登录私人工作区。' :
+        response.error === 'unavailable' ? '暂时无法连接本地服务，请重试。' : '登录码不正确，请检查当前站点的登录码。')
   }
   return <main className="welcome">
     <form onSubmit={login} className="login">
@@ -39,7 +45,7 @@ function Login({ enter }: { enter: (session: Session) => void }) {
         <input id="code" type="password" autoComplete="off" placeholder="粘贴本机登录码" value={value}
           onChange={event => { setValue(event.target.value); setError('') }} />
       </div>
-      {error && <p role="alert">{error}</p>}
+      {(error || warning) && <p role="alert">{error || warning}</p>}
       <button className="primary" disabled={busy || !value.trim()}>
         {busy ? '正在登录…' : '进入我的 Agent'}<ArrowRight size={18} />
       </button>
@@ -51,12 +57,22 @@ function Login({ enter }: { enter: (session: Session) => void }) {
 
 function App() {
   const [session, setSession] = useState<Session>()
+  const [warning, setWarning] = useState('')
   useEffect(() => {
-    const reset = () => setSession(undefined)
+    const reset = () => {
+      if (session) void call('session.logout', {}, session.token)
+      setSession(undefined)
+    }
     window.addEventListener('pagehide', reset)
     return () => window.removeEventListener('pagehide', reset)
-  }, [])
-  return session ? <Workspace session={session} logout={() => setSession(undefined)} /> : <Login enter={setSession} />
+  }, [session])
+  return session ? <Workspace session={session} logout={() => {
+    setWarning('')
+    setSession(undefined)
+    void call('session.logout', {}, session.token).then(result => {
+      if (!result.ok && result.error === 'unavailable') setWarning('本机已退出，无法确认服务端注销。临时会话最长有效 24 小时。')
+    })
+  }} /> : <Login enter={setSession} warning={warning} />
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

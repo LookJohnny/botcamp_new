@@ -7,6 +7,12 @@ import { localCall } from './client.ts'
 
 const server = new Server({ name: 'botcamp-local', version: '1.0.0' }, { capabilities: { tools: {} } })
 const descriptions: Record<Operation, string> = {
+  'session.open': '本人用登录码建立独立临时会话，只提供新会话令牌的 SHA-256 摘要',
+  'session.logout': '注销当前临时会话',
+  'task.revise': '只改指定底稿选区，UTF-16 左闭右开。原样保留请求以便核对或重试',
+  'revision.status': '按任务和原请求键核对本人有权查看的改稿结果，受托者须给原 grantId',
+  'grant.decide': '仅本人可批准或拒绝已指定选区的申请',
+  'assistant.switch': '仅本人可更换本任务主助手，使旧选区委托失效',
   'session.info': '核对当前开发身份',
   'task.list': '列出本人私人任务',
   'task.submit': '按明确指令整理成稿。受托提交必须携带原 grantId 和 taskId。',

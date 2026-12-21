@@ -34,7 +34,8 @@ export function list(db: DatabaseSync, actor: Actor, page: RequestFor<'task.list
 const messages = `
   SELECT m.rowid AS seq, m.id AS messageId, m.assigned AS taskId, m.task AS originTaskId,
     t.title, m.text, m.author, m.created AS createdAt, m.kind, m.addition, v.id AS versionId, v.number
-  FROM messages m JOIN tasks t ON t.id=m.assigned LEFT JOIN versions v ON v.message=m.id
+  FROM messages m JOIN tasks t ON t.id=m.assigned LEFT JOIN versions v ON v.id=(
+    SELECT id FROM versions WHERE message=m.id ORDER BY number DESC LIMIT 1)
 `
 
 export function chat(db: DatabaseSync, actor: Actor, before = Number.MAX_SAFE_INTEGER) {
@@ -54,19 +55,25 @@ export function read(db: DatabaseSync, actor: Actor, taskId: string) {
   const { owner, ...summary } = task
   const rows = db.prepare(`
     SELECT v.id AS versionId, v.number, v.body, v.base AS baseVersionId, m.id AS sourceId,
-      m.text AS instruction, m.author, m.created AS createdAt, r.id AS receiptId
-    FROM versions v JOIN messages m ON m.id=v.message JOIN receipts r ON r.version=v.id
+      m.text AS instruction, m.author, m.created AS createdAt, r.id AS receiptId,
+      e.expected, e.start, e.end, e.excerpt, e.reply, e.engine
+    FROM versions v JOIN messages m ON m.id=v.message LEFT JOIN receipts r ON r.version=v.id
+    LEFT JOIN revisions e ON e.version=v.id
     WHERE v.task=? ORDER BY v.number`).all(taskId)
   const first = rows[0]!
-  const history = rows.map(({ receiptId, ...row }) => row.number === 1 ?
+  const history = rows.map(({ receiptId, expected, start, end, excerpt, reply, engine, ...row }) => row.number === 1 ?
     { versionId: row.versionId, number: 1, method, sourceId: row.sourceId, body: row.body } :
-    { ...row, method: '本地文字追加', ...(owner === actor && { receiptId }) })
+    { ...row, method: expected ? '选区改稿' : receiptId ? '本地文字追加' : '历史快照',
+      ...(expected && { selection: { expectedLatestVersionId: expected, start, end, excerpt, replyId: reply, engine } }),
+      ...(owner === actor && receiptId && { receiptId }) })
+  const files = db.prepare(`SELECT f.version AS versionId, f.file_id AS fileId, f.filename, f.note_id AS noteId, f.note
+    FROM versions v JOIN files f ON f.version=v.id WHERE v.task=? ORDER BY v.number`).all(taskId)
   // A moved-in message is visible here only to the owner. A read grant
   // on this task still covers its own original immutable version sources.
   const discussion = db.prepare(messages + `
     WHERE m.assigned=? AND (m.owner=? OR m.task=m.assigned) ORDER BY m.rowid
   `).all(taskId, actor).map(({ seq, ...message }) => message)
-  return { ...ok, ...summary, author: first.author, history, discussion,
+  return { ...ok, ...summary, author: first.author, history, files, discussion,
     message: { messageId: first.sourceId, text: first.instruction },
-    ...(owner === actor && { receiptId: first.receiptId }) }
+    ...(owner === actor && first.receiptId && { receiptId: first.receiptId }) }
 }

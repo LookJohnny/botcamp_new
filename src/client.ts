@@ -7,7 +7,7 @@ export async function call<Name extends Operation>(
   if (url !== '' && !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)) return failure('invalid')
   try {
     const response = await fetch(url + '/api/v1/' + name, {
-      method: 'POST', redirect: 'error', cache: 'no-store',
+      method: 'POST', redirect: 'error', cache: 'no-store', keepalive: name === 'session.logout',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
     })

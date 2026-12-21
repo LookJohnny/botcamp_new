@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 // task is the immutable scope of a message. Only assigned changes on correction.
@@ -6,7 +8,7 @@ const schema = `
     id TEXT PRIMARY KEY,
     owner TEXT NOT NULL REFERENCES identities,
     helper TEXT NOT NULL REFERENCES identities,
-    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note')),
+    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise')),
     task TEXT NOT NULL,
     expires INTEGER NOT NULL,
     request_key TEXT,
@@ -22,7 +24,7 @@ const schema = `
     owner TEXT NOT NULL REFERENCES identities,
     author TEXT NOT NULL REFERENCES identities,
     created INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note')),
+    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply')),
     text TEXT NOT NULL,
     addition TEXT
   ) STRICT;
@@ -32,11 +34,12 @@ const schema = `
     id TEXT PRIMARY KEY,
     task TEXT NOT NULL REFERENCES tasks,
     number INTEGER NOT NULL CHECK(number>0),
-    message TEXT NOT NULL UNIQUE REFERENCES messages,
+    message TEXT NOT NULL REFERENCES messages,
     base TEXT REFERENCES versions,
     body TEXT NOT NULL,
     UNIQUE(task,number)
   ) STRICT;
+  CREATE INDEX version_source ON versions(message,number);
   CREATE TABLE receipts (
     id TEXT PRIMARY KEY,
     actor TEXT NOT NULL REFERENCES identities,
@@ -82,10 +85,63 @@ const migrate = `
     SELECT t.owner,t.id,t.created,v.id FROM tasks t JOIN versions v ON v.task=t.id ORDER BY t.created,t.rowid;
 `
 
-export function upgrade(db: DatabaseSync, backupPath: string) {
+// Rebuild the constrained tables together. Preserve rowids used by chat cursors,
+// grant and receipt identity, and every previous progress sequence.
+const fromB02 = `
+  DROP INDEX read_scope; DROP INDEX title_scope; DROP INDEX chat; DROP INDEX discussion;
+  DROP INDEX receipt_message; DROP INDEX recent; DROP INDEX activity;
+  ALTER TABLE grants RENAME TO old_grants;
+  ALTER TABLE messages RENAME TO old_messages;
+  ALTER TABLE versions RENAME TO old_versions;
+  ALTER TABLE receipts RENAME TO old_receipts;
+  ALTER TABLE progress RENAME TO old_progress;
+  ${schema}
+  INSERT INTO grants SELECT * FROM old_grants;
+  INSERT INTO messages(rowid,id,task,assigned,owner,author,created,kind,text,addition)
+    SELECT rowid,* FROM old_messages;
+  INSERT INTO versions SELECT * FROM old_versions;
+  INSERT INTO receipts SELECT * FROM old_receipts;
+  INSERT INTO progress SELECT * FROM old_progress;
+  DROP TABLE old_progress; DROP TABLE old_receipts; DROP TABLE old_versions;
+  DROP TABLE old_messages; DROP TABLE old_grants;
+`
+
+const selection = `
+  CREATE TABLE sessions (
+    digest TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, expires INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE files (
+    version TEXT PRIMARY KEY REFERENCES versions, file_id TEXT UNIQUE NOT NULL, filename TEXT NOT NULL,
+    note_id TEXT UNIQUE NOT NULL, note TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE assistants (
+    task TEXT PRIMARY KEY REFERENCES tasks, helper TEXT NOT NULL REFERENCES identities, epoch INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE approvals (
+    grant_id TEXT PRIMARY KEY REFERENCES grants, epoch INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('invited','pending','approved','denied'))
+  ) STRICT;
+  CREATE TABLE revision_jobs (
+    call_id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, request_key TEXT NOT NULL,
+    task TEXT NOT NULL REFERENCES tasks, grant_id TEXT REFERENCES grants, request_digest TEXT NOT NULL,
+    epoch INTEGER NOT NULL, created INTEGER NOT NULL, engine TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('processing','unknown','ready','failed','completed')),
+    replacement TEXT, UNIQUE(actor, request_key)
+  ) STRICT;
+  CREATE TABLE revisions (
+    version TEXT PRIMARY KEY REFERENCES versions, expected TEXT NOT NULL REFERENCES versions,
+    start INTEGER NOT NULL, end INTEGER NOT NULL, excerpt TEXT NOT NULL,
+    reply TEXT UNIQUE NOT NULL REFERENCES messages, engine TEXT NOT NULL,
+    call_id TEXT UNIQUE REFERENCES revision_jobs
+  ) STRICT;
+`
+
+export function upgrade(db: DatabaseSync, directory: string) {
   // VACUUM INTO takes a consistent, stand-alone copy, including any committed WAL pages.
-  if (db.prepare('PRAGMA user_version').get()?.user_version === 2) {
-    db.prepare('VACUUM INTO ?').run(backupPath)
+  const previous = db.prepare('PRAGMA user_version').get()?.user_version
+  if (previous === 2 || previous === 3) {
+    const name = (previous === 2 ? 'before-b02-' : 'before-b03-') + randomUUID() + '.sqlite'
+    db.prepare('VACUUM INTO ?').run(join(directory, name))
   }
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -112,10 +168,21 @@ export function upgrade(db: DatabaseSync, backupPath: string) {
         }
       }
       db.exec('DROP TABLE old_receipts; DROP TABLE old_versions; DROP TABLE old_messages; DROP TABLE old_grants')
-    } else if (current !== 3) throw Error('Incompatible site')
+    } else if (current === 3) {
+      db.exec(fromB02)
+    } else if (current !== 4) throw Error('Incompatible site')
+    if (current !== 4) {
+      db.exec(selection)
+      const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
+      for (const row of db.prepare('SELECT id FROM versions').iterate()) insert.run(row.id!, randomUUID(), randomUUID())
+    }
+    db.prepare('SELECT f.filename, a.epoch, r.reply, j.state, p.state, s.expires FROM files f, assistants a, revisions r, revision_jobs j, approvals p, sessions s LIMIT 0').all()
     db.prepare('SELECT m.assigned, v.base, r.request_digest, p.seq, g.permission FROM messages m, versions v, receipts r, progress p, grants g, tasks LIMIT 0').all()
+    if (db.prepare('SELECT 1 FROM versions v LEFT JOIN files f ON f.version=v.id WHERE f.version IS NULL LIMIT 1').get()) {
+      throw Error('Missing version file')
+    }
     if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
-    db.exec('PRAGMA user_version=3; COMMIT')
+    db.exec('PRAGMA user_version=4; COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
     throw error

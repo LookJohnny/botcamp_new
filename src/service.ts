@@ -6,7 +6,8 @@ import {
   type Actor, type Operation, type RequestFor, type ResponseFor,
 } from '../packages/contracts/index.ts'
 import { chat, list, read } from './history.ts'
-import { digest } from './site.ts'
+import { decide, issueSelection, status } from './revision.ts'
+import { digest, identify } from './site.ts'
 
 const ok = { version, ok: true } as const
 const denied = failure('forbidden')
@@ -53,6 +54,7 @@ function authorize(db: DatabaseSync, actor: Actor, data: RequestFor<'grant.issue
   const grantId = randomUUID()
   const taskId = data.permission === 'submit' ? randomUUID() : data.taskId
   if (data.permission !== 'submit' && !owns(db, actor, taskId)) return denied
+  if (data.permission === 'request' || data.permission === 'revise') return issueSelection(db, actor, grantId, data)
   if (data.permission !== 'submit' && data.permission !== 'read') {
     const problem = validateEdit(db, actor, data)
     if (problem) return problem
@@ -106,6 +108,9 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
     return { ...ok, taskId, messageId, receiptId, ...(versionId && { versionId }) }
   }
 
+  if (db.prepare('SELECT 1 FROM revision_jobs WHERE actor=? AND request_key=?').get(actor, requestKey)) {
+    return failure('conflict')
+  }
   if (!('action' in data)) {
     const problem = validateEdit(db, owner, data)
     if (problem) return problem
@@ -137,6 +142,9 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
       versionId = randomUUID()
       db.prepare('INSERT INTO versions VALUES (?,?,?,?,?,?)').run(versionId, taskId, number, messageId,
         'baseVersionId' in data ? data.baseVersionId : null, body)
+      const source = 'baseVersionId' in data ? db.prepare('SELECT filename,note FROM files WHERE version=?').get(data.baseVersionId) : null
+      db.prepare('INSERT INTO files VALUES (?,?,?,?,?)').run(versionId, randomUUID(), source?.filename ?? '正文.txt',
+        randomUUID(), source?.note ?? '')
     }
   }
   progress(db, owner, target, now)
@@ -145,8 +153,30 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
   return { ...ok, taskId: target, messageId, receiptId, ...(versionId && { versionId }) }
 }
 
-function route(db: DatabaseSync, actor: Actor, name: Operation, body: unknown) {
+type SyncOperation = Exclude<Operation, 'task.revise'>
+function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknown, key: string) {
   switch (name) {
+    case 'session.open': {
+      const { sessionDigest } = input[name].parse(body)
+      if (!isOwner(actor) || !db.prepare('SELECT 1 FROM identities WHERE digest=?').get(key)) return denied
+      db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
+      db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(sessionDigest, actor, Date.now() + 86400000)
+      return ok
+    }
+    case 'session.logout':
+      input[name].parse(body)
+      return db.prepare('DELETE FROM sessions WHERE digest=?').run(key).changes ? ok : denied
+    case 'assistant.switch': {
+      const { taskId, helper } = input[name].parse(body)
+      if (!isOwner(actor) || !owns(db, actor, taskId)) return denied
+      db.prepare(`INSERT INTO assistants VALUES (?,?,1) ON CONFLICT(task)
+        DO UPDATE SET helper=excluded.helper,epoch=epoch+1`).run(taskId, helper)
+      return { ...ok, taskId }
+    }
+    case 'grant.decide':
+      return isOwner(actor) ? decide(db, actor, input[name].parse(body)) : denied
+    case 'revision.status':
+      return status(db, actor, input[name].parse(body))
     case 'session.info':
       input[name].parse(body)
       return { ...ok, actor }
@@ -177,20 +207,20 @@ function route(db: DatabaseSync, actor: Actor, name: Operation, body: unknown) {
   }
 }
 
-export function execute<Name extends Operation>(
+export function execute<Name extends SyncOperation>(
   db: DatabaseSync, token: string, name: Name, body: unknown,
 ): ResponseFor<Name> {
   try {
-    db.exec(['session.info', 'task.list', 'task.choose', 'chat.list', 'task.read'].includes(name) ?
+    db.exec(['session.info', 'task.list', 'task.choose', 'chat.list', 'task.read', 'revision.status'].includes(name) ?
       'BEGIN' : 'BEGIN IMMEDIATE')
-    const identity = db.prepare('SELECT actor FROM identities WHERE digest=?').get(digest(token))
+    const identity = identify(db, token)
     if (!identity) {
       db.exec('ROLLBACK')
       return failure('unauthenticated')
     }
     let value: unknown
     try {
-      value = route(db, identity.actor as Actor, name, body)
+      value = route(db, identity, name, body, digest(token))
     } catch (error) {
       if (!(error instanceof ZodError)) throw error
       value = failure('invalid')

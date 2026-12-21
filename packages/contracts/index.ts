@@ -18,7 +18,16 @@ const append = { taskId: id, requestKey, baseVersionId: id, expectedLatestVersio
 const note = { taskId: id, requestKey, text }
 const move = { taskId: id, requestKey, targetTaskId: id, messageId: id }
 const delegation = { grantId: id.optional() }
+const selection = { taskId: id, baseVersionId: id, expectedLatestVersionId: id, fileId: id,
+  filename: text, start: z.int().nonnegative(), end: z.int().positive(), excerpt: text, instruction: text, requestKey }
+const selectionGrant = { ...recipient, ...selection }
 export const input = {
+  'session.open': strict({ sessionDigest: z.string().regex(/^[a-f0-9]{64}$/) }),
+  'session.logout': strict({}),
+  'task.revise': strict({ ...selection, ...delegation }),
+  'revision.status': strict({ taskId: id, requestKey, ...delegation }),
+  'assistant.switch': strict({ taskId: id, helper: z.enum(helpers) }),
+  'grant.decide': strict({ grantId: id, approve: z.boolean() }),
   'session.info': strict({}),
   'task.list': strict(page),
   'task.choose': strict({ ...page, title: text.optional(), instruction: text }),
@@ -29,6 +38,8 @@ export const input = {
   'task.note': strict({ ...note, ...delegation }),
   'message.move': strict({ ...move, ...delegation }),
   'grant.issue': z.discriminatedUnion('permission', [
+    strict({ ...selectionGrant, permission: z.literal('revise') }),
+    strict({ ...selectionGrant, permission: z.literal('request') }),
     strict({ ...recipient, permission: z.literal('read'), taskId: id }),
     strict({ ...recipient, permission: z.literal('submit'), requestKey, text }),
     strict({ ...recipient, permission: z.literal('append'), ...append }),
@@ -41,7 +52,7 @@ export type Operation = keyof typeof input
 export type RequestFor<Name extends Operation> = z.infer<typeof input[Name]>
 export const denied = strict({
   version: z.literal(version), ok: z.literal(false),
-  error: z.enum(['invalid', 'unauthenticated', 'forbidden', 'conflict', 'unavailable']),
+  error: z.enum(['invalid', 'unauthenticated', 'forbidden', 'conflict', 'unavailable', 'reselect', 'stale', 'clarify']),
 })
 export type Failure = z.infer<typeof denied>
 export function failure(error: Failure['error']): Failure {
@@ -54,19 +65,34 @@ const identifiers = { taskId: id, messageId: id, versionId: id, receiptId: id }
 const item = strict({ ...summary, updatedAt: z.int(), versionId: id, number: z.int().positive(), excerpt: z.string() })
 const listing = { ...success, tasks: z.array(item), next: cursor.optional() }
 const message = strict({ messageId: id, taskId: id, originTaskId: id, title: z.string(), text,
-  kind: z.enum(['organize', 'append', 'note']), author: z.enum(actors), createdAt: z.int(),
+  kind: z.enum(['organize', 'append', 'note', 'revise', 'reply']), author: z.enum(actors), createdAt: z.int(),
   versionId: id.nullable(), number: z.int().nullable(), addition: text.nullable() })
 const initial = strict({ versionId: id, number: z.literal(1), sourceId: id, method: z.literal(method), body: z.string() })
-const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.literal('本地文字追加'),
+const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.enum(['本地文字追加', '选区改稿', '历史快照']),
+  selection: strict({ start: z.int(), end: z.int(), excerpt: text, expectedLatestVersionId: id, replyId: id,
+    engine: z.enum(['direct', 'builtin', 'model']) }).optional(),
   body: z.string(), baseVersionId: id, instruction: text, author: z.enum(actors), createdAt: z.int(), receiptId: id.optional() })
 const change = strict({ ...success, taskId: id, messageId: id, receiptId: id })
+const completed = strict({ ...success, ...identifiers, status: z.literal('completed'), requestKey,
+  replyId: id, baseVersionId: id, expectedLatestVersionId: id, sourceRevision: z.int(), resultRevision: z.int(),
+  replayed: z.boolean() })
+const state = z.union([completed,
+  strict({ ...success, status: z.enum(['processing', 'unknown']), callId: id }),
+  strict({ ...success, status: z.literal('pending'), grantId: id, scope: z.literal('revise') })])
 const data = {
+  'session.open': strict(success),
+  'session.logout': strict(success),
+  'assistant.switch': strict({ ...success, taskId: id }),
+  'grant.decide': strict({ ...success, grantId: id }),
+  'revision.status': state,
+  'task.revise': z.union([state, strict({ ...success, status: z.literal('readonly'), answer: text })]),
   'session.info': strict({ ...success, actor: z.enum(actors) }),
   'task.list': strict(listing),
   'task.choose': strict({ ...listing, status: z.literal('choose'), instruction: text }),
   'chat.list': strict({ ...success, messages: z.array(message), next: z.int().positive().optional() }),
   'task.submit': strict({ ...success, ...identifiers }),
   'task.read': strict({ ...success, ...summary, message: strict({ messageId: id, text }), author: z.enum(actors),
+    files: z.array(strict({ versionId: id, fileId: id, filename: text, noteId: id, note: z.string() })),
     history: z.tuple([initial], revision), discussion: z.array(message), receiptId: id.optional() }),
   'task.append': strict({ ...success, ...identifiers }),
   'task.note': change,
@@ -77,6 +103,12 @@ const data = {
 export type Success<Name extends Operation> = z.infer<typeof data[Name]>
 export type ResponseFor<Name extends Operation> = Success<Name> | Failure
 export const result: { [Name in Operation]: z.ZodType<ResponseFor<Name>> } = {
+  'session.open': z.union([data['session.open'], denied]),
+  'session.logout': z.union([data['session.logout'], denied]),
+  'assistant.switch': z.union([data['assistant.switch'], denied]),
+  'grant.decide': z.union([data['grant.decide'], denied]),
+  'task.revise': z.union([data['task.revise'], denied]),
+  'revision.status': z.union([data['revision.status'], denied]),
   'session.info': z.union([data['session.info'], denied]),
   'task.list': z.union([data['task.list'], denied]),
   'task.choose': z.union([data['task.choose'], denied]),
@@ -100,11 +132,22 @@ const refusal = failure('forbidden')
 const task = { taskId, title: '周五前交第一版', createdAt: 1800000000000 }
 const source = '周五前交第一版\n下周一复核'
 export const samples = {
+  'session.open': { request: { sessionDigest: '1'.repeat(64) }, success: ok, denied: refusal },
+  'session.logout': { request: {}, success: ok, denied: refusal },
+  'assistant.switch': { request: { taskId, helper: 'writer' }, success: { ...ok, taskId }, denied: refusal },
+  'grant.decide': { request: { grantId, approve: true }, success: { ...ok, grantId }, denied: refusal },
+  'revision.status': { request: { taskId, requestKey: 'revise' },
+    success: { ...ok, status: 'processing', callId: messageId }, denied: refusal },
+  'task.revise': { request: { taskId, baseVersionId: versionId, expectedLatestVersionId: versionId,
+    fileId: grantId, filename: '正文.txt', start: 3, end: 5, excerpt: '周五', instruction: '改为周六', requestKey: 'revise' },
+    success: { ...ok, status: 'completed', requestKey: 'revise', taskId, messageId, receiptId, replyId: grantId,
+      baseVersionId: versionId, expectedLatestVersionId: versionId, versionId, sourceRevision: 1, resultRevision: 2,
+      replayed: false }, denied: refusal },
   'session.info': { request: {}, success: { ...ok, actor: 'a' }, denied: failure('unauthenticated') },
   'task.list': { request: {}, success: { ...ok, tasks: [{ ...task, updatedAt: task.createdAt, versionId, number: 1, excerpt: source }] }, denied: refusal },
   'task.submit': { request: { action: 'organize', text: source, requestKey: 'example' },
     success: { ...ok, taskId, messageId, versionId, receiptId }, denied: refusal },
-  'task.read': { request: { taskId }, success: { ...ok, ...task, author: 'a', discussion: [], message: { messageId, text: source },
+  'task.read': { request: { taskId }, success: { ...ok, ...task, author: 'a', discussion: [], files: [{ versionId, fileId: grantId, filename: '正文.txt', noteId: messageId, note: '' }], message: { messageId, text: source },
     history: [{ versionId, sourceId: messageId, number: 1, method, body: '1. 周五前交第一版\n2. 下周一复核' }],
     receiptId }, denied: refusal },
   'task.choose': { request: { instruction: '继续' },
