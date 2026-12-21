@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
@@ -198,18 +197,60 @@ const review = `
   CREATE INDEX review_history ON reviews(task,seq);
 `
 
-const backups = new Map([[2, 'b02'], [3, 'b03'], [4, 'b041'], [5, 'b042'], [6, 'b043']])
+export const latest = 7
 
-export function upgrade(db: DatabaseSync, directory: string) {
-  // VACUUM INTO takes a consistent, stand-alone copy, including any committed WAL pages.
-  const previous = db.prepare('PRAGMA user_version').get()?.user_version
-  const backup = typeof previous === 'number' && backups.get(previous)
-  if (backup) db.prepare('VACUUM INTO ?').run(join(directory, `before-${backup}-${randomUUID()}.sqlite`))
+export function readSchemaVersion(db: DatabaseSync) {
+  return Number(db.prepare('PRAGMA user_version').get()!.user_version)
+}
+
+// Probe the source layout before opening for writes. Never interpret an
+// unsupported user_version or an incomplete site as a fresh installation.
+export function checkSchema(db: DatabaseSync) {
+  const n = readSchemaVersion(db)
+  if (n < 1 || n > latest) throw Error('Incompatible site')
+  if (n === 1 && db.prepare(`SELECT 1 FROM sqlite_schema WHERE type='table'
+    AND name NOT IN ('site','identities') AND name NOT GLOB 'sqlite_*' LIMIT 1`).get()) {
+    throw Error('Unexpected data in uninitialized site')
+  }
+  if (n >= 2) {
+    db.prepare(`SELECT g.id,g.owner,g.helper,g.permission,g.task,g.expires,g.request_key,g.source_digest,g.revoked,
+      t.id,t.owner,t.title,t.created,m.id,m.task,m.text,v.id,v.message,v.body,r.id,r.actor,r.request_key,r.grant_id,r.task
+      FROM grants g,tasks t,messages m,versions v,receipts r LIMIT 0`).all()
+  }
+  if (n >= 3) db.prepare(`SELECT m.assigned,m.kind,m.addition,m.owner,m.author,m.created,v.task,v.base,v.number,
+    r.operation,r.message,r.version,r.request_digest,p.seq,p.owner,p.task,p.updated,p.version
+    FROM messages m,versions v,receipts r,progress p LIMIT 0`).all()
+  if (n >= 4) {
+    db.prepare(`SELECT f.version,f.filename,f.file_id,f.note_id,f.note,a.task,a.helper,a.epoch,
+      r.version,r.expected,r.start,r.end,r.excerpt,r.reply,r.engine,r.call_id,
+      j.call_id,j.actor,j.request_key,j.task,j.grant_id,j.request_digest,j.epoch,j.created,j.engine,j.state,j.replacement,
+      p.grant_id,p.epoch,p.state,s.digest,s.actor,s.expires
+      FROM files f,assistants a,revisions r,revision_jobs j,approvals p,sessions s LIMIT 0`).all()
+    if (db.prepare('SELECT 1 FROM versions v LEFT JOIN files f ON f.version=v.id WHERE f.version IS NULL LIMIT 1').get()) {
+      throw Error('Missing version file')
+    }
+  }
+  if (n >= 5) db.prepare('SELECT task,version,receipt,generation,reply FROM draft_actions LIMIT 0').all()
+  if (n >= 6) db.prepare('SELECT a.expected,j.expected FROM draft_actions a, revision_jobs j LIMIT 0').all()
+  if (n >= 7) db.prepare('SELECT seq,id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply FROM reviews LIMIT 0').all()
+  if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
+  return n
+}
+
+export function upgrade(db: DatabaseSync, beforeChange: (n: number) => void) {
+  const previous = readSchemaVersion(db)
+  if (previous === latest) return
   const rebuild = previous === 4 || previous === 5 || previous === 6
   if (rebuild) db.exec('PRAGMA foreign_keys=OFF')
   try {
     db.exec('BEGIN IMMEDIATE')
-    const current = db.prepare('PRAGMA user_version').get()?.user_version
+    const current = readSchemaVersion(db)
+    if (current === latest) {
+      db.exec('COMMIT')
+      return
+    }
+    if (current !== previous) throw Error('Site changed during startup')
+    if (current !== 1) beforeChange(current)
     if (current === 1) {
       db.exec(`
         CREATE TABLE tasks (
@@ -234,32 +275,25 @@ export function upgrade(db: DatabaseSync, directory: string) {
       db.exec('DROP TABLE old_receipts; DROP TABLE old_versions; DROP TABLE old_messages; DROP TABLE old_grants')
     } else if (current === 3) {
       db.exec(fromB02)
-    } else if (rebuild && previous === current) {
+    } else if (rebuild) {
       db.exec(widenScopes)
-    } else if (current !== 7) throw Error('Incompatible site')
+    } else throw Error('Incompatible site')
     if (current === 1 || current === 2 || current === 3) {
       db.exec(selection)
       const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
       for (const row of db.prepare('SELECT id FROM versions').iterate()) insert.run(row.id!, randomUUID(), randomUUID())
     }
-    if (current !== 6 && current !== 7) {
+    if (current !== 6) {
       if (current !== 5) db.exec(delivery)
       db.exec(`
         ALTER TABLE draft_actions ADD COLUMN expected TEXT REFERENCES versions;
         ALTER TABLE revision_jobs ADD COLUMN expected TEXT REFERENCES versions;
       `)
     }
-    if (current !== 7) db.exec(review)
-    db.prepare('SELECT seq,id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply FROM reviews LIMIT 0').all()
-    db.prepare('SELECT a.expected,j.expected FROM draft_actions a, revision_jobs j LIMIT 0').all()
-    db.prepare('SELECT task,version,receipt,generation,reply FROM draft_actions LIMIT 0').all()
-    db.prepare('SELECT f.filename, a.epoch, r.reply, j.state, p.state, s.expires FROM files f, assistants a, revisions r, revision_jobs j, approvals p, sessions s LIMIT 0').all()
-    db.prepare('SELECT m.assigned, v.base, r.request_digest, p.seq, g.permission FROM messages m, versions v, receipts r, progress p, grants g, tasks LIMIT 0').all()
-    if (db.prepare('SELECT 1 FROM versions v LEFT JOIN files f ON f.version=v.id WHERE f.version IS NULL LIMIT 1').get()) {
-      throw Error('Missing version file')
-    }
-    if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
-    db.exec('PRAGMA user_version=7; COMMIT')
+    db.exec(review)
+    db.exec('PRAGMA user_version=' + latest)
+    checkSchema(db)
+    db.exec('COMMIT')
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
     throw error

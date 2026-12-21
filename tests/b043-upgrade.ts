@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { failure } from '../packages/contracts/index.ts'
 import { execute } from '../src/service.ts'
 import { openSite } from '../src/site.ts'
+import { storage } from './wal-legacy-storage.ts'
 import { audit } from './b042-audit.ts'
 
 const parent = 'ed2c703e0c77c6e55f036d225349065657870b11'
@@ -44,6 +45,7 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   const source: DatabaseSync = original.db
   t.after(() => { if (source.isOpen) source.close() })
   assert.equal(schema(source), 6)
+  assert.deepEqual(storage(dir), { schema: 6, mode: 'delete' })
   // Leave committed work in the WAL and gaps in both tables being rebuilt.
   source.exec(`PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
     UPDATE messages SET rowid=rowid+100 WHERE rowid>2;
@@ -89,6 +91,7 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   verifyLegacy(failed)
 
   assert.ok(statSync(database(dir) + '-wal').size > 0)
+  assert.deepEqual(storage(dir), { schema: 6, mode: 'wal' })
   const start = history.history[2].body.lastIndexOf(focus)
   assert.ok(start >= 0)
   const request = { taskId, versionId: edit.baseVersionId, fileId: edit.fileId,
@@ -99,6 +102,7 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   try {
     assert.equal(id, original.id)
     assert.equal(schema(db), 7)
+    assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
     assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
     assert.equal(db.prepare('SELECT count(*) AS n FROM reviews').get()!.n, 0)
     assert.deepEqual(execute(db, owner, 'task.read', { taskId }), history)
@@ -126,6 +130,7 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   assert.throws(() => old.openSite(dir), /Incompatible site/)
   const reopened = openSite(dir)
   try {
+    assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
     assert.equal(schema(reopened.db), 7)
     const ref = { taskId, reviewId: review.reviewId }
     const list = execute(reopened.db, owner, 'review.list', { taskId })

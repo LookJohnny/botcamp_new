@@ -11,6 +11,7 @@ import { failure } from '../packages/contracts/index.ts'
 import { revise } from '../src/revision.ts'
 import { execute } from '../src/service.ts'
 import { openSite } from '../src/site.ts'
+import { storage } from './wal-legacy-storage.ts'
 import { success } from './driver.ts'
 
 const parent = '91782fd5100d304ae3298bb58826586e2c8a1767'
@@ -38,6 +39,7 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   const token = (actor: string) => readFileSync(join(dir, actor + '.token'), 'utf8')
   const a = token('a'), writer = token('writer'), reader = token('reader')
   assert.equal(schema(original.db), 4)
+  assert.deepEqual(storage(dir), { schema: 4, mode: 'delete' })
   const edit = { ...producer.sample(original.db), instruction: producer.casual }
   const { taskId, fileId, baseVersionId: versionId } = edit
   const expiresAt = Date.now() + 600000
@@ -70,6 +72,7 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   await verifyLegacy(failed)
   const { db } = openSite(dir)
   assert.equal(schema(db), 7)
+  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   const upgraded = rows(db)
   // Existing jobs predate the expected-head column. Verify the new default
@@ -97,6 +100,7 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   process.env.BC_FINAL_READONLY = '1'
   const reopened = openSite(dir)
   try {
+    assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
     const current = execute(reopened.db, a, 'task.read', { taskId })
     success(current)
     assert.equal(current.personalFinal?.number, 3)

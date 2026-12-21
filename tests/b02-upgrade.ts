@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { failure } from '../packages/contracts/index.ts'
 import { execute } from '../src/service.ts'
 import { openSite } from '../src/site.ts'
+import { storage } from './wal-legacy-storage.ts'
 import { success } from './driver.ts'
 
 const baseline = 'c5a85cd5eebd387dbf2b30f52b6179f09afa1116'
@@ -35,6 +36,7 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
   const bytes = (db: DatabaseSync) => db.prepare('SELECT id,message,CAST(body AS BLOB) AS body FROM versions ORDER BY id').all()
   const grantRows = (db: DatabaseSync) => db.prepare('SELECT * FROM grants ORDER BY id').all()
   assert.equal(schema(db), 2)
+  assert.deepEqual(storage(dir), { schema: 2, mode: 'delete' })
   const expiresAt = Date.now() + 600000
   const submission = { action: 'organize', requestKey: 'legacy', text: '春季口播\r\n 周五到店  ' }
   const old = service.execute(db, a, 'task.submit', submission)
@@ -71,6 +73,7 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
 
   const upgraded = openSite(dir)
   assert.equal(schema(upgraded.db), 7)
+  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
   assert.equal(upgraded.id, original.id)
   assert.deepEqual(bytes(upgraded.db), originals)
   assert.deepEqual(grantRows(upgraded.db), grants)
@@ -94,6 +97,7 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
   upgraded.db.close()
   assert.throws(() => legacy.openSite(dir), /Incompatible site/)
   const restarted = openSite(dir)
+  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
   assert.deepEqual(execute(restarted.db, a, 'task.append', edit), next)
   assert.equal(bytes(restarted.db).length, 3)
   assert.equal(restarted.db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')

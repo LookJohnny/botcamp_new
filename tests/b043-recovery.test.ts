@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,27 +14,56 @@ import { seed } from './b043-fixture.ts'
 import { channels, connect, credential, success } from './driver.ts'
 import { launch } from './gateway.ts'
 
-function prepare(t: TestContext, wal = false) {
+function prepare(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'b043-fault-'))
   const dir = join(root, 'site')
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const data = seed(dir, 1)[0]!
   const file = join(dir, 'site.sqlite')
-  if (wal) {
-    // Only this fresh synthetic site opts into WAL. Other cases keep the application's default.
-    const setup = new DatabaseSync(file)
-    try { setup.exec('PRAGMA journal_mode=WAL') } finally { setup.close() }
-  }
   const before = audit(file)
-  if (wal) assert.equal(before.journalMode, 'wal')
+  assert.equal(before.journalMode, 'wal')
   return { ...data, dir, file, before, inspect: () => audit(file, before) }
+}
+
+// Keep a real read transaction open across a second process's commit. The
+// previous review must survive a subsequent crash with its WAL still active.
+async function commitDuringRead(t: TestContext, site: ReturnType<typeof prepare>, first: Awaited<ReturnType<typeof launch>>) {
+  const { dir, file, whole, taskId, before, inspect } = site
+  const writer = await launch(t, dir, 'normal')
+  assert.notEqual(writer.child.pid, first.child.pid)
+  const submit = await connect(t, writer, 'a', 'http')
+  const read = await connect(t, first, 'a', 'http')
+  const observer = new DatabaseSync(file, { readOnly: true })
+  try {
+    observer.exec('BEGIN')
+    const count = () => observer.prepare('SELECT count(*) n FROM reviews').get()!.n
+    assert.equal(count(), 0)
+    const accepted = await submit('task.review', whole)
+    assert.ok(accepted.ok && accepted.status === 'reviewed')
+    const { replayed, ...saved } = accepted
+    assert.equal(replayed, false)
+    assert.equal(saved.outcome, 'unverified')
+    await writer.close()
+    assert.deepEqual(await read('review.read', { taskId, reviewId: saved.reviewId }), saved)
+    const committed = delta(before, inspect(), 1)
+    assert.equal(committed.reviews[0]!.receiptId, saved.receiptId)
+    assert.equal(count(), 0)
+    observer.exec('COMMIT')
+    assert.equal(count(), 1)
+    console.log('WAL reader snapshot 0, peer committed 1, refreshed 1', first.child.pid, writer.child.pid, saved.receiptId)
+    return { committed, saved }
+  } finally { observer.close() }
 }
 
 for (const scenario of ['abort', 'kill', 'loss', 'kill-wal']) test('S17-A3 · ' + scenario + ' and cold cross-channel replay',
   { timeout: 25000 }, async t => {
     const mode = scenario === 'kill-wal' ? 'kill' : scenario
-    const { dir, ask, taskId, before, inspect } = prepare(t, scenario === 'kill-wal')
+    const site = prepare(t)
+    const { dir, file, ask, taskId } = site
     const first = await launch(t, dir, mode, 'review')
+    const prior = scenario === 'kill-wal' ? await commitDuringRead(t, site, first) : undefined
+    const before = prior?.committed ?? site.before
+    const inspect = () => audit(file, before)
     const dropped = mode === 'loss' ? once(first.child, 'message') : undefined
     const response = fetch(first.url + '/api/v1/task.review', { method: 'POST', headers: {
       Authorization: 'Bearer ' + credential(first, 'a'), 'Content-Type': 'application/json',
@@ -45,15 +74,22 @@ for (const scenario of ['abort', 'kill', 'loss', 'kill-wal']) test('S17-A3 · ' 
       assert.deepEqual(await http.json(), failure('unavailable'))
     } else await assert.rejects(response, /fetch failed/)
     if (dropped) assert.deepEqual((await dropped)[0], { dropped: 200 })
+    const live = dropped ? delta(before, inspect(), 1) : undefined
     await first.close()
+    if (prior) {
+      const bytes = statSync(file + '-wal').size
+      assert.ok(bytes > 32, 'expected WAL frames after SIGKILL')
+      console.log('WAL bytes after SIGKILL, before recovery', bytes)
+    }
     if (!dropped) {
       const cut = JSON.parse(first.log())
       assert.deepEqual(cut.visible, before.counts)
-      assert.deepEqual(cut.staged, { reviews: 1, receipts: before.counts.receipts,
+      assert.deepEqual(cut.staged, { reviews: before.counts.reviews! + 1, receipts: before.counts.receipts,
         messages: before.counts.messages! + 2, versions: before.counts.versions })
     }
     const committed = delta(before, inspect(), Number(!!dropped))
-    console.log(mode, committed.journalMode, dropped ? '200 dropped at response.end' : first.log().trim(), 'cold', JSON.stringify(committed.counts))
+    if (live) assert.deepEqual(committed, live)
+    console.log(scenario, committed.journalMode, dropped ? '200 dropped at response.end' : first.log().trim(), 'cold', JSON.stringify(committed.counts))
     const cold = await launch(t, dir, 'retry')
     const cli = await connect(t, cold, 'a', 'cli')
     const submitted = await cli('task.review', ask)
@@ -62,10 +98,13 @@ for (const scenario of ['abort', 'kill', 'loss', 'kill-wal']) test('S17-A3 · ' 
     assert.equal(replayed, !!dropped)
     assert.equal(saved.outcome, 'supported')
     if (dropped) assert.equal(saved.receiptId, committed.reviews[0]!.receiptId)
+    const retried = delta(before, inspect(), 1)
+    assert.equal(retried.reviews.at(-1)!.receiptId, saved.receiptId)
     await cold.close()
     const final = await launch(t, dir, 'reopen')
     for (const channel of channels) {
       const client = await connect(t, final, 'a', channel)
+      if (prior) assert.deepEqual(await client('task.review', site.whole), { ...prior.saved, replayed: true })
       assert.deepEqual(await client('task.review', ask), { ...saved, replayed: true })
       assert.deepEqual(await client('review.read', { taskId, reviewId: saved.reviewId }), saved)
       const read = await client('task.read', { taskId })
@@ -76,8 +115,8 @@ for (const scenario of ['abort', 'kill', 'loss', 'kill-wal']) test('S17-A3 · ' 
     await final.close()
     const after = delta(before, inspect(), 1)
     if (dropped) assert.deepEqual(after, committed)
-    assert.equal(after.reviews[0]!.receiptId, saved.receiptId)
-    console.log('HTTP, CLI, stdio MCP after second restart', JSON.stringify(after.counts), saved.receiptId)
+    assert.deepEqual(after, retried)
+    console.log('HTTP, CLI, stdio MCP after second restart', after.journalMode, JSON.stringify(after.counts), saved.receiptId)
   })
 
 // Both servers acknowledge receipt of the headers before either gets a body.

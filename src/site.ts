@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { upgrade } from './schema.ts'
+import { enableWal, openExisting } from './storage.ts'
 import { actors, type Actor } from '../packages/contracts/index.ts'
 export { actors }
 
@@ -27,6 +27,7 @@ export function initSite(dir: string) {
   const id = randomUUID()
   const db = new DatabaseSync(join(dir, 'site.sqlite'))
   try {
+    enableWal(db)
     db.exec(`
       BEGIN;
       CREATE TABLE site (id TEXT PRIMARY KEY) STRICT;
@@ -48,24 +49,7 @@ export function initSite(dir: string) {
 
 export function openSite(dir: string) {
   ensureLocal()
-  const path = join(dir, 'site.sqlite')
-  if (!lstatSync(dir).isDirectory() || !existsSync(path) || !lstatSync(path).isFile()) {
-    throw Error('Missing site database')
-  }
-  const id = readFileSync(join(dir, 'site.id'), 'utf8')
-  const db = new DatabaseSync(path, { timeout: 5000 })
-  try {
-    if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok' ||
-        db.prepare('SELECT id FROM site').get()?.id !== id ||
-        db.prepare('SELECT COUNT(*) AS total FROM identities').get()?.total !== actors.length) {
-      throw Error('Wrong or damaged site')
-    }
-    upgrade(db, dir)
-    return { db, id }
-  } catch (error) {
-    db.close()
-    throw error
-  }
+  return openExisting(dir)
 }
 
 export const siteDir = process.env.BC_DATA ?? '.local'

@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { failure } from '../packages/contracts/index.ts'
 import { execute } from '../src/service.ts'
 import { openSite } from '../src/site.ts'
+import { storage } from './wal-legacy-storage.ts'
 import { success } from './driver.ts'
 import { audit } from './b042-audit.ts'
 
@@ -36,6 +37,7 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   const token = readFileSync(join(dir, 'a.token'), 'utf8')
   const writer = readFileSync(join(dir, 'writer.token'), 'utf8')
   assert.equal(schema(original.db), 5)
+  assert.deepEqual(storage(dir), { schema: 5, mode: 'delete' })
   const edit = { ...producer.sample(original.db), instruction: producer.casual }
   const { taskId, fileId, baseVersionId } = edit
   const previous = (op: string, data: object) => service.execute(original.db, token, op, data)
@@ -82,6 +84,7 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   verifyLegacy(failed)
   const { db } = openSite(dir)
   assert.equal(schema(db), 7)
+  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   assert.deepEqual(rows(db), before)
   const read = execute(db, token, 'task.read', { taskId })
@@ -108,6 +111,7 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   process.env.BC_CONTINUE_READONLY = '1'
   const reopened = openSite(dir)
   try {
+    assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
     const current = execute(reopened.db, token, 'task.read', { taskId })
     success(current)
     assert.equal(current.continuationPaused, true)

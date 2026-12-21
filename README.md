@@ -20,6 +20,34 @@ pnpm start
 
 pnpm site:init 只用于首次创建不存在的 .local 目录。切换目录须从建站起一直设置相同的 BC_DATA，重开只运行 pnpm start。站点标记及 SQLite 文件必须匹配，异常停止，不自动换库。停服后成套备份和恢复整个目录；损坏时先保留现场，不重复建站覆盖。a、b 为测试本人，reader、writer、none 为独立助手，各有随机 *.token，目录只许站点管理员访问，不共享、不入库到 Git。packages/contracts/index.ts 定义 v1 的严格请求、最小成功投影与拒绝样例。S01-R01 自检见 tests/base.*，历史项目核对不适用。
 
+## 个人版 SQLite WAL 与安全恢复
+
+使用本机支持 SQLite 文件锁和共享内存的目录。显式固定同一个 `BC_DATA`，HTTP、CLI、MCP 通过同站服务访问一份权威库。首次建站即使用 WAL。服务每次打开都校验实际模式，并在服务连接上启用同步写入 FULL 和外键约束。不要在验收脚本里设置日志模式。
+
+以下操作只用于全新隔离开发站。先构建，再在同一终端执行。建站后、服务运行中（另开终端用同一路径）、所有进程停止后及再次启动后都可重复只读查询。应依次看到 wal、版本号、ok，最后一项为空数组。本机系统 sqlite3 的 -readonly 在 WAL 伴随文件尚未创建时可能报错 14，以下使用 Node 24 的独立只读连接。新站首次启动前版本号为 1，启动后为 7。
+
+```sh
+export BC_DATA="$(mktemp -d)/site"
+pnpm site:init
+node --input-type=module -e '
+import {DatabaseSync} from "node:sqlite"
+const db = new DatabaseSync(process.env.BC_DATA + "/site.sqlite", {readOnly:true})
+try {
+  db.exec("BEGIN")
+  for (const p of ["journal_mode","user_version","integrity_check","foreign_key_check"])
+    console.log(p, JSON.stringify(db.prepare("PRAGMA " + p).all()))
+} finally { db.close() }
+'
+pnpm start
+```
+
+1. **升级前停服。** 停止所有使用该站的实例和写入者，核对原路径及 site.id。将整个目录、相应附件、身份文件、数据库和所有 SQLite 日志一同备份到新的私有位置。在独立副本上核对身份、完整性、外键、版本、个人定稿和回执。带日志的库不能只复制主文件，也不能用忽略 WAL 的 immutable 读法。
+2. **首次打开。** 只读预检身份、完整性、外键与表结构。旧 DELETE 库取得独占锁后复查，先生成一致快照并验证行内容及行号，再切到 WAL。已有 WAL 的旧业务库在写锁保护下备份，包含尚未写回主文件的已提交记录。schema 2 至 6 使用下文各代的备份名，schema 7 的 DELETE 库和旧版尚未启动的 schema 1 使用 `before-wal-<uuid>.sqlite`。健康的 schema 7 WAL 库重开不重复迁移。SQLite 在只读查询时也可能维护共享内存文件。
+3. **失败时暂停。** 找不到原库、身份不符、权限不足、锁超时、备份或切换失败均停止，检查目录、磁盘空间、权限与占用后再重试。保留现场和日志，不能重复建站或用 `.partial` 文件恢复。日志模式切换独立于结构升级，升级失败会回滚结构和数据，原库可能已是 WAL。先在副本上复查实际模式和账本。遇到回滚日志需恢复而只读预检无法继续时，保留原件，在完整隔离副本用 SQLite 的 `mode=rw` 打开已有库、读取后关闭，让 SQLite 自行回滚未提交事务。再只读复查，禁止手删日志或把不同时点的文件混用。
+4. **隔离回退。** 停服并另存新版完整现场，用升级前的整套备份再建独立副本，或将验证过的一致快照命名为 site.sqlite，配齐同站同一时点的身份与附件，不带其他库的日志。使用对应旧程序、独立目录与端口复读。schema 7 的旧程序为 `b295e7f2bd1062c0ea70a55df5b40713c59bdd61`。回退只包含备份时已有的写入。用新版单独核对后续回执，不能同时启用两个权威写入目标。
+
+运行 `node --test tests/wal.test.ts tests/b043-recovery.test.ts` 检查正式路径、故障与重放。保留本地历史提交后执行 `node --test tests/*-upgrade.ts` 验证真实旧库、双进程升级与隔离回退。
+
 ## B01 · 体验一次整理与找回
 
 1. 确认 node -v 是 v24。若新终端默认不是，先用 nvm use 或将 Node 24 的 bin 加到 PATH 最前。首次在项目根执行 pnpm install --frozen-lockfile、pnpm site:init、pnpm dev。已有站点只需 pnpm dev；已经构建过可直接 pnpm start。首次安装需要获取依赖，缓存齐全后可加 --offline。不要重复建站。

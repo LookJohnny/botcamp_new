@@ -10,6 +10,7 @@ import { failure } from '../packages/contracts/index.ts'
 import { revise } from '../src/revision.ts'
 import { execute } from '../src/service.ts'
 import { openSite } from '../src/site.ts'
+import { storage } from './wal-legacy-storage.ts'
 import { success } from './driver.ts'
 
 const parent = '5db5700b3db89a3ae59fd34f6652e25d76e52d03'
@@ -38,6 +39,7 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   const reader = readFileSync(join(dir, 'reader.token'), 'utf8')
   const original = old.openSite(dir)
   assert.equal(schema(original.db), 3)
+  assert.deepEqual(storage(dir), { schema: 3, mode: 'delete' })
   const issue = (data: object) => service.execute(original.db, a, 'grant.issue',
     { taskId, expiresAt: Date.now() + 600000, ...data })
   const read = issue({ helper: 'reader', permission: 'read' })
@@ -74,6 +76,7 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   checkLegacy(failed)
   const { db } = openSite(dir)
   assert.equal(schema(db), 7)
+  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
   assert.deepEqual(rows(db), before)
   const current = execute(db, a, 'task.read', { taskId })
   success(current)
@@ -96,6 +99,7 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   db.close()
   assert.throws(() => old.openSite(dir), /Incompatible site/)
   const reopened = openSite(dir)
+  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
   assert.deepEqual(await revise(reopened.db, a, edit, {}), { ...saved, replayed: true })
   const checked = execute(reopened.db, a, 'task.read', { taskId })
   success(checked)

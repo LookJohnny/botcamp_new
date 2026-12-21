@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import type { Socket } from 'node:net'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -56,5 +57,16 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) {
     const address = server.address()
     if (address && typeof address !== 'string') console.log('http://127.0.0.1:' + address.port)
   })
-  process.on('SIGTERM', () => server.close(() => site.db.close()))
+  // A browser can preconnect without ever sending a request. Node's HTTP
+  // drain may otherwise hold the site open until the first header timeout.
+  const connections = new Set<Socket>()
+  server.on('connection', socket => {
+    connections.add(socket)
+    socket.once('close', () => connections.delete(socket))
+  })
+  process.on('SIGTERM', () => {
+    if (!server.listening) return
+    server.close(() => site.db.close())
+    for (const socket of connections) if (socket.bytesRead === 0) socket.destroy()
+  })
 }
