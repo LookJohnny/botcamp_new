@@ -49,8 +49,9 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
   const original = moving ? action.message.text : writing ? action.instruction : action.text
   const [text, setText] = useState(whole ? '' : writing ? action.addition : original)
   const [ending, setEnding] = useState(whole ? action.instruction : '')
-  const replacing = whole && !!ending.trim()
   const [selected, setSelected] = useState(moving || command ? undefined : action.draft)
+  const paused = whole && selected?.continuationPaused
+  const replacing = whole && !paused && !!ending.trim()
   const [baseId, setBaseId] = useState(writing ? action.versionId : undefined)
   const [listing, setListing] = useState<Listing>()
   const [filter, setFilter] = useState(writing || command ? action.title : undefined)
@@ -76,7 +77,7 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
     setSelected(undefined)
     setBaseId(undefined)
     if (!cursor) setListing(undefined)
-    const page = writing || command ? await call('task.choose', { instruction: whole ? ending || '选择旧稿' : instruction, title, cursor, limit: 8 }, token) :
+    const page = writing || command ? await call('task.choose', { instruction: whole ? ending.trim() || '选择旧稿' : instruction, title, cursor, limit: 8 }, token) :
       await call('task.list', { cursor, limit: 8 }, token)
     if (!page.ok && page.error === 'unauthenticated') return logout()
     if (page.ok) {
@@ -130,7 +131,7 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
     const operation = replacing ? 'task.continue' : writing ? 'task.append' : moving ? 'message.move' : 'task.note'
     const body = replacing ? { taskId, baseVersionId: base.versionId, expectedLatestVersionId: latest.versionId,
       sourceId: base.sourceId, fileId: file!.fileId, instruction: ending } : writing ? { taskId, baseVersionId: base.versionId, expectedLatestVersionId: latest.versionId,
-      instruction, text } : moving ? { taskId: action.message.taskId, targetTaskId: taskId,
+      instruction: paused ? '在底稿末尾追加文字' : instruction, text } : moving ? { taskId: action.message.taskId, targetTaskId: taskId,
       messageId: action.message.messageId } : { taskId, text }
     const signature = JSON.stringify([operation, body])
     if (pending.current?.signature !== signature) pending.current = { signature, requestKey: crypto.randomUUID() }
@@ -183,7 +184,7 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
   return <dialog ref={dialog} aria-label={heading} onCancel={event => { event.preventDefault(); close() }}>
     <div className="dialogtitle"><h2>{heading}</h2>
       <button aria-label="关闭" disabled={busy} onClick={close}><X size={19}/></button></div>
-    {(!whole || !selected) && (whole ? ending : original).trim() && <div className="request">
+    {(!whole || !selected || paused) && (whole ? ending : original).trim() && <div className="request">
       <small>{writing || command ? '你的要求' : moving ? '所选消息' : '文字资料'}</small>{whole ? ending : original}
     </div>}
     {!selected ? <>
@@ -223,10 +224,11 @@ export function EditDialog({ action, token, cancel, saved, openCommand, logout }
       </label>}
       {whole && selected.continuationPaused && <p role="alert">改写结尾已暂停，仍可查看历史与下载。</p>}
       {moving ? <p>只改变这条消息的归类，保留原消息、版本来源和资料权限。</p> :
-        !ending && <label className={whole ? 'extra' : undefined}>{whole ? '或追加的正文' : writing ? '追加的正文' : '资料正文'}
+        !replacing && <label className={whole ? 'extra' : undefined}>{whole ? '或追加的正文' : writing ? '追加的正文' : '资料正文'}
           <textarea aria-label={writing ? '追加的正文' : '资料正文'} maxLength={8000} value={text}
             disabled={busy || retry} onChange={event => setText(event.target.value)}/>
           <small>{writing ? '本地操作只在所选底稿末尾另起一行，原样加入上方正文。' : '只归档这段文字，不生成新版本。'}</small>
+          {!writing && <small>用作复核依据时，每次只填一条，格式为“记录类型：原句”。可用功能说明、验证通过、验证未通过、上线记录、未上线记录。例如“验证通过：支持离线使用”。原句须与核对内容一致。</small>}
         </label>}
     </>}
     {error && <p role="alert">{error}</p>}

@@ -8,7 +8,7 @@ const grantTable = (name: string) => `
     id TEXT PRIMARY KEY,
     owner TEXT NOT NULL REFERENCES identities,
     helper TEXT NOT NULL REFERENCES identities,
-    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise','download','finalize','shorten','continue','compare')),
+    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise','download','finalize','shorten','continue','compare','review','review_draft','review_source','review_history')),
     task TEXT NOT NULL,
     expires INTEGER NOT NULL,
     request_key TEXT,
@@ -24,7 +24,7 @@ const messageTable = (name: string) => `
     owner TEXT NOT NULL REFERENCES identities,
     author TEXT NOT NULL REFERENCES identities,
     created INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply','finalize','shorten','continue')),
+    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply','finalize','shorten','continue','review','review_reply')),
     text TEXT NOT NULL,
     addition TEXT
   ) STRICT;
@@ -33,6 +33,7 @@ const scopeIndexes = `
   CREATE INDEX read_scope ON grants(helper, task, permission);
   CREATE INDEX chat ON messages(owner);
   CREATE INDEX discussion ON messages(assigned);
+  CREATE INDEX draft_discussion ON messages(assigned) WHERE kind NOT IN ('review','review_reply');
 `
 const schema = `
   ${grantTable('grants')}
@@ -176,14 +177,36 @@ const delivery = `
   ) STRICT;
 `
 
+const review = `
+  CREATE TABLE reviews (
+    seq INTEGER PRIMARY KEY,
+    id TEXT UNIQUE NOT NULL,
+    task TEXT NOT NULL,
+    version TEXT NOT NULL,
+    file_id TEXT NOT NULL REFERENCES files(file_id),
+    scope TEXT NOT NULL,
+    question TEXT NOT NULL,
+    focus TEXT NOT NULL,
+    materials TEXT NOT NULL,
+    authority TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    receipt TEXT UNIQUE NOT NULL REFERENCES receipts DEFERRABLE INITIALLY DEFERRED,
+    reply TEXT UNIQUE NOT NULL REFERENCES messages,
+    FOREIGN KEY(task,version) REFERENCES versions(task,id)
+  ) STRICT;
+  CREATE INDEX review_history ON reviews(task,seq);
+`
+
+const backups = new Map([[2, 'b02'], [3, 'b03'], [4, 'b041'], [5, 'b042'], [6, 'b043']])
+
 export function upgrade(db: DatabaseSync, directory: string) {
   // VACUUM INTO takes a consistent, stand-alone copy, including any committed WAL pages.
   const previous = db.prepare('PRAGMA user_version').get()?.user_version
-  if (previous === 2 || previous === 3 || previous === 4 || previous === 5) {
-    const name = (previous === 2 ? 'before-b02-' : previous === 3 ? 'before-b03-' : previous === 4 ? 'before-b041-' : 'before-b042-') + randomUUID() + '.sqlite'
-    db.prepare('VACUUM INTO ?').run(join(directory, name))
-  }
-  if (previous === 4 || previous === 5) db.exec('PRAGMA foreign_keys=OFF')
+  const backup = typeof previous === 'number' && backups.get(previous)
+  if (backup) db.prepare('VACUUM INTO ?').run(join(directory, `before-${backup}-${randomUUID()}.sqlite`))
+  const rebuild = previous === 4 || previous === 5 || previous === 6
+  if (rebuild) db.exec('PRAGMA foreign_keys=OFF')
   try {
     db.exec('BEGIN IMMEDIATE')
     const current = db.prepare('PRAGMA user_version').get()?.user_version
@@ -211,21 +234,23 @@ export function upgrade(db: DatabaseSync, directory: string) {
       db.exec('DROP TABLE old_receipts; DROP TABLE old_versions; DROP TABLE old_messages; DROP TABLE old_grants')
     } else if (current === 3) {
       db.exec(fromB02)
-    } else if ((current === 4 || current === 5) && previous === current) {
+    } else if (rebuild && previous === current) {
       db.exec(widenScopes)
-    } else if (current !== 6) throw Error('Incompatible site')
-    if (current !== 4 && current !== 5 && current !== 6) {
+    } else if (current !== 7) throw Error('Incompatible site')
+    if (current === 1 || current === 2 || current === 3) {
       db.exec(selection)
       const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
       for (const row of db.prepare('SELECT id FROM versions').iterate()) insert.run(row.id!, randomUUID(), randomUUID())
     }
-    if (current !== 6) {
+    if (current !== 6 && current !== 7) {
       if (current !== 5) db.exec(delivery)
       db.exec(`
         ALTER TABLE draft_actions ADD COLUMN expected TEXT REFERENCES versions;
         ALTER TABLE revision_jobs ADD COLUMN expected TEXT REFERENCES versions;
       `)
     }
+    if (current !== 7) db.exec(review)
+    db.prepare('SELECT seq,id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply FROM reviews LIMIT 0').all()
     db.prepare('SELECT a.expected,j.expected FROM draft_actions a, revision_jobs j LIMIT 0').all()
     db.prepare('SELECT task,version,receipt,generation,reply FROM draft_actions LIMIT 0').all()
     db.prepare('SELECT f.filename, a.epoch, r.reply, j.state, p.state, s.expires FROM files f, assistants a, revisions r, revision_jobs j, approvals p, sessions s LIMIT 0').all()
@@ -234,11 +259,11 @@ export function upgrade(db: DatabaseSync, directory: string) {
       throw Error('Missing version file')
     }
     if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
-    db.exec('PRAGMA user_version=6; COMMIT')
+    db.exec('PRAGMA user_version=7; COMMIT')
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
     throw error
   } finally {
-    if (previous === 4 || previous === 5) db.exec('PRAGMA foreign_keys=ON')
+    if (rebuild) db.exec('PRAGMA foreign_keys=ON')
   }
 }

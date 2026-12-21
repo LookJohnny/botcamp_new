@@ -6,6 +6,7 @@ import {
 import { DownloadDraft, DraftCommand, unscoped } from './DraftActions.tsx'
 import { SelectionReply, type ReplyProps } from './SelectionReply.tsx'
 import { call } from '../src/client.ts'
+import { ReviewDetail } from './Review.tsx'
 import { Compare } from './Compare.tsx'
 import { EditDialog, wholeCommand, continuation, date, type Action, type Draft } from './EditDialog.tsx'
 import type { Success } from '../packages/contracts/index.ts'
@@ -36,7 +37,7 @@ function Paper() {
 }
 
 function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...replyProps }: ReplyProps & {
-  logout: () => void, draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
+  actor: string, reviewed: () => void, denied: () => void, logout: () => void, draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
 }) {
   const [active, setActive] = useState(initial)
   const revision = draft.history.find(entry => entry.versionId === active) ?? draft.history.at(-1)!
@@ -85,7 +86,7 @@ function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...
         {revision.versionId === final?.versionId && <span className="chosen"><CheckCheck size={14}/>已定稿</span>}
         <span>{receipt ? revision.method : '历史快照'}</span><span>{file.filename}</span></div>
       <h2>{draft.title}</h2>
-      <SelectionReply draft={draft} revision={revision} {...replyProps}/>
+      <SelectionReply logout={logout} draft={draft} revision={revision} {...replyProps}/>
       {file.note && <small className="file-note">附注 · {file.note}</small>}
       <div className="cardfoot">
         <span><CheckCheck size={17}/>已保存</span>
@@ -129,8 +130,10 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   const { token, actor } = session
   const [directory, setDirectory] = useState<Listing>()
   const [chat, setChat] = useState<Success<'chat.list'>>()
+  const [chatReview, setChatReview] = useState<string>()
   const [draft, setDraft] = useState<Draft>()
   const [initial, setInitial] = useState<string>()
+  const [visit, setVisit] = useState(0)
   const [instruction, setInstruction] = useState<string>()
   const [action, setAction] = useState<Action>()
   const [menu, setMenu] = useState(false)
@@ -145,11 +148,32 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   const position = useRef<number | undefined>(undefined)
   const prependHeight = useRef(0)
   const busy = reading || submitting
+  const generation = useRef(0)
+
+  function denied() {
+    generation.current++
+    setAction(undefined)
+    setChatReview(undefined)
+    setChat(undefined)
+    setDraft(undefined)
+    setDirectory(undefined)
+    setMenu(false)
+    setReading(false)
+    setSubmitting(false)
+    setText('')
+    setPending(undefined)
+    setError('权限不足，无法核实。请刷新任务列表，重新选择获准的内容。')
+    setHistoryError('请重新读取任务列表')
+  }
 
   async function refresh(cursor?: Listing['next']) {
+    const started = generation.current
     setReading(true)
     const [response, messages] = await Promise.all([call('task.list', cursor ? { cursor, limit: 20 } : {}, token),
       cursor ? undefined : call('chat.list', {}, token)])
+    if (started !== generation.current) return
+    if ((!response.ok && response.error === 'unauthenticated') ||
+        (messages && !messages.ok && messages.error === 'unauthenticated')) return logout()
     if (response.ok) setDirectory(current => ({ ...response,
       tasks: [...(cursor ? current?.tasks ?? [] : []), ...response.tasks] }))
     if (messages?.ok) setChat(messages)
@@ -162,7 +186,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     const desktop = window.matchMedia('(min-width: 761px)')
     const close = () => setMenu(false)
     desktop.addEventListener('change', close)
-    return () => desktop.removeEventListener('change', close)
+    return () => { generation.current++; desktop.removeEventListener('change', close) }
   }, [token])
 
   useLayoutEffect(() => {
@@ -175,7 +199,10 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   async function earlier() {
     if (!chat?.next || !stream.current) return
     setReading(true)
+    const started = generation.current
     const page = await call('chat.list', { before: chat.next }, token)
+    if (started !== generation.current || !stream.current) return
+    if (!page.ok && page.error === 'unauthenticated') return logout()
     setReading(false)
     if (!page.ok) { setError('未能读取更早消息，请重试。'); return }
     prependHeight.current = stream.current.scrollHeight - stream.current.scrollTop
@@ -185,6 +212,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
 
   function show(read: Draft, message = '', versionId?: string) {
     if (!draft) position.current = stream.current?.scrollTop
+    setChatReview(undefined)
     setInstruction(undefined)
     setNotice(message)
     setInitial(versionId)
@@ -195,7 +223,11 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
 
   async function open(taskId: string, versionId?: string, sourceId?: string) {
     setReading(true)
+    const started = generation.current
     const response = await call('task.read', { taskId }, token)
+    if (started !== generation.current) return
+    if (!response.ok && response.error === 'unauthenticated') return logout()
+    if (!response.ok && response.error === 'forbidden') return denied()
     setReading(false)
     if (!response.ok) {
       if (menu) setHistoryError('无法打开任务，请重试')
@@ -208,7 +240,11 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       const sources = response.history.filter(v => v.sourceId === sourceId)
       setAction({ kind: 'whole', draft: response, sourceId,
         versionId: sources.length === 1 && sources[0]!.versionId === versionId ? versionId : undefined, instruction: text })
-    } else show(response, '', versionId)
+    } else {
+      // Reopening the current task must also discard any visible conclusion.
+      setVisit(n => n + 1)
+      show(response, '', versionId)
+    }
   }
 
   function delivered(read: Draft, message: string, versionId?: string) {
@@ -216,7 +252,10 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     setAction(undefined)
     setError('')
     setPending(undefined)
-    show(read, message, versionId)
+    if (action?.kind === 'note' && draft?.taskId === read.taskId) {
+      setDraft(read)
+      setNotice(message)
+    } else show(read, message, versionId)
     void refresh()
   }
 
@@ -231,8 +270,11 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     setPending({ key: requestKey, original: text })
     setSubmitting(true)
     setError('')
+    const started = generation.current
     const receipt = await call('task.submit', { text, requestKey, action: 'organize' }, token)
     const read = receipt.ok ? await call('task.read', { taskId: receipt.taskId }, token) : receipt
+    if (started !== generation.current) return
+    if (!read.ok && read.error === 'unauthenticated') return logout()
     setSubmitting(false)
     if (!receipt.ok || !read.ok || read.receiptId !== receipt.receiptId) {
       setError(read.ok || read.error === 'unavailable' ? '未能确认保存。请检查连接，用原文重试。' :
@@ -282,7 +324,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       </header>
       {draft ? <>
         {error && <p role="alert">{error}</p>}
-        <Delivery logout={logout} key={draft.taskId + (initial ?? '')} draft={draft} initial={initial} instruction={instruction}
+        <Delivery actor={actor} denied={denied} reviewed={() => void refresh()} logout={logout} key={visit + draft.taskId + (initial ?? '')} draft={draft} initial={initial} instruction={instruction}
           token={token} saved={delivered} refresh={read => { setNotice(''); setDraft(read) }} edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
       </> : <>
         {!!chat?.messages.length && <div ref={stream} className="stream" aria-label="私聊记录">
@@ -291,16 +333,22 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
             <small>{signature(message.author)} · {date(message.createdAt)}</small>
             <div className="message">{message.text}</div>
             <div className="replyline"><Sparkles size={16}/><strong>{message.title}</strong>
-              {message.number ? <span>V{message.number}{message.taskId !== message.originTaskId && ' · 原稿在其他任务'}</span> : message.kind === 'finalize' ? '个人定稿' : message.kind === 'reply' ? '助手回复' : '资料已归档'}
+              {message.kind === 'review' ? '复核提问' : message.kind === 'review_reply' ? '复核答复' : message.number ? <span>V{message.number}{message.taskId !== message.originTaskId && ' · 原稿在其他任务'}</span> : message.kind === 'finalize' ? '个人定稿' : message.kind === 'reply' ? '助手回复' : '资料已归档'}
             </div>
             <div className="links">
               <button disabled={busy} onClick={() => open(message.taskId, message.taskId === message.originTaskId ? message.versionId ?? undefined : undefined)}>查看任务</button>
-              {message.versionId && <>
+              {message.reviewId && <button disabled={busy} aria-expanded={chatReview === message.messageId}
+                onClick={() => setChatReview(chatReview === message.messageId ? undefined : message.messageId)}>查看复核结论</button>}
+              {message.versionId && !message.reviewId && <>
                 <button disabled={busy} onClick={() => open(message.originTaskId, message.versionId!, message.messageId)}>回复</button>
                 <button disabled={busy} onClick={() => open(message.originTaskId, message.versionId!, message.messageId)}>继续修改 V{message.number}</button>
               </>}
-              <button disabled={busy} onClick={() => setAction({ kind: 'move', message })}>纠正归类</button>
+              {message.kind !== 'review' && message.kind !== 'review_reply' &&
+                <button disabled={busy} onClick={() => setAction({ kind: 'move', message })}>纠正归类</button>}
             </div>
+            {chatReview === message.messageId && message.reviewId && <ReviewDetail
+              token={token} actor={actor} logout={logout} denied={denied} taskId={message.taskId}
+              entry={{ reviewId: message.reviewId }} close={() => setChatReview(undefined)}/>}
           </section>)}
         </div>}
         <section className={'compose' + (chat?.messages.length ? ' compact' : '')}>

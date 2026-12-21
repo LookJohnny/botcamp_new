@@ -9,6 +9,7 @@ import { compare, issueDraftGrant, rewrite } from './continuation.ts'
 import { deliver, issueDelivery } from './delivery.ts'
 import { chat, list, read } from './history.ts'
 import { decide, issueSelection, status } from './revision.ts'
+import { issueReview, listReviews, readReview, review } from './review.ts'
 import { digest, identify } from './site.ts'
 
 const ok = { version, ok: true } as const
@@ -40,7 +41,8 @@ function validateEdit(db: DatabaseSync, owner: string, data: Edit) {
   if ('messageId' in data) {
     if (!owns(db, owner, data.targetTaskId)) return denied
     if (data.taskId === data.targetTaskId) return failure('invalid')
-    const message = db.prepare('SELECT assigned FROM messages WHERE id=? AND owner=?').get(data.messageId, owner)
+    const message = db.prepare(`SELECT assigned FROM messages WHERE id=? AND owner=?
+      AND kind NOT IN ('review','review_reply')`).get(data.messageId, owner)
     if (!message) return denied
     if (message.assigned !== data.taskId) return failure('conflict')
   } else if ('baseVersionId' in data) {
@@ -56,6 +58,8 @@ function authorize(db: DatabaseSync, actor: Actor, data: RequestFor<'grant.issue
   const grantId = randomUUID()
   const taskId = data.permission === 'submit' ? randomUUID() : data.taskId
   if (data.permission !== 'submit' && !owns(db, actor, taskId)) return denied
+  if (data.permission === 'review' || data.permission === 'review_source' ||
+      data.permission === 'review_history' || data.permission === 'review_draft') return issueReview(db, actor, grantId, data)
   if (data.permission === 'continue' || data.permission === 'compare') return issueDraftGrant(db, actor, grantId, data)
   if (data.permission === 'download' || data.permission === 'finalize' || data.permission === 'shorten') {
     return issueDelivery(db, actor, grantId, data)
@@ -203,6 +207,12 @@ function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknow
       const change = db.prepare('UPDATE grants SET revoked=1 WHERE id=? AND owner=?').run(grantId, actor)
       return change.changes ? { ...ok, grantId } : denied
     }
+    case 'task.review':
+      return review(db, actor, input[name].parse(body))
+    case 'review.read':
+      return readReview(db, actor, input[name].parse(body))
+    case 'review.list':
+      return listReviews(db, actor, input[name].parse(body))
     case 'task.continue':
       return rewrite(db, actor, input[name].parse(body))
     case 'task.compare':
@@ -225,7 +235,9 @@ export function execute<Name extends SyncOperation>(
   db: DatabaseSync, token: string, name: Name, body: unknown,
 ): ResponseFor<Name> {
   try {
-    db.exec(['session.info', 'task.list', 'task.choose', 'chat.list', 'task.read', 'task.download', 'task.compare', 'revision.status'].includes(name) ?
+    // Serialize detail reads with revocation and note moves. A plain WAL
+    // snapshot can retain the old rights while another process commits.
+    db.exec(['session.info', 'review.list', 'task.list', 'task.choose', 'chat.list', 'task.read', 'task.download', 'task.compare', 'revision.status'].includes(name) ?
       'BEGIN' : 'BEGIN IMMEDIATE')
     const identity = identify(db, token)
     if (!identity) {
@@ -240,6 +252,11 @@ export function execute<Name extends SyncOperation>(
       value = failure('invalid')
     }
     const outcome = result[name].parse(value)
+    if (outcome.ok && (name === 'task.review' || name === 'review.read' || name === 'review.list') &&
+        identify(db, token) !== identity) {
+      db.exec('ROLLBACK')
+      return failure('unauthenticated')
+    }
     db.exec(outcome.ok ? 'COMMIT' : 'ROLLBACK')
     return outcome
   } catch {

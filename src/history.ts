@@ -40,7 +40,13 @@ const messages = `
 
 export function chat(db: DatabaseSync, actor: Actor, before = Number.MAX_SAFE_INTEGER) {
   const rows = db.prepare(messages + ' WHERE m.owner=? AND m.rowid<? ORDER BY m.rowid DESC LIMIT 13').all(actor, before)
-  return { ...ok, messages: rows.slice(0, 12).map(({ seq, ...message }) => message),
+  return { ...ok, messages: rows.slice(0, 12).map(({ seq, ...message }) => {
+    if (message.kind !== 'review' && message.kind !== 'review_reply') return message
+    const link = message.kind === 'review' ?
+      db.prepare('SELECT q.id FROM receipts r JOIN reviews q ON q.receipt=r.id WHERE r.message=?') :
+      db.prepare('SELECT id FROM reviews WHERE reply=?')
+    return { ...message, reviewId: link.get(message.messageId!)!.id }
+  }),
     ...(rows.length > 12 && { next: rows[11]!.seq }) }
 }
 
@@ -71,14 +77,17 @@ export function read(db: DatabaseSync, actor: Actor, taskId: string) {
   const files = db.prepare(`SELECT f.version AS versionId, f.file_id AS fileId, f.filename, f.note_id AS noteId, f.note
     FROM versions v JOIN files f ON f.version=v.id WHERE v.task=? ORDER BY v.number`).all(taskId)
   // A moved-in message is visible here only to the owner. A read grant
-  // on this task still covers its own original immutable version sources.
+  // on this task still covers its original version sources. Personal notes
+  // are private evidence and require a separate grant for review.
   const discussion = db.prepare(messages + `
-    WHERE m.assigned=? AND (m.owner=? OR m.task=m.assigned) ORDER BY m.rowid
+    WHERE m.assigned=? AND m.kind NOT IN ('review','review_reply')
+      AND (m.owner=? OR (m.task=m.assigned AND (m.kind!='note' OR m.author!=m.owner))) ORDER BY m.rowid
   `).all(taskId, actor).map(({ seq, ...message }) => message)
   const personalFinal = db.prepare(`SELECT d.version AS versionId, v.number, d.generation
     FROM draft_actions d JOIN versions v ON v.id=d.version
     WHERE d.task=? AND d.generation IS NOT NULL ORDER BY d.generation DESC LIMIT 1`).get(taskId)
   return { ...ok, ...summary, ...(process.env.BC_CONTINUE_READONLY === '1' && { continuationPaused: true }),
+    ...(process.env.BC_REVIEW_EXPLICIT_ONLY === '1' && { reviewExplicitOnly: true }),
     ...(personalFinal && { personalFinal }), author: first.author, history, files, discussion,
     message: { messageId: first.sourceId, text: first.instruction },
     ...(owner === actor && first.receiptId && { receiptId: first.receiptId }) }

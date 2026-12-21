@@ -28,7 +28,17 @@ const shorten = { taskId: id, versionId: id, instruction: text, requestKey }
 const finalize = { ...shorten, expectedGeneration: z.int().nonnegative() }
 const approval = { ...recipient, pending: z.boolean().optional() }
 const selectionGrant = { ...recipient, ...selection }
+const quote = z.discriminatedUnion('kind', [
+  strict({ kind: z.literal('selection'), start: z.int(), end: z.int(), excerpt: text }),
+  strict({ kind: z.literal('whole'), bodyDigest: z.string().regex(/^[0-9a-f]{64}$/) }),
+])
+const review = { ...download, scope: quote, focus: text, question: text, materialIds: z.array(id).max(8), requestKey }
+const reviewAccess = { ...delegation, draftGrantId: id.optional(), sourceGrantIds: z.array(id).max(8).optional() }
+const reviewRef = { taskId: id, reviewId: id }
 export const input = {
+  'task.review': strict({ ...review, ...reviewAccess }),
+  'review.read': strict({ ...reviewRef, ...reviewAccess }),
+  'review.list': strict({ taskId: id, before: z.int().positive().optional() }),
   'session.open': strict({ sessionDigest: z.string().regex(/^[a-f0-9]{64}$/) }),
   'session.logout': strict({}),
   'task.continue': strict({ ...rewrite, ...delegation }),
@@ -50,6 +60,10 @@ export const input = {
   'task.note': strict({ ...note, ...delegation }),
   'message.move': strict({ ...move, ...delegation }),
   'grant.issue': z.discriminatedUnion('permission', [
+    strict({ ...approval, permission: z.literal('review'), ...review }),
+    strict({ ...approval, permission: z.literal('review_draft'), ...download }),
+    strict({ ...approval, permission: z.literal('review_source'), taskId: id, messageId: id }),
+    strict({ ...approval, permission: z.literal('review_history'), ...reviewRef }),
     strict({ ...approval, permission: z.literal('compare'), ...download }),
     strict({ ...approval, permission: z.literal('continue'), ...rewrite }),
     strict({ ...approval, permission: z.literal('download'), ...download }),
@@ -81,8 +95,8 @@ const success = { version: z.literal(version), ok: z.literal(true) }
 const identifiers = { taskId: id, messageId: id, versionId: id, receiptId: id }
 const item = strict({ ...summary, updatedAt: z.int(), versionId: id, number: z.int().positive(), excerpt: z.string() })
 const listing = { ...success, tasks: z.array(item), next: cursor.optional() }
-const message = strict({ messageId: id, taskId: id, originTaskId: id, title: z.string(), text,
-  kind: z.enum(['organize', 'append', 'note', 'revise', 'reply', 'finalize', 'shorten', 'continue']), author: z.enum(actors), createdAt: z.int(),
+const message = strict({ reviewId: id.optional(), messageId: id, taskId: id, originTaskId: id, title: z.string(), text,
+  kind: z.enum(['organize', 'append', 'note', 'revise', 'reply', 'finalize', 'shorten', 'continue', 'review', 'review_reply']), author: z.enum(actors), createdAt: z.int(),
   versionId: id.nullable(), number: z.int().nullable(), addition: text.nullable() })
 const initial = strict({ versionId: id, number: z.literal(1), sourceId: id, method: z.literal(method), body: z.string() })
 const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.enum(['本地文字追加', '选区改稿', '历史快照', '本地缩短', '改写结尾']),
@@ -102,7 +116,15 @@ const delivery = z.union([pending, strict({ ...success, status: z.literal('compl
   versionId: id, number: z.int().positive(), receiptId: id })])
 const comparedFile = strict({ ...file, number: z.int().positive() })
 const fragment = strict({ kind: z.enum(['same', 'replace', 'insert', 'delete']), before: z.string(), after: z.string() })
+const reviewEntry = { reviewId: id, number: z.int().positive(), createdAt: z.int() }
+const reviewed = strict({ ...success, ...identifiers, ...reviewEntry, fileId: id, scope: quote, focus: text,
+  question: text, sources: z.array(strict({ messageId: id, text })).max(8),
+  outcome: z.enum(['supported','contradicted','unverified','conflict']), answer: text,
+  method: z.literal('本地资料核对'), status: z.literal('reviewed'), author: z.enum(actors), replyId: id, requestKey })
 const data = {
+  'task.review': z.union([reviewed.extend({ replayed: z.boolean() }), pending]),
+  'review.read': z.union([reviewed, pending]),
+  'review.list': strict({ ...success, reviews: z.array(strict(reviewEntry)), next: z.int().positive().optional() }),
   'task.continue': z.union([pending, strict({ ...success, ...identifiers, status: z.literal('completed'), replyId: id,
     baseVersionId: id, expectedLatestVersionId: id, sourceRevision: z.int(), resultRevision: z.int(),
     instruction: text, author: z.enum(actors), requestKey })]),
@@ -124,7 +146,7 @@ const data = {
   'chat.list': strict({ ...success, messages: z.array(message), next: z.int().positive().optional() }),
   'task.submit': strict({ ...success, ...identifiers }),
   'task.read': strict({ ...success, ...summary, message: strict({ messageId: id, text }), author: z.enum(actors),
-    continuationPaused: z.literal(true).optional(),
+    reviewExplicitOnly: z.literal(true).optional(), continuationPaused: z.literal(true).optional(),
     personalFinal: strict({ versionId: id, number: z.int().positive(), generation: z.int().positive() }).optional(),
     files: z.array(strict({ versionId: id, fileId: id, filename: text, noteId: id, note: z.string() })),
     history: z.tuple([initial], revision), discussion: z.array(message), receiptId: id.optional() }),
@@ -137,6 +159,9 @@ const data = {
 export type Success<Name extends Operation> = z.infer<typeof data[Name]>
 export type ResponseFor<Name extends Operation> = Success<Name> | Failure
 export const result: { [Name in Operation]: z.ZodType<ResponseFor<Name>> } = {
+  'task.review': z.union([data['task.review'], denied]),
+  'review.read': z.union([data['review.read'], denied]),
+  'review.list': z.union([data['review.list'], denied]),
   'task.continue': z.union([data['task.continue'], denied]),
   'task.compare': z.union([data['task.compare'], denied]),
   'task.download': z.union([data['task.download'], denied]),
@@ -170,7 +195,16 @@ const ok = { version, ok: true } as const
 const refusal = failure('forbidden')
 const task = { taskId, title: '周五前交第一版', createdAt: 1800000000000 }
 const source = '周五前交第一版\n下周一复核'
+const exampleQuote = { kind: 'selection', start: 3, end: 5, excerpt: '周五' } as const
+const exampleReview = { ...ok, taskId, versionId, fileId: grantId, scope: exampleQuote, focus: '周五', question: '属实吗？',
+  reviewId: receiptId, number: 1, createdAt: task.createdAt, sources: [], outcome: 'unverified',
+  answer: '未核实，未指定资料。', method: '本地资料核对', status: 'reviewed', author: 'a',
+  receiptId, messageId, replyId: grantId, requestKey: 'verify' } as const
 export const samples = {
+  'task.review': { request: { taskId, versionId, fileId: grantId, scope: exampleQuote, focus: '周五',
+    question: '属实吗？', materialIds: [], requestKey: 'verify' }, success: { ...exampleReview, replayed: false }, denied: refusal },
+  'review.read': { request: { taskId, reviewId: receiptId }, success: exampleReview, denied: refusal },
+  'review.list': { request: { taskId }, success: { ...ok, reviews: [] }, denied: refusal },
   'task.compare': { request: { taskId, right: { versionId, fileId: grantId } },
     success: { ...ok, status: 'no_base' }, denied: refusal },
   'task.continue': { request: { taskId, baseVersionId: versionId, expectedLatestVersionId: versionId,

@@ -69,7 +69,7 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   }
   await verifyLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 6)
+  assert.equal(schema(db), 7)
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   const upgraded = rows(db)
   // Existing jobs predate the expected-head column. Verify the new default
@@ -121,6 +121,6 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   await verifyLegacy(backup)
   await verifyLegacy(restored)
-  console.log(parent, '4 → 6', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
+  console.log(parent, '4 → 7', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
     'DDL rollback, manual backup + automatic snapshot read by B03, previous V6 receipt replayed, new choices disabled')
 })

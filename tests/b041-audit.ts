@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
 const tables = ['approvals', 'assistants', 'draft_actions', 'files', 'grants', 'identities', 'messages', 'progress',
-  'receipts', 'revision_jobs', 'revisions', 'sessions', 'site', 'tasks', 'versions']
+  'receipts', 'reviews', 'revision_jobs', 'revisions', 'sessions', 'site', 'tasks', 'versions']
 
 export function audit(path: string) {
   const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 })
@@ -18,6 +18,7 @@ export function audit(path: string) {
     assert.deepEqual(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(r => r.name), tables)
     const count = (from: string) => Number(db.prepare('SELECT count(*) n FROM ' + from).get()!.n)
     const counts = Object.fromEntries(tables.map(t => [t, count(t)]))
+    assert.equal(counts.reviews, 0)
     assert.equal(counts.files, counts.versions)
     assert.equal(count("receipts WHERE operation NOT IN ('submit','append','shorten','finalize')"), 0)
     assert.equal(count("messages WHERE kind NOT IN ('organize','append','shorten','finalize','reply')"), 0)

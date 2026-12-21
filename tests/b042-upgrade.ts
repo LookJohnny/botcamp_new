@@ -81,7 +81,7 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   }
   verifyLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 6)
+  assert.equal(schema(db), 7)
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   assert.deepEqual(rows(db), before)
   const read = execute(db, token, 'task.read', { taskId })
@@ -135,6 +135,6 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   verifyLegacy(backup)
   verifyLegacy(restored)
-  console.log(parent, 'schema 5 → 6, 15 tables, rowids, grant, 3→6 selection, 3→7 append, 7→8 shorten, 3→9 continue')
+  console.log(parent, 'schema 5 → 7, 15 tables, rowids, grant, 3→6 selection, 3→7 append, 7→8 shorten, 3→9 continue')
   console.log('DDL rollback and both backups read by B04.1, pause blocks new edits, replay, historical marker, compare and download retained')
 })

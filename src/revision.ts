@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { replacementCommand } from '../packages/contracts/review.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   failure, input, result, version, type Actor, type RequestFor, type ResponseFor,
@@ -114,14 +115,8 @@ export function status(db: DatabaseSync, actor: Actor, d: Query) {
 // Deliberately narrow local language rules. Unknown intent never implies a write.
 function intent(instruction: string) {
   const value = instruction.trim()
-  const match = /^(?:请)?(?:把这句|将这句|这句)?(?:改为|改成|替换为|换成)[：:]?\s*([\s\S]+)$/u.exec(value)
-  if (match) {
-    const words = match[1]!
-    for (const [open, close] of [['「','」'], ['『','』'], ['“','”'], ['"','"']] as const) {
-      if (words.startsWith(open)) return { replacement: words.endsWith(close) ? words.slice(1, -1) : '' }
-    }
-    return { replacement: words }
-  }
+  const replacement = replacementCommand(value)
+  if (replacement !== undefined) return { replacement }
   if (/字数|多少个?字/.test(value)) return 'count' as const
   if (/核实|原意|什么意思/.test(value)) return 'meaning' as const
   if (/^(?:请|只|把|将|让|这句|这段|话|文字|改得|改成|更|再|写得)*口语(?:化)?(?:一)?点[。！!]?$/u.test(value)) return null

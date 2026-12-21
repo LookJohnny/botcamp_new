@@ -21,11 +21,14 @@ export async function handle(db: DatabaseSync, request: IncomingMessage, respons
   }
   let body: unknown
   try {
+    // A full review can carry the original selection, focus and question,
+    // each up to 8,000 UTF-16 units, including escaped control characters.
+    const limit = name === 'task.review' || name === 'grant.issue' ? 160 * 1024 : 65536
     const chunks: Buffer[] = []
     let size = 0
     for await (const chunk of request) {
       size += chunk.length
-      if (size > 65536) return send(response, failure('invalid'))
+      if (size > limit) return send(response, failure('invalid'))
       chunks.push(chunk)
     }
     body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
