@@ -20,10 +20,17 @@ const move = { taskId: id, requestKey, targetTaskId: id, messageId: id }
 const delegation = { grantId: id.optional() }
 const selection = { taskId: id, baseVersionId: id, expectedLatestVersionId: id, fileId: id,
   filename: text, start: z.int().nonnegative(), end: z.int().positive(), excerpt: text, instruction: text, requestKey }
+const download = { taskId: id, versionId: id, fileId: id }
+const shorten = { taskId: id, versionId: id, instruction: text, requestKey }
+const finalize = { ...shorten, expectedGeneration: z.int().nonnegative() }
+const approval = { ...recipient, pending: z.boolean().optional() }
 const selectionGrant = { ...recipient, ...selection }
 export const input = {
   'session.open': strict({ sessionDigest: z.string().regex(/^[a-f0-9]{64}$/) }),
   'session.logout': strict({}),
+  'task.download': strict({ ...download, ...delegation }),
+  'task.finalize': strict({ ...finalize, ...delegation }),
+  'task.shorten': strict({ ...shorten, ...delegation }),
   'task.revise': strict({ ...selection, ...delegation }),
   'revision.status': strict({ taskId: id, requestKey, ...delegation }),
   'assistant.switch': strict({ taskId: id, helper: z.enum(helpers) }),
@@ -38,6 +45,9 @@ export const input = {
   'task.note': strict({ ...note, ...delegation }),
   'message.move': strict({ ...move, ...delegation }),
   'grant.issue': z.discriminatedUnion('permission', [
+    strict({ ...approval, permission: z.literal('download'), ...download }),
+    strict({ ...approval, permission: z.literal('finalize'), ...finalize }),
+    strict({ ...approval, permission: z.literal('shorten'), ...shorten }),
     strict({ ...selectionGrant, permission: z.literal('revise') }),
     strict({ ...selectionGrant, permission: z.literal('request') }),
     strict({ ...recipient, permission: z.literal('read'), taskId: id }),
@@ -65,10 +75,10 @@ const identifiers = { taskId: id, messageId: id, versionId: id, receiptId: id }
 const item = strict({ ...summary, updatedAt: z.int(), versionId: id, number: z.int().positive(), excerpt: z.string() })
 const listing = { ...success, tasks: z.array(item), next: cursor.optional() }
 const message = strict({ messageId: id, taskId: id, originTaskId: id, title: z.string(), text,
-  kind: z.enum(['organize', 'append', 'note', 'revise', 'reply']), author: z.enum(actors), createdAt: z.int(),
+  kind: z.enum(['organize', 'append', 'note', 'revise', 'reply', 'finalize', 'shorten']), author: z.enum(actors), createdAt: z.int(),
   versionId: id.nullable(), number: z.int().nullable(), addition: text.nullable() })
 const initial = strict({ versionId: id, number: z.literal(1), sourceId: id, method: z.literal(method), body: z.string() })
-const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.enum(['本地文字追加', '选区改稿', '历史快照']),
+const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.enum(['本地文字追加', '选区改稿', '历史快照', '本地缩短']),
   selection: strict({ start: z.int(), end: z.int(), excerpt: text, expectedLatestVersionId: id, replyId: id,
     engine: z.enum(['direct', 'builtin', 'model']) }).optional(),
   body: z.string(), baseVersionId: id, instruction: text, author: z.enum(actors), createdAt: z.int(), receiptId: id.optional() })
@@ -79,7 +89,13 @@ const completed = strict({ ...success, ...identifiers, status: z.literal('comple
 const state = z.union([completed,
   strict({ ...success, status: z.enum(['processing', 'unknown']), callId: id }),
   strict({ ...success, status: z.literal('pending'), grantId: id, scope: z.literal('revise') })])
+const pending = strict({ ...success, status: z.literal('pending'), grantId: id })
+const delivery = z.union([pending, strict({ ...success, status: z.literal('completed'),
+  versionId: id, number: z.int().positive(), receiptId: id })])
 const data = {
+  'task.download': z.union([pending, strict({ ...success, status: z.literal('ready'), filename: text, body: z.string() })]),
+  'task.finalize': delivery,
+  'task.shorten': delivery,
   'session.open': strict(success),
   'session.logout': strict(success),
   'assistant.switch': strict({ ...success, taskId: id }),
@@ -92,6 +108,7 @@ const data = {
   'chat.list': strict({ ...success, messages: z.array(message), next: z.int().positive().optional() }),
   'task.submit': strict({ ...success, ...identifiers }),
   'task.read': strict({ ...success, ...summary, message: strict({ messageId: id, text }), author: z.enum(actors),
+    personalFinal: strict({ versionId: id, number: z.int().positive(), generation: z.int().positive() }).optional(),
     files: z.array(strict({ versionId: id, fileId: id, filename: text, noteId: id, note: z.string() })),
     history: z.tuple([initial], revision), discussion: z.array(message), receiptId: id.optional() }),
   'task.append': strict({ ...success, ...identifiers }),
@@ -103,6 +120,9 @@ const data = {
 export type Success<Name extends Operation> = z.infer<typeof data[Name]>
 export type ResponseFor<Name extends Operation> = Success<Name> | Failure
 export const result: { [Name in Operation]: z.ZodType<ResponseFor<Name>> } = {
+  'task.download': z.union([data['task.download'], denied]),
+  'task.finalize': z.union([data['task.finalize'], denied]),
+  'task.shorten': z.union([data['task.shorten'], denied]),
   'session.open': z.union([data['session.open'], denied]),
   'session.logout': z.union([data['session.logout'], denied]),
   'assistant.switch': z.union([data['assistant.switch'], denied]),
@@ -132,6 +152,12 @@ const refusal = failure('forbidden')
 const task = { taskId, title: '周五前交第一版', createdAt: 1800000000000 }
 const source = '周五前交第一版\n下周一复核'
 export const samples = {
+  'task.download': { request: { taskId, versionId, fileId: grantId },
+    success: { ...ok, status: 'ready', filename: '周五前交第一版-V1-467e9c11.txt', body: source }, denied: refusal },
+  'task.finalize': { request: { taskId, versionId, expectedGeneration: 0, instruction: '第一版定稿', requestKey: 'final' },
+    success: { ...ok, status: 'completed', versionId, number: 1, receiptId }, denied: refusal },
+  'task.shorten': { request: { taskId, versionId, instruction: '再短一点', requestKey: 'shorten' },
+    success: { ...ok, status: 'completed', versionId: grantId, number: 2, receiptId }, denied: refusal },
   'session.open': { request: { sessionDigest: '1'.repeat(64) }, success: ok, denied: refusal },
   'session.logout': { request: {}, success: ok, denied: refusal },
   'assistant.switch': { request: { taskId, helper: 'writer' }, success: { ...ok, taskId }, denied: refusal },

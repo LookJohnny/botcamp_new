@@ -239,3 +239,36 @@ dialog textarea:focus { border-color: var(--pine); box-shadow: 0 0 0 3px #17634f
 .revise .tools { padding-top: 4px }
 .revise .primary { min-height: 40px; font-size: 14px }
 .revise [role=alert] { margin-top: 7px }
+
+.chosen { color: #116044; font-weight: 600; background: #d9f4e5; border-radius: 20px; padding: 3px 8px }
+.versions strong, .tags strong { font-weight: 600; color: #577369; font-size: 12px }
+.cardfoot .download { font-weight: 600 }
+.cardfoot [role=alert] { order: 1; width: 100% }
+.draft-command { margin: 14px 0 0 }
+.draft-command > div {
+  display: flex; align-items: center; padding: 6px; background: white;
+  border-radius: 16px; border: 1px solid #c8d6ce; box-shadow: var(--shadow);
+}
+.draft-command > div:focus-within { border-color: #548a76; box-shadow: 0 0 0 3px #26745510 }
+.draft-command input { flex: 1; min-width: 0; padding: 8px 10px; border: 0; outline: 0; background: none }
+.draft-command small { margin: 8px 6px 0 }
+.draft-command p { margin: 6px }
+@media (max-width: 520px) {
+  .cardfoot > span { flex-basis: 100% }
+  .cardfoot button { gap: 3px }
+  .draft-command .primary { padding-inline: 10px; font-size: 14px; gap: 3px }
+  .draft-command input { padding-inline: 4px; font-size: 14px }
+  .draft-command input::placeholder { font-size: 12px }
+  .versions { gap: 3px }
+}
+
+.version-summary { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; color: var(--pine); font-size: 13px }
+.version-summary button { background: #edf3ee; padding: 5px 10px; border-radius: 14px }
+.version-summary button:last-child { background: #d9f4e5 }
+@media (max-width: 520px) {
+  .tags { gap: 6px }
+  .thread .timestamp { margin-bottom: 12px }
+  .thread .reply { margin: 18px 0 10px }
+  .thread .cardfoot { margin-top: 10px; padding-top: 8px }
+  .thread .versions { margin-top: 8px }
+}

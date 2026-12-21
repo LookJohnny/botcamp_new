@@ -55,15 +55,15 @@ export function read(db: DatabaseSync, actor: Actor, taskId: string) {
   const { owner, ...summary } = task
   const rows = db.prepare(`
     SELECT v.id AS versionId, v.number, v.body, v.base AS baseVersionId, m.id AS sourceId,
-      m.text AS instruction, m.author, m.created AS createdAt, r.id AS receiptId,
+      m.text AS instruction, m.kind, m.author, m.created AS createdAt, r.id AS receiptId,
       e.expected, e.start, e.end, e.excerpt, e.reply, e.engine
     FROM versions v JOIN messages m ON m.id=v.message LEFT JOIN receipts r ON r.version=v.id
     LEFT JOIN revisions e ON e.version=v.id
     WHERE v.task=? ORDER BY v.number`).all(taskId)
   const first = rows[0]!
-  const history = rows.map(({ receiptId, expected, start, end, excerpt, reply, engine, ...row }) => row.number === 1 ?
+  const history = rows.map(({ receiptId, kind, expected, start, end, excerpt, reply, engine, ...row }) => row.number === 1 ?
     { versionId: row.versionId, number: 1, method, sourceId: row.sourceId, body: row.body } :
-    { ...row, method: expected ? '选区改稿' : receiptId ? '本地文字追加' : '历史快照',
+    { ...row, method: expected ? '选区改稿' : kind === 'shorten' ? '本地缩短' : receiptId ? '本地文字追加' : '历史快照',
       ...(expected && { selection: { expectedLatestVersionId: expected, start, end, excerpt, replyId: reply, engine } }),
       ...(owner === actor && receiptId && { receiptId }) })
   const files = db.prepare(`SELECT f.version AS versionId, f.file_id AS fileId, f.filename, f.note_id AS noteId, f.note
@@ -73,7 +73,10 @@ export function read(db: DatabaseSync, actor: Actor, taskId: string) {
   const discussion = db.prepare(messages + `
     WHERE m.assigned=? AND (m.owner=? OR m.task=m.assigned) ORDER BY m.rowid
   `).all(taskId, actor).map(({ seq, ...message }) => message)
-  return { ...ok, ...summary, author: first.author, history, files, discussion,
+  const personalFinal = db.prepare(`SELECT d.version AS versionId, v.number, d.generation
+    FROM draft_actions d JOIN versions v ON v.id=d.version
+    WHERE d.task=? AND d.generation IS NOT NULL ORDER BY d.generation DESC LIMIT 1`).get(taskId)
+  return { ...ok, ...summary, ...(personalFinal && { personalFinal }), author: first.author, history, files, discussion,
     message: { messageId: first.sourceId, text: first.instruction },
     ...(owner === actor && first.receiptId && { receiptId: first.receiptId }) }
 }

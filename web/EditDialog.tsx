@@ -11,6 +11,7 @@ export type Action =
   | { kind: 'append', instruction: string, addition: string, title?: string, draft?: Draft, versionId?: string }
   | { kind: 'note', text: string, draft?: Draft }
   | { kind: 'move', message: Message }
+  | { kind: 'command', text: string, title?: string }
 
 export const date = (time: number) => new Date(time).toLocaleString('zh-CN', {
   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -24,21 +25,23 @@ export function continuation(text: string): Action & { kind: 'append' } {
     title: match?.[1]?.trim() }
 }
 
-export function EditDialog({ action, token, cancel, saved }: {
+export function EditDialog({ action, token, cancel, saved, openCommand }: {
   action: Action
   token: string
   cancel: (draft: string) => void
+  openCommand: (draft: Draft, instruction: string) => void
   saved: (draft: Draft, notice: string, versionId?: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const command = action.kind === 'command'
   const moving = action.kind === 'move'
   const writing = action.kind === 'append'
   const original = moving ? action.message.text : writing ? action.instruction : action.text
   const [text, setText] = useState(writing ? action.addition : original)
-  const [selected, setSelected] = useState(moving ? undefined : action.draft)
+  const [selected, setSelected] = useState(moving || command ? undefined : action.draft)
   const [baseId, setBaseId] = useState(writing ? action.versionId : undefined)
   const [listing, setListing] = useState<Listing>()
-  const [filter, setFilter] = useState(writing ? action.title : undefined)
+  const [filter, setFilter] = useState(writing || command ? action.title : undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
@@ -46,8 +49,8 @@ export function EditDialog({ action, token, cancel, saved }: {
   const pending = useRef<{ signature: string, requestKey: string } | null>(null)
   const latest = selected?.history.at(-1)
   const base = baseId ? selected?.history.find(entry => entry.versionId === baseId) : latest
-  const instruction = writing && original.trim() ? original : '在底稿末尾追加文字'
-  const heading = writing ? '续写原稿' : moving ? '纠正归类' : '补充文字资料'
+  const instruction = (writing || command) && original.trim() ? original : '在底稿末尾追加文字'
+  const heading = command ? '选择任务' : writing ? '续写原稿' : moving ? '纠正归类' : '补充文字资料'
 
   async function choose(title?: string, cursor?: Listing['next']) {
     setBusy(true)
@@ -58,7 +61,7 @@ export function EditDialog({ action, token, cancel, saved }: {
     setSelected(undefined)
     setBaseId(undefined)
     if (!cursor) setListing(undefined)
-    const page = writing ? await call('task.choose', { instruction, title, cursor, limit: 8 }, token) :
+    const page = writing || command ? await call('task.choose', { instruction, title, cursor, limit: 8 }, token) :
       await call('task.list', { cursor, limit: 8 }, token)
     if (page.ok) {
       const tasks = moving ? page.tasks.filter(task => task.taskId !== action.message.taskId) : page.tasks
@@ -81,6 +84,8 @@ export function EditDialog({ action, token, cancel, saved }: {
     if (!draft.ok || draft.history.at(-1)?.versionId !== task.versionId) {
       setError('任务不可用或版本已更新，请重新选择。')
       setStale(true)
+    } else if (command) {
+      openCommand(draft, instruction)
     } else {
       setSelected(draft)
       setBaseId(task.versionId)
@@ -90,7 +95,7 @@ export function EditDialog({ action, token, cancel, saved }: {
   }
 
   async function confirm() {
-    if (busy || stale || !selected || !base || !latest || !text.trim()) return
+    if (command || busy || stale || !selected || !base || !latest || !text.trim()) return
     setBusy(true)
     setError('')
     const taskId = selected.taskId
@@ -134,9 +139,9 @@ export function EditDialog({ action, token, cancel, saved }: {
   return <dialog ref={dialog} aria-label={heading} onCancel={event => { event.preventDefault(); close() }}>
     <div className="dialogtitle"><h2>{heading}</h2>
       <button aria-label="关闭" disabled={busy} onClick={close}><X size={19}/></button></div>
-    {original.trim() && <div className="request"><small>{writing ? '你的要求' : moving ? '所选消息' : '文字资料'}</small>{original}</div>}
+    {original.trim() && <div className="request"><small>{writing || command ? '你的要求' : moving ? '所选消息' : '文字资料'}</small>{original}</div>}
     {!selected ? <>
-      <h3>{writing ? '请选择要续写的任务' : '请选择归入的任务'}</h3>
+      <h3>{command ? '请先核对任务，再发送要求' : writing ? '请选择要续写的任务' : '请选择归入的任务'}</h3>
       {filter && <p>按「{filter}」匹配，请核对时间和节选。</p>}
       <div className="choices">
         {listing?.tasks.map(task => <button key={task.taskId} disabled={busy || stale} onClick={() => select(task)}>

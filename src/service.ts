@@ -5,6 +5,7 @@ import {
   failure, input, owners, result, version,
   type Actor, type Operation, type RequestFor, type ResponseFor,
 } from '../packages/contracts/index.ts'
+import { deliver, issueDelivery } from './delivery.ts'
 import { chat, list, read } from './history.ts'
 import { decide, issueSelection, status } from './revision.ts'
 import { digest, identify } from './site.ts'
@@ -54,6 +55,9 @@ function authorize(db: DatabaseSync, actor: Actor, data: RequestFor<'grant.issue
   const grantId = randomUUID()
   const taskId = data.permission === 'submit' ? randomUUID() : data.taskId
   if (data.permission !== 'submit' && !owns(db, actor, taskId)) return denied
+  if (data.permission === 'download' || data.permission === 'finalize' || data.permission === 'shorten') {
+    return issueDelivery(db, actor, grantId, data)
+  }
   if (data.permission === 'request' || data.permission === 'revise') return issueSelection(db, actor, grantId, data)
   if (data.permission !== 'submit' && data.permission !== 'read') {
     const problem = validateEdit(db, actor, data)
@@ -197,6 +201,10 @@ function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknow
       const change = db.prepare('UPDATE grants SET revoked=1 WHERE id=? AND owner=?').run(grantId, actor)
       return change.changes ? { ...ok, grantId } : denied
     }
+    case 'task.download':
+    case 'task.finalize':
+    case 'task.shorten':
+      return deliver(db, actor, input[name].parse(body))
     case 'task.read':
       return read(db, actor, input[name].parse(body).taskId)
     case 'task.submit':
@@ -211,7 +219,7 @@ export function execute<Name extends SyncOperation>(
   db: DatabaseSync, token: string, name: Name, body: unknown,
 ): ResponseFor<Name> {
   try {
-    db.exec(['session.info', 'task.list', 'task.choose', 'chat.list', 'task.read', 'revision.status'].includes(name) ?
+    db.exec(['session.info', 'task.list', 'task.choose', 'chat.list', 'task.read', 'task.download', 'revision.status'].includes(name) ?
       'BEGIN' : 'BEGIN IMMEDIATE')
     const identity = identify(db, token)
     if (!identity) {

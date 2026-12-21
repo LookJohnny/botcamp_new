@@ -3,33 +3,42 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 // task is the immutable scope of a message. Only assigned changes on correction.
-const schema = `
-  CREATE TABLE grants (
+const grantTable = (name: string) => `
+  CREATE TABLE ${name} (
     id TEXT PRIMARY KEY,
     owner TEXT NOT NULL REFERENCES identities,
     helper TEXT NOT NULL REFERENCES identities,
-    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise')),
+    permission TEXT NOT NULL CHECK(permission IN ('read','submit','append','move','note','request','revise','download','finalize','shorten')),
     task TEXT NOT NULL,
     expires INTEGER NOT NULL,
     request_key TEXT,
     source_digest TEXT,
     revoked INTEGER NOT NULL DEFAULT 0
   ) STRICT;
-  CREATE INDEX read_scope ON grants(helper, task, permission);
-  CREATE INDEX title_scope ON tasks(owner, title);
-  CREATE TABLE messages (
+`
+const messageTable = (name: string) => `
+  CREATE TABLE ${name} (
     id TEXT PRIMARY KEY,
     task TEXT NOT NULL REFERENCES tasks,
     assigned TEXT NOT NULL REFERENCES tasks,
     owner TEXT NOT NULL REFERENCES identities,
     author TEXT NOT NULL REFERENCES identities,
     created INTEGER NOT NULL,
-    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply')),
+    kind TEXT NOT NULL CHECK(kind IN ('organize','append','note','revise','reply','finalize','shorten')),
     text TEXT NOT NULL,
     addition TEXT
   ) STRICT;
+`
+const scopeIndexes = `
+  CREATE INDEX read_scope ON grants(helper, task, permission);
   CREATE INDEX chat ON messages(owner);
   CREATE INDEX discussion ON messages(assigned);
+`
+const schema = `
+  ${grantTable('grants')}
+  ${messageTable('messages')}
+  ${scopeIndexes}
+  CREATE INDEX title_scope ON tasks(owner, title);
   CREATE TABLE versions (
     id TEXT PRIMARY KEY,
     task TEXT NOT NULL REFERENCES tasks,
@@ -136,15 +145,47 @@ const selection = `
   ) STRICT;
 `
 
+// SQLite cannot widen a CHECK constraint in place. Keep every external
+// reference and the original rowids (including gaps in the chat cursor).
+const fromB03 = `
+  ${grantTable('new_grants')}
+  ${messageTable('new_messages')}
+  INSERT INTO new_grants(rowid,id,owner,helper,permission,task,expires,request_key,source_digest,revoked)
+    SELECT rowid,* FROM grants;
+  INSERT INTO new_messages(rowid,id,task,assigned,owner,author,created,kind,text,addition)
+    SELECT rowid,* FROM messages;
+  DROP TABLE grants;
+  DROP TABLE messages;
+  ALTER TABLE new_grants RENAME TO grants;
+  ALTER TABLE new_messages RENAME TO messages;
+  ${scopeIndexes}
+`
+
+// Only choices have a generation. The last generation per task is the
+// current personal selection, independent of the latest delivered version.
+const delivery = `
+  CREATE UNIQUE INDEX delivery_target ON versions(task,id);
+  CREATE TABLE draft_actions (
+    receipt TEXT PRIMARY KEY REFERENCES receipts DEFERRABLE INITIALLY DEFERRED,
+    task TEXT NOT NULL REFERENCES tasks,
+    version TEXT NOT NULL,
+    reply TEXT UNIQUE NOT NULL REFERENCES messages,
+    generation INTEGER CHECK(generation>0),
+    UNIQUE(task,generation),
+    FOREIGN KEY(task,version) REFERENCES versions(task,id)
+  ) STRICT;
+`
+
 export function upgrade(db: DatabaseSync, directory: string) {
   // VACUUM INTO takes a consistent, stand-alone copy, including any committed WAL pages.
   const previous = db.prepare('PRAGMA user_version').get()?.user_version
-  if (previous === 2 || previous === 3) {
-    const name = (previous === 2 ? 'before-b02-' : 'before-b03-') + randomUUID() + '.sqlite'
+  if (previous === 2 || previous === 3 || previous === 4) {
+    const name = (previous === 2 ? 'before-b02-' : previous === 3 ? 'before-b03-' : 'before-b041-') + randomUUID() + '.sqlite'
     db.prepare('VACUUM INTO ?').run(join(directory, name))
   }
-  db.exec('BEGIN IMMEDIATE')
+  if (previous === 4) db.exec('PRAGMA foreign_keys=OFF')
   try {
+    db.exec('BEGIN IMMEDIATE')
     const current = db.prepare('PRAGMA user_version').get()?.user_version
     if (current === 1) {
       db.exec(`
@@ -170,21 +211,27 @@ export function upgrade(db: DatabaseSync, directory: string) {
       db.exec('DROP TABLE old_receipts; DROP TABLE old_versions; DROP TABLE old_messages; DROP TABLE old_grants')
     } else if (current === 3) {
       db.exec(fromB02)
-    } else if (current !== 4) throw Error('Incompatible site')
-    if (current !== 4) {
+    } else if (current === 4 && previous === 4) {
+      db.exec(fromB03)
+    } else if (current !== 5) throw Error('Incompatible site')
+    if (current !== 4 && current !== 5) {
       db.exec(selection)
       const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
       for (const row of db.prepare('SELECT id FROM versions').iterate()) insert.run(row.id!, randomUUID(), randomUUID())
     }
+    if (current !== 5) db.exec(delivery)
+    db.prepare('SELECT task,version,receipt,generation,reply FROM draft_actions LIMIT 0').all()
     db.prepare('SELECT f.filename, a.epoch, r.reply, j.state, p.state, s.expires FROM files f, assistants a, revisions r, revision_jobs j, approvals p, sessions s LIMIT 0').all()
     db.prepare('SELECT m.assigned, v.base, r.request_digest, p.seq, g.permission FROM messages m, versions v, receipts r, progress p, grants g, tasks LIMIT 0').all()
     if (db.prepare('SELECT 1 FROM versions v LEFT JOIN files f ON f.version=v.id WHERE f.version IS NULL LIMIT 1').get()) {
       throw Error('Missing version file')
     }
     if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
-    db.exec('PRAGMA user_version=4; COMMIT')
+    db.exec('PRAGMA user_version=5; COMMIT')
   } catch (error) {
-    db.exec('ROLLBACK')
+    if (db.isTransaction) db.exec('ROLLBACK')
     throw error
+  } finally {
+    if (previous === 4) db.exec('PRAGMA foreign_keys=ON')
   }
 }

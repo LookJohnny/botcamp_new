@@ -23,7 +23,7 @@ const reselect = failure('reselect')
 const hash = (d: Edit) => digest(JSON.stringify([d.taskId, d.baseVersionId, d.expectedLatestVersionId,
   d.fileId, d.filename, d.start, d.end, d.excerpt, d.instruction]))
 
-function assistant(db: DatabaseSync, task: string) {
+export function assistant(db: DatabaseSync, task: string) {
   const row = db.prepare('SELECT helper,epoch FROM assistants WHERE task=?').get(task)
   return { helper: String(row?.helper ?? 'writer'), epoch: Number(row?.epoch ?? 0) }
 }
@@ -67,7 +67,7 @@ function access(db: DatabaseSync, actor: Actor, d: Query, fingerprint?: string) 
   }
   const row = db.prepare(`SELECT g.owner,g.source_digest,p.state FROM grants g JOIN approvals p ON p.grant_id=g.id
     JOIN tasks t ON t.id=g.task AND t.owner=g.owner
-    WHERE g.id=? AND g.task=? AND g.request_key=? AND g.helper=? AND p.epoch=? AND g.expires>? AND g.revoked=0`)
+    WHERE g.permission IN ('request','revise') AND g.id=? AND g.task=? AND g.request_key=? AND g.helper=? AND p.epoch=? AND g.expires>? AND g.revoked=0`)
     .get(d.grantId, d.taskId, d.requestKey, actor, active.epoch, Date.now())
   if (!row || actor !== active.helper || (fingerprint && row.source_digest !== fingerprint)) return denied
   if (row.state === 'invited' && fingerprint) {

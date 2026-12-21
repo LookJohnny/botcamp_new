@@ -3,6 +3,7 @@ import {
   ArrowUpRight, CheckCheck, FileText, History, LockKeyhole, LogOut,
   Menu, MessageSquareText, MountainSnow, Plus, ShieldCheck, Sparkles, X,
 } from 'lucide-react'
+import { DownloadDraft, DraftCommand, unscoped } from './DraftActions.tsx'
 import { SelectionReply, type ReplyProps } from './SelectionReply.tsx'
 import { call } from '../src/client.ts'
 import { EditDialog, continuation, date, type Action, type Draft } from './EditDialog.tsx'
@@ -33,11 +34,13 @@ function Paper() {
   </svg>
 }
 
-function Delivery({ draft, initial, edit, back, notice, ...replyProps }: ReplyProps & {
-  draft: Draft, initial?: string, edit: (action: Action) => void, back: () => void, notice: string
+function Delivery({ draft, initial, edit, back, notice, instruction, ...replyProps }: ReplyProps & {
+  draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
 }) {
   const [active, setActive] = useState(initial)
   const revision = draft.history.find(entry => entry.versionId === active) ?? draft.history.at(-1)!
+  const latest = draft.history.at(-1)!
+  const final = draft.personalFinal
   const first = !('baseVersionId' in revision)
   const file = draft.files.find(f => f.versionId === revision.versionId)!
   const selection = first ? undefined : revision.selection
@@ -56,6 +59,10 @@ function Delivery({ draft, initial, edit, back, notice, ...replyProps }: ReplyPr
     <div className="back"><button onClick={back}>← 返回私聊</button>
       <button onClick={() => edit({ kind: 'note', text: '', draft })}>补充文字资料</button>
     </div>
+    {final && final.versionId !== latest.versionId && <div className="version-summary">
+      <button onClick={() => setActive(latest.versionId)}>最新 V{latest.number}</button>
+      <button onClick={() => setActive(final.versionId)}><CheckCheck size={15}/>个人定稿 V{final.number}</button>
+    </div>}
     {notice && <p role="status">{notice}</p>}
     <div className="timestamp">{date(first ? draft.createdAt : revision.createdAt)}</div>
     <div className="message" id={revision.sourceId} tabIndex={-1} aria-label="原始消息">{sourceText}</div>
@@ -63,21 +70,30 @@ function Delivery({ draft, initial, edit, back, notice, ...replyProps }: ReplyPr
       {source ? <button onClick={() => edit({ kind: 'move', message: source })}>纠正归类</button> : ' · 已归入其他任务'}
     </div>
     <div className="reply"><Sparkles size={17} />{revision.method === '历史快照' || !receipt ? '历史稿件' : first ? '已根据你的原文整理成稿' :
-      '基于 V' + base?.number + (selection ? ' 只改选中处' : ' 追加文字')}</div>
+      '基于 V' + base?.number + (selection ? ' 只改选中处' : revision.method === '本地缩短' ? ' 缩短文稿' : ' 追加文字')}</div>
     <article data-task={draft.taskId} data-version={revision.versionId} data-receipt={receipt}>
-      <div className="tags"><FileText size={19}/><span>V{revision.number}</span><span>{receipt ? revision.method : '历史快照'}</span><span>{file.filename}</span></div>
+      <div className="tags"><FileText size={19}/><span>V{revision.number}</span>
+        {revision === latest && <strong>最新</strong>}
+        {revision.versionId === final?.versionId && <span className="chosen"><CheckCheck size={14}/>已定稿</span>}
+        <span>{receipt ? revision.method : '历史快照'}</span><span>{file.filename}</span></div>
       <h2>{draft.title}</h2>
       <SelectionReply draft={draft} revision={revision} {...replyProps}/>
       {file.note && <small className="file-note">附注 · {file.note}</small>}
       <div className="cardfoot">
         <span><CheckCheck size={17}/>已保存</span>
+        <DownloadDraft key={revision.versionId} token={replyProps.token} taskId={draft.taskId} file={file} body={revision.body}/>
         <button onClick={focusSource}>查看原文<ArrowUpRight size={15}/></button>
         <button onClick={() => edit({ kind: 'append', instruction: '', addition: '', draft, versionId: revision.versionId })}>继续修改</button>
       </div>
     </article>
     <div className="versions" aria-label="各版稿件">{draft.history.map(v =>
-      <button key={v.versionId} aria-pressed={revision.versionId === v.versionId}
-        onClick={() => { setActive(v.versionId); document.querySelector('.room')?.scrollTo(0, 0) }}>查看 V{v.number}</button>)}</div>
+      <button key={v.versionId} aria-label={'查看 V' + v.number} aria-pressed={revision.versionId === v.versionId}
+        onClick={() => { setActive(v.versionId); document.querySelector('.room')?.scrollTo(0, 0) }}>查看 V{v.number}
+        {v === latest && <strong>最新</strong>}
+        {final?.versionId === v.versionId && <span className="chosen">已定稿</span>}
+      </button>)}</div>
+    <DraftCommand draft={draft} displayed={revision.versionId} initial={instruction} {...replyProps}
+      saved={(read, message, id) => { setActive(id); replyProps.saved(read, message, id) }}/>
     <details><summary>版本记录与回执</summary>
       <dl>{[['任务', draft.taskId], ['V' + revision.number, revision.versionId], ['原文', revision.sourceId],
         ['署名', signature(author)], ['底稿', base && 'V' + base.number + ' · ' + base.versionId], ['正文', file.fileId], ['附注', file.noteId],
@@ -88,7 +104,7 @@ function Delivery({ draft, initial, edit, back, notice, ...replyProps }: ReplyPr
     <h3>任务讨论</h3>
     {!draft.discussion.length && <p>当前没有归入这项任务的消息。</p>}
     {draft.discussion.map(message => <div className="note" key={message.messageId}>
-      <small>{signature(message.author)} · {date(message.createdAt)} · {message.number ? 'V' + message.number + ' 来源' : message.kind === 'reply' ? '改稿回复' : '文字资料'}</small>
+      <small>{signature(message.author)} · {date(message.createdAt)} · {message.number ? 'V' + message.number + ' 来源' : message.kind === 'finalize' ? '个人定稿' : message.kind === 'reply' ? '助手回复' : '文字资料'}</small>
       <div>{message.text}</div>
       {message.addition && <small>追加正文 · {message.addition}</small>}
       {message !== source && <button onClick={() => edit({ kind: 'move', message })}>纠正归类</button>}
@@ -102,6 +118,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   const [chat, setChat] = useState<Success<'chat.list'>>()
   const [draft, setDraft] = useState<Draft>()
   const [initial, setInitial] = useState<string>()
+  const [instruction, setInstruction] = useState<string>()
   const [action, setAction] = useState<Action>()
   const [menu, setMenu] = useState(false)
   const [text, setText] = useState('')
@@ -155,6 +172,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
 
   function show(read: Draft, message = '', versionId?: string) {
     if (!draft) position.current = stream.current?.scrollTop
+    setInstruction(undefined)
     setNotice(message)
     setInitial(versionId)
     setDraft(read)
@@ -189,6 +207,8 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   async function organize(event: FormEvent) {
     event.preventDefault()
     if (!text.trim() || busy) return
+    const taskCommand = unscoped(text)
+    if (taskCommand) { setAction(taskCommand); return }
     const request = continuation(text)
     if (request.title) { setAction(request); return }
     const requestKey = pending?.original === text ? pending.key : crypto.randomUUID()
@@ -246,8 +266,8 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       </header>
       {draft ? <>
         {error && <p role="alert">{error}</p>}
-        <Delivery key={draft.taskId + (initial ?? '')} draft={draft} initial={initial}
-          token={token} saved={delivered} refresh={setDraft} edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
+        <Delivery key={draft.taskId + (initial ?? '')} draft={draft} initial={initial} instruction={instruction}
+          token={token} saved={delivered} refresh={read => { setNotice(''); setDraft(read) }} edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
       </> : <>
         {!!chat?.messages.length && <div ref={stream} className="stream" aria-label="私聊记录">
           {chat.next && <button className="more" disabled={busy} onClick={earlier}>加载更早消息</button>}
@@ -255,7 +275,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
             <small>{signature(message.author)} · {date(message.createdAt)}</small>
             <div className="message">{message.text}</div>
             <div className="replyline"><Sparkles size={16}/><strong>{message.title}</strong>
-              {message.number ? <span>V{message.number}{message.taskId !== message.originTaskId && ' · 原稿在其他任务'}</span> : message.kind === 'reply' ? '改稿回复' : '资料已归档'}
+              {message.number ? <span>V{message.number}{message.taskId !== message.originTaskId && ' · 原稿在其他任务'}</span> : message.kind === 'finalize' ? '个人定稿' : message.kind === 'reply' ? '助手回复' : '资料已归档'}
             </div>
             <div className="links">
               <button disabled={busy} onClick={() => open(message.taskId, message.taskId === message.originTaskId ? message.versionId ?? undefined : undefined)}>查看任务</button>
@@ -278,7 +298,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
               <button type="button" disabled={busy} onClick={() => setAction(command)}>续写原稿</button>
               <button type="button" disabled={busy} onClick={() => setAction({ kind: 'note', text })}>补充资料</button>
               <button className="primary" disabled={busy || !text.trim()}>
-                {submitting ? '正在整理…' : command.title ? '选择底稿' : pending && error ? '重试整理' : '整理成稿'}<ArrowUpRight size={18}/>
+                {submitting ? '正在整理…' : unscoped(text) ? '选择任务' : command.title ? '选择底稿' : pending && error ? '重试整理' : '整理成稿'}<ArrowUpRight size={18}/>
               </button>
             </div>
           </form>
@@ -288,6 +308,12 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
       </>}
     </main>
     {action && <EditDialog action={action} token={token} saved={delivered}
+      openCommand={(read, value) => {
+        setAction(undefined)
+        show(read)
+        setInstruction(value)
+        setText('')
+      }}
       cancel={value => { if (!text && value) setText(value); setAction(undefined) }}/>}
   </div>
 }
