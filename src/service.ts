@@ -235,10 +235,24 @@ export function execute<Name extends SyncOperation>(
   db: DatabaseSync, token: string, name: Name, body: unknown,
 ): ResponseFor<Name> {
   try {
-    // Serialize detail reads with revocation and note moves. A plain WAL
-    // snapshot can retain the old rights while another process commits.
-    db.exec(['session.info', 'review.list', 'task.list', 'task.choose', 'chat.list', 'task.read', 'task.download', 'task.compare', 'revision.status'].includes(name) ?
-      'BEGIN' : 'BEGIN IMMEDIATE')
+    if (name === 'review.read') {
+      // A WAL snapshot can outlive a revocation. Check for commits from
+      // other connections outside both ends of the transaction. On change,
+      // discard the entire response and reauthorize under the writer lock.
+      const version = db.prepare('PRAGMA data_version')
+      const before = version.get()!.data_version
+      const reply = transaction(true)
+      if (!reply.ok || version.get()!.data_version === before) return reply
+    }
+    return transaction(['session.info', 'review.list', 'task.list', 'task.choose', 'chat.list',
+      'task.read', 'task.download', 'task.compare', 'revision.status'].includes(name))
+  } catch {
+    if (db.isTransaction) db.exec('ROLLBACK')
+    return failure('unavailable')
+  }
+
+  function transaction(readonly: boolean): ResponseFor<Name> {
+    db.exec(readonly ? 'BEGIN' : 'BEGIN IMMEDIATE')
     const identity = identify(db, token)
     if (!identity) {
       db.exec('ROLLBACK')
@@ -249,7 +263,12 @@ export function execute<Name extends SyncOperation>(
       value = route(db, identity, name, body, digest(token))
     } catch (error) {
       if (!(error instanceof ZodError)) throw error
-      value = failure('invalid')
+      // Keep malformed envelopes invalid. An empty or split UTF-16 excerpt
+      // from a selection must tell the client to discard that range.
+      const paths = error.issues.map(issue => issue.path.join('.'))
+      const badSelection = name === 'task.review' && paths.includes('scope.excerpt') &&
+        paths.every(path => path === 'scope.excerpt' || path === 'focus')
+      value = failure(badSelection ? 'reselect' : 'invalid')
     }
     const outcome = result[name].parse(value)
     if (outcome.ok && (name === 'task.review' || name === 'review.read' || name === 'review.list') &&
@@ -259,8 +278,5 @@ export function execute<Name extends SyncOperation>(
     }
     db.exec(outcome.ok ? 'COMMIT' : 'ROLLBACK')
     return outcome
-  } catch {
-    if (db.isTransaction) db.exec('ROLLBACK')
-    return failure('unavailable')
   }
 }

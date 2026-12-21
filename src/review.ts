@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, version, type Actor, type RequestFor } from '../packages/contracts/index.ts'
-import { isReviewQuestion, opinion } from '../packages/contracts/review.ts'
+import { isReviewQuestion, normalizeClaim, opinion, questionText } from '../packages/contracts/review.ts'
 import { authorize, recordGrant } from './delivery.ts'
 import { assistant } from './revision.ts'
 import { digest } from './site.ts'
@@ -34,12 +34,14 @@ function locate(db: DatabaseSync, d: Target) {
 
 // A material is a personal note in its original task. Moving it out of scope
 // also closes access to any saved conclusion that used it.
+const personalNote = `FROM messages WHERE id=? AND task=? AND assigned=task
+  AND author=owner AND kind='note'`
+
 function sources(db: DatabaseSync, owner: string, task: string, ids: string[]) {
   if (new Set(ids).size !== ids.length) return
   const notes = []
   for (const messageId of ids) {
-    const row = db.prepare(`SELECT text FROM messages WHERE id=? AND task=? AND assigned=task
-      AND owner=? AND author=owner AND kind='note'`).get(messageId, task, owner)
+    const row = db.prepare(`SELECT text ${personalNote} AND owner=?`).get(messageId, task, owner)
     if (!row) return
     notes.push({ messageId, text: String(row.text) })
   }
@@ -55,9 +57,7 @@ function checkQuote(db: DatabaseSync, d: Request) {
     if (scope.start < 0 || scope.start >= scope.end || scope.end > body.length ||
         body.slice(scope.start, scope.end) !== scope.excerpt || scope.excerpt.trim() !== focus) return reselect
   } else if (scope.bodyDigest !== digest(body) || !body.includes(focus)) return reselect
-  if (!isReviewQuestion(d.question) || /改为|改成|改写|删掉|替换|换成|修改|缩短|润色|另存|定稿|追加|发送|外发/u.test(d.question)) {
-    return failure('clarify')
-  }
+  if (!isReviewQuestion(d.question, focus)) return failure('clarify')
   return { ...ok, number: Number(row.number) }
 }
 
@@ -81,48 +81,68 @@ export function issueReview(db: DatabaseSync, owner: Actor, id: string, d: Grant
 
 // Check the draft before any attempt to resolve the excerpt, then check every
 // source grant before reading any text. Neither action nor history implies read.
-function access(db: DatabaseSync, actor: Actor, d: Request | Lookup, target: Target, ids: string[]) {
+function access(db: DatabaseSync, actor: Actor, d: Request | Lookup, target: Target, ids: string[],
+  auth = authorize(db, actor, d, 'reviewId' in d ? history(d) : action(d))) {
   const { taskId, draftGrantId, sourceGrantIds = [], grantId } = d
-  if (!grantId && (draftGrantId || sourceGrantIds.length)) return denied
-  if (grantId && (!draftGrantId || sourceGrantIds.length !== ids.length)) return denied
-  const file = authorize(db, actor, { taskId, grantId: draftGrantId }, draft(target))
-  if (!file.ok || 'status' in file) return file
-  if (!grantId) return file
-  const auth = authorize(db, actor, d, 'reviewId' in d ? history(d) : action(d))
-  if (!auth.ok || 'status' in auth) return auth
-  for (const [index, id] of ids.entries()) {
-    const permission = authorize(db, actor, { taskId, grantId: sourceGrantIds[index] }, material(taskId, id))
-    if (!permission.ok || 'status' in permission) return permission
+  if (!auth.ok || new Set(ids).size !== ids.length) return denied
+  let pending
+  if (grantId) {
+    if (!draftGrantId || sourceGrantIds.length !== ids.length) return denied
+    const file = authorize(db, actor, { taskId, grantId: draftGrantId }, draft(target))
+    if (!file.ok) return denied
+    if ('status' in file) pending = file
+    for (const [index, id] of ids.entries()) {
+      const permission = authorize(db, actor, { taskId, grantId: sourceGrantIds[index] }, material(taskId, id))
+      if (!permission.ok) return denied
+      if ('status' in permission) pending ??= permission
+    }
+    // A lookup supplies no scope. Pending draft/source grants must not make
+    // guesses about a private record's source count or order distinguishable.
+    if (pending && 'reviewId' in d) return denied
+  } else if (draftGrantId || sourceGrantIds.length) return denied
+  // For delegated requests, validate every membership before returning
+  // pending or reading text. Owners validate the quote before resolving notes.
+  if (grantId && ids.length) {
+    const member = db.prepare(`SELECT 1 ${personalNote} AND owner=(SELECT owner FROM tasks WHERE id=?)`)
+    if (ids.some(id => !member.get(id, taskId, taskId))) return denied
   }
-  return auth
+  return pending ?? auth
+}
+
+function questionKind(words: string) {
+  // Only a complete single predicate can inherit proof for the bound claim.
+  const question = words.replace(/[\s，,。.?？!！：:]/gu, '')
+    .replace(/^(?:请问|请)?(?:你觉得|你认为|你|主助手|助手|用?Codex)?(?:帮我)?(?:(?:查证|查|核实|核对|核查|确认|复核)(?:一下|下)?)?/iu, '')
+  const reference = /^(?:这|该|那)(?:一句话|句话|句|一项|项功能|项|个功能|功能|个说法|说法|件事|个|段话|段)/u
+  const subject = question.replace(/^(?:资料|材料|证据|依据)(?:是否|能否|能)?支持/u, '')
+  const rest = subject.replace(/^这句(?=这|该|那)/u, '').replace(reference, '')
+  if (subject !== question) return rest !== subject && /^(?:吗|呢|么)?$/u.test(rest) ? 'fact' : undefined
+  const predicate = rest.replace(/^到底/u, '')
+  if (/^(?:是否|已经|已|真的|有没有|是否已经|是否已)?(?:上线|发布)(?:记录|情况|了吗|了没|吗|了|没有)?$/u.test(predicate) ||
+      /^(?:有|是否有|有没有)(?:上线|发布)记录(?:吗|呢|么)?$/u.test(predicate)) return 'release'
+  if (/^(?:是否|是|真的|是不是)?(?:属实|真实|真的|准确|正确|可靠|可信|真假|对不对|对|事实)(?:吗|么|呢)?$/u.test(predicate) ||
+      /^(?:是否有|有|有没有)?(?:依据|证据|资料)(?:吗|么|呢)?$/u.test(predicate)) return 'fact'
+  if (opinion.test(words)) return 'opinion'
 }
 
 function conclude(d: Request, notes: { text: string }[]) {
-  if (opinion.test(d.question) && !/属实|真实|真假|上线|发布|准确|核查|核实/u.test(d.question)) {
+  const kind = questionKind(questionText(d.question, d.focus))
+  if (kind === 'opinion') {
     const length = Array.from(d.focus).length
     const tip = length > 35 ? '句子较长，可以考虑分句。' : '朗读时可结合上下文检查主语和停顿。'
     return { outcome: 'unverified', answer: '仅看措辞，原句共 ' + length + ' 个字符。' + tip + '事实未核实，原稿未改。' }
   }
-  const asksRelease = /上线|发布/u.test(d.question)
-  const release = asksRelease || /上线|发布/u.test(d.focus)
-  const label = release ? '上线记录' : '验证通过'
-  const negative = release ? '未上线记录' : '验证未通过'
-  const normalize = (value: string) => value.trim().replace(/[。.]$/u, '')
-  const claim = normalize(d.focus)
-  // Never project an exact source match onto a different subject, a
-  // negated question or a second condition in free text.
-  const question = d.question.replace(d.focus, '这句').replace(/[\s「」“”『』，,。?？!！：:]/gu, '')
-    .replace(/^(?:请)?(?:帮我|你|Codex)?(?:查一下|核实一下|核实|核对一下|核对|查证|复核)?/iu, '')
-  const subject = question.replace(/^(?:这|该|那)(?:一句话|句话|句|一项|项|个功能|功能|个说法|说法|件事|个|段话|段)/u, '')
-  const applicable = asksRelease ? /^(?:是否|已经|已|真的|有没有|是否已经|是否已)?(?:上线|发布)(?:了吗|了没|吗|了|没有|情况|记录)?$/u :
-    /^(?:是否|是|真的|是不是真的|有没有|有)?(?:属实|真实|真的|准确|正确|可靠|可信|真假|依据|证据|资料|事实)?(?:吗|么|呢)?$/u
-  if (!claim || !applicable.test(subject)) {
+  const claim = normalizeClaim(d.focus)
+  if (!claim || !kind) {
     return { outcome: 'unverified', answer: '未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。' }
   }
+  const release = kind === 'release' || /上线|发布/u.test(claim)
+  const label = release ? '上线记录' : '验证通过'
+  const negative = release ? '未上线记录' : '验证未通过'
   const matches = new Set<string>()
   for (const { text } of notes) {
-    const parts = /^(功能说明|上线记录|未上线记录|验证通过|验证未通过)[：:]\s*(.+)$/u.exec(text.trim())
-    if (parts && normalize(parts[2]!) === claim) matches.add(parts[1]!)
+    const parts = /^(功能说明|上线记录|未上线记录|验证通过|验证未通过)[：:]\s*(.+)$/su.exec(text.trim())
+    if (parts && normalizeClaim(parts[2]!) === claim) matches.add(parts[1]!)
   }
   if (matches.has(label) && matches.has(negative)) {
     return { outcome: 'conflict', answer: '未核实。所选资料中同时有“' + label + '”和“' + negative + '”，记录相互矛盾。' }
@@ -159,12 +179,19 @@ export function listReviews(db: DatabaseSync, actor: Actor, d: RequestFor<'revie
 
 export function readReview(db: DatabaseSync, actor: Actor, d: Lookup) {
   const permission = authorize(db, actor, d, history(d))
-  if (!permission.ok || 'status' in permission) return permission
-  const row = db.prepare('SELECT version,file_id,materials FROM reviews WHERE task=? AND id=?').get(d.taskId, d.reviewId)
+  if (!permission.ok) return denied
+  const row = db.prepare('SELECT version,file_id,materials,authority FROM reviews WHERE task=? AND id=?').get(d.taskId, d.reviewId)
   if (!row) return denied
+  if ('status' in permission) {
+    // Only the submitting assistant presenting its original, still approved
+    // grants already knows this scope. A pending history grant alone does not.
+    const original = JSON.parse(String(row.authority))
+    if (!d.draftGrantId || d.draftGrantId !== original.draftGrantId ||
+        JSON.stringify(d.sourceGrantIds ?? []) !== JSON.stringify(original.sourceGrantIds)) return denied
+  }
   const target = { taskId: d.taskId, versionId: String(row.version), fileId: String(row.file_id) }
   const ids = JSON.parse(String(row.materials))
-  const auth = access(db, actor, d, target, ids)
+  const auth = access(db, actor, d, target, ids, permission)
   if (!auth.ok || 'status' in auth) return auth
   const entry = result(db, d.reviewId, auth.owner)
   if (d.grantId) {

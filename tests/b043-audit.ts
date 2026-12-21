@@ -16,20 +16,36 @@ const tables = ['approvals', 'assistants', 'draft_actions', 'files', 'grants', '
 // A description or a substring is never positive evidence. The two kinds
 // of question require different pairs of records, independent of note order.
 function expected(question: string, focus: string, notes: string[]) {
-  // The synthetic workload uses single-claim questions. Opinions and a
-  // question introducing another subject cannot inherit this claim's proof.
-  const topic = question.replace(focus, '这句').replace(/[「」“”『』，。？！,.?!：:\s]/gu, '')
-    .replace(/^(?:请)?(?:帮我|你|Codex)?(?:核对一下|核实一下|核对|复核|查证|核实|查一下)?/iu, '')
-    .replace(/^(?:这|该|那)(?:一句话|句话|句|个功能|功能|个说法|说法|件事|项|一项|个|段话|段)/u, '')
+  const plain = (text: string) => text.trim().replace(/[。.]$/u, '')
+  const claim = plain(focus)
+  if (!claim) return 'unverified'
+
+  // Compare the complete quoted subject before stripping question punctuation.
+  // An explicit quotation of a different subject is never a pronoun for this one.
+  const request = question.trim()
+    .replace(/^(?:请问|请)?\s*(?:你觉得|你认为|你|主助手|助手|(?:用\s*)?Codex)?\s*(?:帮我)?/iu, '')
+    .replace(/^(?:(?:复核|核对|核实|核查|查证|查|确认)(?:一下|下)?)?[，,：:\s]*/u, '')
+  const subject = request.replace(/^(?:资料|材料|证据|依据)(?:是否|能否|能)?支持/u, '')
+  const quote = subject.match(/^(?:「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*")/u)?.[0]
+  if (quote && plain(quote.slice(1, -1)) !== claim) return 'unverified'
+  const mention = quote ?? (subject.startsWith(claim) ? claim : '')
+  const rest = subject.slice(mention.length).replace(/[，。？！,.?!：:\s]/gu, '')
+  const predicate = rest.replace(/^(?:这|该|那)(?:一句话|句话|句|项功能|个功能|功能|个说法|说法|件事|项|一项|个|段话|段)/u, '')
+  // A material-support question ends with its subject. Otherwise require a
+  // complete predicate. Do not turn an opinion, negation or qualifier into proof.
+  const topic = predicate.replace(/^到底/u, '')
   const release = /^(?:是否|真的|已|已经|是否已|是否已经|有没有)?(?:上线|发布)(?:吗|了吗|了|了没|情况|记录|没有)?$/u.test(topic)
-  const fact = /^(?:是否|真的|是|是不是真的|有|有没有)?(?:属实|真假|真实|准确|正确|可靠|可信|证据|依据|资料|真的|事实)?(?:吗|呢|么)?$/u.test(topic)
-  if ((!fact && !release) || !focus.trim().replace(/[。.]$/u, '')) return 'unverified'
+    || /^(?:有|有没有|是否有)(?:上线|发布)记录(?:吗|呢|么)?$/u.test(topic)
+  const fact = /^(?:是否|真的|是|是不是)?(?:属实|真假|真实|准确|正确|可靠|可信|真的|事实|对不对|对)(?:吗|呢|么)?$/u.test(topic)
+    || /^(?:是否有|有|有没有)?(?:证据|依据|资料)(?:吗|呢|么)?$/u.test(topic)
+  if (subject !== request) {
+    if ((!mention && predicate === rest) || !/^(?:吗|呢|么)?$/u.test(predicate)) return 'unverified'
+  } else if (!fact && !release) return 'unverified'
   const labels = release || /上线|发布/u.test(focus) ? ['上线记录', '未上线记录'] : ['验证通过', '验证未通过']
-  const trim = (s: string) => s.trim().replace(/[。.]$/u, '')
   const matches = labels.map(label => notes.some(note => {
     const text = note.trim()
     const i = text.search(/[:：]/u)
-    return text.slice(0, i) === label && i > 0 && trim(text.slice(i + 1)) === trim(focus)
+    return text.slice(0, i) === label && i > 0 && plain(text.slice(i + 1)) === claim
   }))
   return matches[0] ? matches[1] ? 'conflict' : 'supported' : matches[1] ? 'contradicted' : 'unverified'
 }

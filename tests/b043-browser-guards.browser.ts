@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,6 +32,20 @@ async function open(t: TestContext, pauseContinuation = false) {
   const candidate = dialog.getByRole('button', { name: /宣传片口播/ })
   return { page, site, draft, task, click, dialog, candidate }
 }
+
+test('B043 · denied task access clears the task, preserving the same user’s private input', async t => {
+  const { page, task } = await open(t)
+  const input = page.getByLabel('私聊内容')
+  const note = '给下一次会议的私聊草稿'
+  await input.fill(note)
+  await page.route('**/task.read', route => route.continue({ postData: JSON.stringify({ taskId: randomUUID() }) }))
+  const denied = page.waitForResponse('**/task.read')
+  await task.click()
+  assert.equal((await denied).status(), 403)
+  await page.getByRole('alert').first().waitFor()
+  assert.equal(await page.locator('nav [data-task], article, .turn').count(), 0)
+  assert.equal(await input.inputValue(), note)
+})
 
 test('F50 · opening a task after the session expires must clear the directory', async t => {
   const { page, site, task } = await open(t)

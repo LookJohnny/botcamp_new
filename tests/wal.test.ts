@@ -270,3 +270,65 @@ test('WAL shutdown releases unused browser connections and finishes a started re
       } finally { db.close() }
     } finally { await reopened.stop() }
   })
+
+test('WAL preflight rejects a directory symlink even with a trailing slash or dot', t => {
+  const { dir, path, backups } = isolated(t)
+  const alias = dir + '-alias'
+  symlinkSync(dir, alias, 'dir')
+  for (const suffix of ['', '/', '//', '/.']) {
+    assert.throws(() => openSite(alias + suffix).db.close(), /Missing site database/)
+  }
+  assert.deepEqual(backups(), [])
+  checkOriginal(path)
+  openSite(dir + '/').db.close()
+  assert.equal(inspect(dir, 'real directory with a trailing slash'), 'wal')
+  assert.equal(backups().length, 1)
+})
+
+for (const [statement, message] of [['SELECT abs(-9223372036854775808), ?', /integer overflow/],
+  ['SELECT ?', /no such table/]] as const) {
+  test('WAL removes only its own partial snapshot on ' + message.source, t => {
+    const { dir, path, backups } = isolated(t)
+    const prior = 'before-wal-prior.sqlite.partial'
+    writeFileSync(join(dir, prior), 'prior')
+    const prepare = DatabaseSync.prototype.prepare
+    // Fail while writing, or leave an empty file that fails verification.
+    const stub = t.mock.method(DatabaseSync.prototype, 'prepare', function (this: DatabaseSync, sql: string) {
+      return prepare.call(this, sql === 'VACUUM INTO ?' ? statement : sql)
+    })
+    try { assert.throws(() => openSite(dir), message) } finally { stub.mock.restore() }
+    assert.deepEqual(readdirSync(dir).filter(f => f.endsWith('.partial')), [prior])
+    assert.equal(readFileSync(join(dir, prior), 'utf8'), 'prior')
+    assert.deepEqual(backups(), [])
+    checkOriginal(path)
+    openSite(dir).db.close()
+    assert.equal(backups().length, 1)
+    checkOriginal(join(dir, backups()[0]!))
+  })
+}
+
+// SQLite reports the primary result in the low byte. Inject at the lock boundary only.
+for (const code of [261, 517, 773, 266]) {
+  const busy = code !== 266 // BUSY_RECOVERY, BUSY_SNAPSHOT, BUSY_TIMEOUT vs IOERR_READ
+  test('WAL conversion ' + (busy ? 'retries' : 'propagates') + ' SQLite extended error ' + code, t => {
+    const { dir, path, backups } = isolated(t)
+    const failure = Object.assign(Error('lock acquisition'), { errcode: code })
+    const exec = DatabaseSync.prototype.exec
+    let injected = false
+    const stub = t.mock.method(DatabaseSync.prototype, 'exec', function (this: DatabaseSync, sql: string) {
+      if (!injected && sql.includes('BEGIN EXCLUSIVE')) {
+        injected = true
+        throw failure
+      }
+      return exec.call(this, sql)
+    })
+    try {
+      if (busy) openSite(dir).db.close()
+      else assert.throws(() => openSite(dir).db.close(), error => error === failure)
+    } finally { stub.mock.restore() }
+    assert.ok(injected)
+    assert.equal(backups().length, busy ? 1 : 0)
+    if (busy) assert.equal(inspect(dir, 'retried ' + code), 'wal')
+    checkOriginal(busy ? join(dir, backups()[0]!) : path)
+  })
+}

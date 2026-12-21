@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -6,12 +6,19 @@ import { pathToFileURL } from 'node:url'
 import { openSite, siteDir, type Site } from './site.ts'
 import type { Options } from './revision.ts'
 import { handle } from './api.ts'
+import { failure } from '../packages/contracts/index.ts'
 
 export function start(site: Site, port = 0, options: Options = {}) {
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('X-Content-Type-Options', 'nosniff')
     response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+    // close() stops new connections, but an existing socket may pipeline another request.
+    if (!server.listening) {
+      response.writeHead(503, { Connection: 'close', 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(failure('unavailable')))
+      return
+    }
     const host = '127.0.0.1:' + request.socket.localPort
     if (request.headers.host !== host || (request.headers.origin && request.headers.origin !== 'http://' + host)) {
       response.writeHead(403).end()
@@ -57,16 +64,29 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) {
     const address = server.address()
     if (address && typeof address !== 'string') console.log('http://127.0.0.1:' + address.port)
   })
-  // A browser can preconnect without ever sending a request. Node's HTTP
-  // drain may otherwise hold the site open until the first header timeout.
-  const connections = new Set<Socket>()
+  // Responses on one socket finish in request order. Only its last accepted
+  // response may close the connection, even when several requests overlap.
+  const connections = new Map<Socket, ServerResponse | undefined>()
   server.on('connection', socket => {
-    connections.add(socket)
+    connections.set(socket, undefined)
     socket.once('close', () => connections.delete(socket))
   })
-  process.on('SIGTERM', () => {
+  server.on('request', ({ socket }, response) => {
+    if (!server.listening) return
+    connections.set(socket, response)
+    response.once('finish', () => {
+      if (connections.get(socket) === response) connections.set(socket, undefined)
+    })
+  })
+  function shutdown() {
     if (!server.listening) return
     server.close(() => site.db.close())
-    for (const socket of connections) if (socket.bytesRead === 0) socket.destroy()
-  })
+    for (const [socket, response] of connections) {
+      if (!response) socket.destroy() // Idle, preconnected or still sending headers.
+      else if (!response.headersSent) response.setHeader('Connection', 'close')
+      else response.once('finish', () => socket.end())
+    }
+  }
+  process.on('SIGTERM', shutdown)
+  process.on('SIGINT', shutdown)
 }

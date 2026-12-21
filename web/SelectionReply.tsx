@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp, Quote as QuoteIcon, Reply, X } from 'lucide-react'
 import { call } from '../src/client.ts'
-import { isReviewQuestion } from '../packages/contracts/review.ts'
+import { isReviewQuestion, replacementCommand } from '../packages/contracts/review.ts'
 import { digest, matchesRequest, selectionLocation, ReviewHistory, ReviewSources, type Access, type RecordRef, type Review } from './Review.tsx'
 import type { RequestFor } from '../packages/contracts/index.ts'
 import type { Draft } from './EditDialog.tsx'
@@ -12,10 +12,11 @@ type Whole = Pick<Quote, 'taskId' | 'baseVersionId' | 'fileId' | 'filename'> & {
 
 // Both mouse ranges and touch carets reference the single text node in the pre.
 // DOM offsets, JS string slices and the wire contract all use UTF-16 code units.
-function touchSelection(pre: HTMLPreElement) {
+function touchSelection(pre: HTMLPreElement, invalidate: () => void) {
   let anchor: number | undefined
   let timer: number | undefined
   function offset(touch: Touch) {
+    if (!pre.contains(document.elementFromPoint(touch.clientX, touch.clientY))) return
     const point = document.caretPositionFromPoint?.(touch.clientX, touch.clientY)
     if (point) return point.offsetNode === pre.firstChild ? point.offset : undefined
     const range = document.caretRangeFromPoint?.(touch.clientX, touch.clientY)
@@ -36,7 +37,11 @@ function touchSelection(pre: HTMLPreElement) {
     if (anchor === undefined || event.touches.length !== 1 || !pre.firstChild) return
     if (event.cancelable) event.preventDefault()
     const end = offset(event.touches[0]!)
-    if (end !== undefined) window.getSelection()?.setBaseAndExtent(pre.firstChild, anchor, pre.firstChild, end)
+    if (end === undefined) {
+      window.getSelection()?.removeAllRanges()
+      return invalidate()
+    }
+    window.getSelection()?.setBaseAndExtent(pre.firstChild, anchor, pre.firstChild, end)
   }
   pre.addEventListener('touchstart', start, { passive: true })
   pre.addEventListener('touchmove', move, { passive: false })
@@ -78,7 +83,8 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
   const active = quote?.baseVersionId === revision.versionId && quote.fileId === file.fileId ? quote : undefined
   const range = active && 'start' in active ? active : undefined
   const whole = !!active && 'kind' in active && active.kind === 'whole'
-  const question = isReviewQuestion(instruction)
+  const claim = (range ? range.excerpt : focus).trim()
+  const question = isReviewQuestion(instruction, claim)
   const reviewing = whole || explicit || (!draft.reviewExplicitOnly && question)
   const reviewMode = reviewing || question || ids.length > 0
 
@@ -97,7 +103,13 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
 
   useEffect(() => {
     const element = pre.current!
-    const release = touchSelection(element)
+    // A drag can invalidate a candidate, never a previously confirmed quote or retry.
+    function invalidate() {
+      setSelected(undefined)
+      if (!busy && !retry) setFeedback(active ?
+        '新选区不完整，已保留原引用。请在正文内重新选择。' : '选区不完整，请在正文内重新选择。')
+    }
+    const release = touchSelection(element, invalidate)
     function selection() {
       const sel = window.getSelection()
       const range = sel?.rangeCount === 1 ? sel.getRangeAt(0) : null
@@ -106,9 +118,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
       const excerpt = revision.body.slice(start, end)
       if (range.startContainer !== element.firstChild || range.endContainer !== element.firstChild ||
           !excerpt.trim() || excerpt !== range.toString() || !excerpt.isWellFormed()) {
-        reset()
-        setFeedback('选区不完整，请在正文内重新选择。')
-        return
+        return invalidate()
       }
       setSelected({ start, end, excerpt, baseVersionId: revision.versionId, taskId: draft.taskId,
         expectedLatestVersionId: last.versionId, fileId: file.fileId, filename: file.filename })
@@ -118,7 +128,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
       document.removeEventListener('selectionchange', selection)
       release()
     }
-  }, [revision, file, draft.taskId, last])
+  }, [revision, file, draft.taskId, last, busy, retry, active])
 
   useEffect(() => {
     reset()
@@ -184,6 +194,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
     event.preventDefault()
     const origin = pre.current
     if (!active || (!whole && !range) || busy || !instruction.trim() || !origin) return
+    if (!retry && replacementCommand(instruction, claim)?.trim() === '') return setFeedback('请把复核和改稿分开发送，原稿未改动。')
     if (reviewMode && !reviewing) return setFeedback('请点「只复核」确认核对资料。改稿需另发要求。')
     setBusy(true)
     setFeedback('')
@@ -194,7 +205,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
           taskId: draft.taskId, versionId: active.baseVersionId, fileId: active.fileId,
           scope: range ? { kind: 'selection', start: range.start, end: range.end, excerpt: range.excerpt } :
             { kind: 'whole', bodyDigest: await digest(revision.body) },
-          focus: (range ? range.excerpt : focus).trim(), question: instruction, materialIds: ids, requestKey: crypto.randomUUID(),
+          focus: claim, question: instruction, materialIds: ids, requestKey: crypto.randomUUID(),
         }
         if (pre.current === origin) await check(request, origin)
         return

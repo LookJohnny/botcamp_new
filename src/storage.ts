@@ -1,14 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  accessSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, renameSync,
+  accessSync, closeSync, constants, fsyncSync, lstatSync, openSync, readFileSync, renameSync, rmSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { actors } from '../packages/contracts/index.ts'
 import { checkSchema, latest, readSchemaVersion, upgrade } from './schema.ts'
 
 const timeout = 5000
+const SQLITE_BUSY = 5
 const backups = new Map([[2, 'b02'], [3, 'b03'], [4, 'b041'], [5, 'b042'], [6, 'b043']])
 const mode = (db: DatabaseSync) => db.prepare('PRAGMA journal_mode').get()!.journal_mode
 
@@ -62,14 +63,18 @@ function snapshot(source: DatabaseSync, dir: string, id: string, schema: number)
   const temp = target + '.partial'
   const fd = openSync(temp, 'wx', 0o600)
   try {
-    source.prepare('VACUUM INTO ?').run(temp)
-    fsyncSync(fd)
-  } finally { closeSync(fd) }
-  const copy = new DatabaseSync(temp, { readOnly: true })
-  try {
-    if (inspect(copy, id) !== schema || fingerprint(copy) !== fingerprint(source)) throw Error('Incomplete backup')
-  } finally { copy.close() }
-  renameSync(temp, target)
+    try {
+      source.prepare('VACUUM INTO ?').run(temp)
+      fsyncSync(fd)
+    } finally { closeSync(fd) }
+    readOnly(temp, copy => {
+      if (inspect(copy, id) !== schema || fingerprint(copy) !== fingerprint(source)) throw Error('Incomplete backup')
+    })
+    renameSync(temp, target)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
   const directory = openSync(dir, 'r')
   try { fsyncSync(directory) } finally { closeSync(directory) }
 }
@@ -92,7 +97,9 @@ function convert(file: string, dir: string, id: string) {
       try {
         db.exec('PRAGMA busy_timeout=200; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT')
       } catch (error) {
-        if ((error as { errcode?: number }).errcode === 5 && Date.now() < deadline) continue
+        // Extended SQLite result codes retain the primary result in the low byte.
+        if (error instanceof Error && 'errcode' in error && typeof error.errcode === 'number' &&
+            (error.errcode & 0xff) === SQLITE_BUSY && Date.now() < deadline) continue
         throw error
       }
       if (mode(db) === 'wal') return
@@ -108,8 +115,10 @@ function convert(file: string, dir: string, id: string) {
 export function openExisting(dir: string) {
   const path = join(dir, 'site.sqlite')
   const marker = join(dir, 'site.id')
+  // lstat follows the final symlink when the supplied directory ends in '/'.
+  if (!lstatSync(dirname(path)).isDirectory()) throw Error('Missing site database')
   const main = lstatSync(path)
-  if (!lstatSync(dir).isDirectory() || !main.isFile() || main.nlink !== 1 || !lstatSync(marker).isFile()) {
+  if (!main.isFile() || main.nlink !== 1 || !lstatSync(marker).isFile()) {
     throw Error('Missing site database')
   }
   for (const suffix of ['-wal', '-shm', '-journal']) {

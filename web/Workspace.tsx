@@ -150,7 +150,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   const busy = reading || submitting
   const generation = useRef(0)
 
-  function denied() {
+  function denied(origin: 'review' | 'open' = 'review') {
     generation.current++
     setAction(undefined)
     setChatReview(undefined)
@@ -160,9 +160,12 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     setMenu(false)
     setReading(false)
     setSubmitting(false)
-    setText('')
-    setPending(undefined)
-    setError('权限不足，无法核实。请刷新任务列表，重新选择获准的内容。')
+    if (origin === 'review') {
+      setText('')
+      setPending(undefined)
+    }
+    setError(origin === 'open' ? '没有打开该任务的权限，请刷新任务列表。' :
+      '权限不足，无法核实。请刷新任务列表，重新选择获准的内容。')
     setHistoryError('请重新读取任务列表')
   }
 
@@ -227,7 +230,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     const response = await call('task.read', { taskId }, token)
     if (started !== generation.current) return
     if (!response.ok && response.error === 'unauthenticated') return logout()
-    if (!response.ok && response.error === 'forbidden') return denied()
+    if (!response.ok && response.error === 'forbidden') return denied('open')
     setReading(false)
     if (!response.ok) {
       if (menu) setHistoryError('无法打开任务，请重试')
