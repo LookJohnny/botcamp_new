@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import * as auditModule from './b043-audit.ts'
-import { AuditFailure, audit, classifyAuditError, delta, reconcile } from './b043-audit.ts'
+import { AuditFailure, audit, auditDatabase, classifyAuditError, delta, reconcile } from './b043-audit.ts'
 
 const sha = (s: string | Uint8Array) => createHash('sha256').update(s).digest('hex')
 const fp = (...fields: unknown[]) => sha(JSON.stringify(fields))
@@ -4511,23 +4511,40 @@ test('independent observer · R3-03 P1 consent_revoked sentinel (MAX-2), unrecog
   assert.equal(snap.previewRecords.find(p => p.keyHash === sha('k-revoked'))?.cancelKind, 'consent_revoked')
   assert.equal(snap.previewRecords.find(p => p.keyHash === sha('k-post'))?.cancelKind, 'post_preview')
 
-  // Legal transition: active pending rewrite -> consent_revoked (same-tx job failed + call cancelled) passes!
-  const legalRevoke = join(dir, 'p1-legal-revoke.sqlite')
-  copyFileSync(file, legalRevoke)
-  {
-    const d = new DatabaseSync(legalRevoke)
-    try {
-      d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-act'").run(CONSENT_SENTINEL)
-      d.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c-act'").run()
-      d.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-act'").run()
-      d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-    } finally { d.close() }
+  // Legal transition: active pending rewrite (with output_digest) -> consent_revoked requires subsequent owner consent generation!
+  // Both disabled (gen=2, agent_id=NULL) and later re-enabled (gen=3, agent_id='agent-p1') must pass.
+  for (const [label, agentVal, nextGen] of [
+    ['disabled-gen2', null, 2],
+    ['reenabled-gen3', 'agent-p1', 3],
+  ] as const) {
+    const legalRevoke = join(dir, `p1-legal-revoke-${label}.sqlite`)
+    copyFileSync(file, legalRevoke)
+    {
+      const d = new DatabaseSync(legalRevoke)
+      try {
+        d.prepare("UPDATE agent_consent SET agent_id=?,generation=? WHERE owner='a'").run(agentVal, nextGen)
+        d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-act'").run(CONSENT_SENTINEL)
+        d.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c-act'").run()
+        d.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-act'").run()
+        d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+      } finally { d.close() }
+    }
+    assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', legalRevoke, snapFile, '--history-only'], { encoding: 'utf8' }).status, 0, label)
+    assert.equal(audit(legalRevoke, snap, { checkDelta: false }).previewRecords.find(p => p.keyHash === sha('k-act'))?.cancelKind, 'consent_revoked', label)
   }
-  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', legalRevoke, snapFile, '--history-only'], { encoding: 'utf8' }).status, 0)
-  assert.equal(audit(legalRevoke, snap, { checkDelta: false }).previewRecords.find(p => p.keyHash === sha('k-act'))?.cancelKind, 'consent_revoked')
 
   // Adversarial P1 & sentinel-band matrix (ALL MUST reject with audit_conflict on both CLI & API!)
   const p1Faults: readonly [string, (d: DatabaseSync) => void, boolean][] = [
+    ['same-gen-produced-act-to-consent-revoked-single', d => {
+      d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-act'").run(CONSENT_SENTINEL)
+      d.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c-act'").run()
+      d.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-act'").run()
+    }, false],
+    ['same-gen-produced-act-to-consent-revoked-window', d => {
+      d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-act'").run(CONSENT_SENTINEL)
+      d.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c-act'").run()
+      d.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-act'").run()
+    }, true],
     ['unknown-sentinel-MAX-3', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-revoked'").run(UNKNOWN_SENTINEL) }, false],
     ['unknown-sentinel-9e15', d => { d.prepare("UPDATE revision_previews SET expires=9000000000000000 WHERE id='p-revoked'").run() }, false],
     ['MAX-2-on-replace-mode', d => { d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-rep'").run(CONSENT_SENTINEL) }, false],
@@ -4557,5 +4574,402 @@ test('independent observer · R3-03 P1 consent_revoked sentinel (MAX-2), unrecog
     assert.match(r.stderr, /\(audit_conflict\)/u, `${name}: CLI category`)
     assert.throws(() => audit(f, useBase ? snap : undefined, useBase ? { checkDelta: false } : undefined),
       e => classifyAuditError(e) === 'audit_conflict', `${name}: API must reject`)
+  }
+})
+
+test('24. R4-02 in-memory consent_revoked generation boundary (processing vs post-output/post-approval, re-enabled, multi-owner, window)', () => {
+  const MAX_SENTINEL = 9007199254740991
+  const CONSENT_SENTINEL = 9007199254740989
+  const UNKNOWN_SENTINEL = 9007199254740988
+  const t0 = 1_700_000_000_000
+  const body = '测试正文：支持离线使用。'
+  const excerpt = '支持离线使用'
+  const start = body.indexOf(excerpt), end = start + excerpt.length
+  const s3 = (k: string) => sha(k) + ':' + fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt) + ':' + sha('v1')
+  const s3b = (k: string) => sha(k) + ':' + fp('tb', 'vb1', 'vb1', 'fb1', '稿.txt', start, end, excerpt) + ':' + sha('vb1')
+  const rwDigest = (task: string, ver: string, fileId: string, instr: string) =>
+    fp(task, ver, ver, fileId, '稿.txt', start, end, excerpt, instr)
+  const rwOut = (rep: string) => sha(JSON.stringify({ replacement: rep }))
+  const rwCand18 = (p: {
+    callId: string, owner: string, actor: string, grantId: string, reqKey: string, reqDigest: string,
+    sess: string, agentId: string, gen: number, base: string, expected: string, prevId: string,
+    expires: number, outputDigest: string, replacement: string,
+  }) => sha(JSON.stringify([
+    p.callId, p.owner, p.actor, 'rewrite', p.grantId, 0, p.reqKey, p.reqDigest, p.sess, p.agentId, p.gen,
+    p.base, p.expected, p.prevId, p.expires, p.outputDigest, sha(body),
+    sha(body.slice(0, start) + p.replacement + body.slice(end)),
+  ]))
+
+  function makeMemDb(): DatabaseSync {
+    const db = new DatabaseSync(':memory:')
+    db.exec(`
+      PRAGMA foreign_keys=ON;
+      CREATE TABLE site (id TEXT PRIMARY KEY) STRICT;
+      CREATE TABLE identities (actor TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL) STRICT;
+      CREATE TABLE sessions (digest TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, expires INTEGER NOT NULL) STRICT;
+      CREATE TABLE grants (id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES identities, helper TEXT NOT NULL REFERENCES identities,
+        permission TEXT NOT NULL, task TEXT, expires INTEGER NOT NULL, request_key TEXT, source_digest TEXT, revoked INTEGER NOT NULL DEFAULT 0) STRICT;
+      CREATE TABLE approvals (grant_id TEXT PRIMARY KEY REFERENCES grants, epoch INTEGER NOT NULL, state TEXT NOT NULL) STRICT;
+      CREATE TABLE tasks (id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES identities, title TEXT NOT NULL, created INTEGER NOT NULL) STRICT;
+      CREATE TABLE assistants (task TEXT PRIMARY KEY REFERENCES tasks, helper TEXT NOT NULL REFERENCES identities, epoch INTEGER NOT NULL) STRICT;
+      CREATE TABLE messages (id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks, assigned TEXT REFERENCES tasks,
+        kind TEXT NOT NULL, text TEXT NOT NULL, addition TEXT, owner TEXT NOT NULL REFERENCES identities,
+        author TEXT NOT NULL REFERENCES identities, created INTEGER NOT NULL) STRICT;
+      CREATE TABLE versions (id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks, base TEXT REFERENCES versions,
+        number INTEGER NOT NULL, message TEXT NOT NULL REFERENCES messages, body TEXT NOT NULL, UNIQUE(task,id)) STRICT;
+      CREATE TABLE files (version TEXT PRIMARY KEY REFERENCES versions, file_id TEXT NOT NULL, filename TEXT NOT NULL,
+        note_id TEXT NOT NULL, note TEXT NOT NULL) STRICT;
+      CREATE TABLE receipts (id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, operation TEXT NOT NULL,
+        request_key TEXT NOT NULL, task TEXT NOT NULL REFERENCES tasks, grant_id TEXT REFERENCES grants,
+        message TEXT NOT NULL REFERENCES messages, version TEXT REFERENCES versions, request_digest TEXT NOT NULL) STRICT;
+      CREATE TABLE progress (seq INTEGER PRIMARY KEY, owner TEXT NOT NULL REFERENCES identities,
+        task TEXT NOT NULL REFERENCES tasks, updated INTEGER NOT NULL, version TEXT NOT NULL REFERENCES versions) STRICT;
+      CREATE TABLE revisions (version TEXT PRIMARY KEY REFERENCES versions, expected TEXT NOT NULL REFERENCES versions,
+        start INTEGER NOT NULL, end INTEGER NOT NULL, excerpt TEXT NOT NULL, reply TEXT NOT NULL REFERENCES messages,
+        engine TEXT NOT NULL, call_id TEXT) STRICT;
+      CREATE TABLE revision_jobs (call_id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, request_key TEXT NOT NULL,
+        task TEXT NOT NULL REFERENCES tasks, grant_id TEXT REFERENCES grants, request_digest TEXT NOT NULL, epoch INTEGER NOT NULL,
+        created INTEGER NOT NULL, engine TEXT NOT NULL, state TEXT NOT NULL, replacement TEXT, expected TEXT REFERENCES versions) STRICT;
+      CREATE TABLE draft_actions (task TEXT NOT NULL REFERENCES tasks, version TEXT NOT NULL REFERENCES versions,
+        receipt TEXT PRIMARY KEY REFERENCES receipts, generation INTEGER, reply TEXT NOT NULL REFERENCES messages,
+        expected TEXT REFERENCES versions) STRICT;
+      CREATE TABLE reviews (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, task TEXT NOT NULL REFERENCES tasks,
+        version TEXT NOT NULL REFERENCES versions, file_id TEXT NOT NULL, scope TEXT NOT NULL, question TEXT NOT NULL,
+        focus TEXT NOT NULL, materials TEXT NOT NULL, authority TEXT NOT NULL, outcome TEXT NOT NULL, answer TEXT NOT NULL,
+        receipt TEXT NOT NULL UNIQUE REFERENCES receipts, reply TEXT NOT NULL UNIQUE REFERENCES messages) STRICT;
+      CREATE TABLE revision_previews (id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, request_key TEXT NOT NULL,
+        task TEXT NOT NULL REFERENCES tasks, grant_id TEXT REFERENCES grants, request_digest TEXT NOT NULL, epoch INTEGER NOT NULL,
+        mode TEXT NOT NULL, session_digest TEXT NOT NULL, expires INTEGER NOT NULL, value_digest TEXT) STRICT;
+      CREATE TABLE agent_history (kind TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(kind,id)) STRICT;
+      CREATE TABLE agent_consent (owner TEXT PRIMARY KEY REFERENCES identities, agent_id TEXT, generation INTEGER NOT NULL) STRICT;
+      CREATE TABLE agent_grants (grant_id TEXT PRIMARY KEY REFERENCES grants, operation TEXT NOT NULL) STRICT;
+      CREATE TABLE agent_calls (call_id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES identities, actor TEXT NOT NULL REFERENCES identities,
+        request_key TEXT NOT NULL, operation TEXT NOT NULL, grant_id TEXT REFERENCES grants, request_digest TEXT NOT NULL,
+        authority_digest TEXT NOT NULL, session_digest TEXT NOT NULL, epoch INTEGER NOT NULL, agent_id TEXT NOT NULL,
+        generation INTEGER NOT NULL, created INTEGER NOT NULL, context_digest TEXT NOT NULL, output_digest TEXT,
+        citations TEXT, receipt TEXT REFERENCES receipts, state TEXT NOT NULL, preview_id TEXT, expires INTEGER, proposal TEXT) STRICT;
+      CREATE TABLE agent_approvals (preview_id TEXT PRIMARY KEY, call_id TEXT NOT NULL REFERENCES agent_calls,
+        base TEXT NOT NULL REFERENCES versions, expected TEXT NOT NULL REFERENCES versions, instruction TEXT NOT NULL,
+        start INTEGER, end INTEGER, expires INTEGER NOT NULL, candidate_digest TEXT NOT NULL, decision TEXT NOT NULL, decided INTEGER) STRICT;
+      PRAGMA user_version=9;
+    `)
+    db.prepare("INSERT INTO site VALUES ('site-mem-r402')").run()
+    db.prepare("INSERT INTO identities VALUES ('a',?),('b',?),('writer',?),('reader',?),('none',?)")
+      .run(sha('tok-a'), sha('tok-b'), sha('tok-w'), sha('tok-r'), sha('tok-n'))
+    db.prepare("INSERT INTO agent_consent VALUES ('a','agent-1',1),('b','agent-1',1)").run()
+    db.prepare("INSERT INTO tasks VALUES ('t1','a','标题A',?),('tb','b','标题B',?)").run(t0, t0)
+    db.prepare("INSERT INTO assistants VALUES ('t1','writer',0),('tb','writer',0)").run()
+    db.prepare("INSERT INTO messages VALUES ('m1','t1','t1','organize',?,NULL,'a','a',?),('mb1','tb','tb','organize',?,NULL,'b','b',?)")
+      .run(body, t0, body, t0)
+    db.prepare("INSERT INTO versions VALUES ('v1','t1',NULL,1,'m1',?),('vb1','tb',NULL,1,'mb1',?)").run(body, body)
+    db.prepare("INSERT INTO files VALUES ('v1','f1','稿.txt','nf1',''),('vb1','fb1','稿.txt','nfb1','')").run()
+    db.prepare("INSERT INTO receipts VALUES ('rc1','a','submit','k1','t1',NULL,'m1','v1',?),('rcb1','b','submit','kb1','tb',NULL,'mb1','vb1',?)")
+      .run(fp('save', '标题A', body), fp('save', '标题B', body))
+    db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t1',?,'v1'),('b','tb',?,'vb1')").run(t0, t0)
+    return db
+  }
+
+  // 1. Valid single-DB & window cases
+  {
+    const db = makeMemDb()
+    try {
+      const dInflight = rwDigest('t1', 'v1', 'f1', '在途热换')
+      const dActive = rwDigest('t1', 'v1', 'f1', '已产出停用')
+      const dDel = rwDigest('t1', 'v1', 'f1', '受托重签审批')
+      const dHistMax = rwDigest('t1', 'v1', 'f1', '历史MAX关闭')
+      const dBInflight = rwDigest('tb', 'vb1', 'fb1', 'B在途')
+
+      // Owner A: processing in-flight call (no output, no approvals)
+      db.prepare("INSERT INTO revision_jobs VALUES ('c-inf','a','k-inf','t1',NULL,?,0,?,'model','processing',NULL,'v1')").run(dInflight, t0 + 10)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c-inf', 'a', 'a', 'k-inf', 'rewrite', null, dInflight, sha('{}'), sha('tok-a'),
+        0, 'agent-1', 1, t0 + 10, sha('ctx-inf'), null, null, null, 'processing', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p-inf','a','k-inf','t1',NULL,?,0,'rewrite',?,?,'')").run(
+        dInflight, s3('tok-a'), t0 + 300_000,
+      )
+
+      // Owner A: produced owner rewrite (pending, output_digest != NULL)
+      db.prepare("INSERT INTO revision_jobs VALUES ('c-act','a','k-act','t1',NULL,?,0,?,'model','ready','新替文','v1')").run(dActive, t0 + 20)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c-act', 'a', 'a', 'k-act', 'rewrite', null, dActive, sha('{}'), sha('tok-a'),
+        0, 'agent-1', 1, t0 + 20, sha('ctx-act'), rwOut('新替文'), null, null, 'ready', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p-act','a','k-act','t1',NULL,?,0,'rewrite',?,?,?)").run(
+        dActive, s3('tok-a'), t0 + 300_000, fp('model', '新替文'),
+      )
+
+      // Owner A: delegated rewrite with earlier re-signed P1 (pending) + current P2 (approved)
+      db.prepare("INSERT INTO grants VALUES ('g-del','a','writer','revise','t1',?,'k-del',?,0)").run(t0 + 600_000, dDel)
+      db.prepare("INSERT INTO approvals VALUES ('g-del',0,'approved')").run()
+      db.prepare("INSERT INTO agent_grants VALUES ('g-del','rewrite')").run()
+      const delOut = rwOut('受托替文')
+      db.prepare("INSERT INTO revision_jobs VALUES ('c-del','writer','k-del','t1','g-del',?,0,?,'model','ready','受托替文','v1')").run(dDel, t0 + 30)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c-del', 'a', 'writer', 'k-del', 'rewrite', 'g-del', dDel, sha(JSON.stringify({ grantId: 'g-del' })), sha('tok-w'),
+        0, 'agent-1', 1, t0 + 30, sha('ctx-del'), delOut, null, null, 'ready', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p-del-2','writer','k-del','t1','g-del',?,0,'rewrite',?,?,?)").run(
+        dDel, s3('tok-w'), t0 + 600_000, fp('model', '受托替文'),
+      )
+      db.prepare('INSERT INTO agent_approvals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+        'p-del-1', 'c-del', 'v1', 'v1', '受托重签审批', start, end, t0 + 200_000,
+        rwCand18({ callId: 'c-del', owner: 'a', actor: 'writer', grantId: 'g-del', reqKey: 'k-del', reqDigest: dDel, sess: sha('tok-w'), agentId: 'agent-1', gen: 1, base: 'v1', expected: 'v1', prevId: 'p-del-1', expires: t0 + 200_000, outputDigest: delOut, replacement: '受托替文' }),
+        'pending', null,
+      )
+      db.prepare('INSERT INTO agent_approvals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+        'p-del-2', 'c-del', 'v1', 'v1', '受托重签审批', start, end, t0 + 600_000,
+        rwCand18({ callId: 'c-del', owner: 'a', actor: 'writer', grantId: 'g-del', reqKey: 'k-del', reqDigest: dDel, sess: sha('tok-w'), agentId: 'agent-1', gen: 1, base: 'v1', expected: 'v1', prevId: 'p-del-2', expires: t0 + 600_000, outputDigest: delOut, replacement: '受托替文' }),
+        'approved', t0 + 35,
+      )
+
+      // Owner A: historical MAX with output_digest != NULL at same generation=1 (MUST stay compatible!)
+      db.prepare("INSERT INTO revision_jobs VALUES ('c-max','a','k-max','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(dHistMax, t0 + 40)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c-max', 'a', 'a', 'k-max', 'rewrite', null, dHistMax, sha('{}'), sha('tok-a'),
+        0, 'agent-1', 1, t0 + 40, sha('ctx-max'), rwOut('旧候选'), null, null, 'cancelled', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p-max','a','k-max','t1',NULL,?,0,'rewrite',?,?,NULL)").run(
+        dHistMax, s3('tok-a'), MAX_SENTINEL,
+      )
+
+      // Owner B: already terminated in-flight at same generation=1 (no output, no approvals)
+      db.prepare("INSERT INTO revision_jobs VALUES ('cb-inf','b','kb-inf','tb',NULL,?,0,?,'model','failed',NULL,'vb1')").run(dBInflight, t0 + 15)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'cb-inf', 'b', 'b', 'kb-inf', 'rewrite', null, dBInflight, sha('{}'), sha('tok-b'),
+        0, 'agent-1', 1, t0 + 15, sha('ctx-binf'), null, null, null, 'cancelled', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('pb-inf','b','kb-inf','tb',NULL,?,0,'rewrite',?,?,NULL)").run(
+        dBInflight, s3b('tok-b'), CONSENT_SENTINEL,
+      )
+
+      const before = auditDatabase(db)
+      assert.equal(before.integrity, 'ok')
+      assert.equal(before.previewRecords.find(p => p.keyHash === sha('kb-inf'))?.cancelKind, 'consent_revoked')
+      assert.equal(before.previewRecords.find(p => p.keyHash === sha('k-max'))?.cancelKind, 'post_preview')
+
+      // Transition 1: Owner A in-flight disconnect during processing WITHOUT consent bump (gen stays 1!) -> MUST PASS!
+      db.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-inf'").run(CONSENT_SENTINEL)
+      db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c-inf'").run()
+      db.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-inf'").run()
+      const afterInflight = auditDatabase(db, before, { checkDelta: false })
+      assert.equal(afterInflight.previewRecords.find(p => p.keyHash === sha('k-inf'))?.cancelKind, 'consent_revoked')
+
+      // Transition 2: Produced c-act & approved c-del revoked with consent generation bump (gen 1 -> 2 disabled) -> MUST PASS!
+      db.prepare("UPDATE agent_consent SET agent_id=NULL,generation=2 WHERE owner='a'").run()
+      db.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id IN ('p-act','p-del-2')").run(CONSENT_SENTINEL)
+      db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id IN ('c-act','c-del')").run()
+      db.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id IN ('c-act','c-del')").run()
+      const afterDisabled = auditDatabase(db, before, { checkDelta: false })
+      assert.equal(afterDisabled.previewRecords.find(p => p.keyHash === sha('k-act'))?.cancelKind, 'consent_revoked')
+      assert.equal(afterDisabled.previewRecords.find(p => p.keyHash === sha('k-del'))?.cancelKind, 'consent_revoked')
+      delta(before, afterDisabled, 0)
+
+      // Transition 3: Owner A re-enables SAME agent (gen 2 -> 3, toggle is ON!) -> MUST STILL PASS (never infer from current toggle!)
+      db.prepare("UPDATE agent_consent SET agent_id='agent-1',generation=3 WHERE owner='a'").run()
+      const afterReenabled = auditDatabase(db, before, { checkDelta: false })
+      assert.equal(afterReenabled.integrity, 'ok')
+      delta(before, afterReenabled, 0)
+
+      // Transition 4: Owner A switched directly to agent-2 (gen 1 -> 2, toggle is ON!) -> MUST PASS!
+      db.prepare("UPDATE agent_consent SET agent_id='agent-2',generation=2 WHERE owner='a'").run()
+      assert.equal(auditDatabase(db, before, { checkDelta: false }).integrity, 'ok')
+    } finally { db.close() }
+  }
+
+  // 2. Adversarial single-DB and cross-window rejections (ALL MUST fail with audit_conflict)
+  const rejectSingle = (label: string, setup: (db: DatabaseSync) => void) => {
+    const db = makeMemDb()
+    try {
+      setup(db)
+      assert.throws(() => auditDatabase(db), e => classifyAuditError(e) === 'audit_conflict', `${label}: must fail audit_conflict`)
+    } finally { db.close() }
+  }
+
+  // 2a. Post-output owner rewrite marked consent_revoked at same generation=1
+  rejectSingle('same-gen-produced-owner-consent-revoked', db => {
+    const d = rwDigest('t1', 'v1', 'f1', '同代产出伪造停用')
+    db.prepare("INSERT INTO revision_jobs VALUES ('c1','a','k1-rw','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(d, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c1', 'a', 'a', 'k1-rw', 'rewrite', null, d, sha('{}'), sha('tok-a'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx'), rwOut('已产出候选'), null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p1','a','k1-rw','t1',NULL,?,0,'rewrite',?,?,NULL)").run(d, s3('tok-a'), CONSENT_SENTINEL)
+  })
+
+  // 2b. Delegated rewrite with pending approval marked consent_revoked at same generation=1
+  rejectSingle('same-gen-delegated-pending-approval-consent-revoked', db => {
+    const d = rwDigest('t1', 'v1', 'f1', '同代待批伪造停用')
+    const out = rwOut('受托候选')
+    db.prepare("INSERT INTO grants VALUES ('g1','a','writer','revise','t1',?,'k1-rw',?,0)").run(t0 + 600_000, d)
+    db.prepare("INSERT INTO approvals VALUES ('g1',0,'approved')").run()
+    db.prepare("INSERT INTO agent_grants VALUES ('g1','rewrite')").run()
+    db.prepare("INSERT INTO revision_jobs VALUES ('c1','writer','k1-rw','t1','g1',?,0,?,'model','failed',NULL,'v1')").run(d, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c1', 'a', 'writer', 'k1-rw', 'rewrite', 'g1', d, sha(JSON.stringify({ grantId: 'g1' })), sha('tok-w'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx'), out, null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p1','writer','k1-rw','t1','g1',?,0,'rewrite',?,?,NULL)").run(d, s3('tok-w'), CONSENT_SENTINEL)
+    db.prepare('INSERT INTO agent_approvals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+      'p1', 'c1', 'v1', 'v1', '同代待批伪造停用', start, end, t0 + 300_000,
+      rwCand18({ callId: 'c1', owner: 'a', actor: 'writer', grantId: 'g1', reqKey: 'k1-rw', reqDigest: d, sess: sha('tok-w'), agentId: 'agent-1', gen: 1, base: 'v1', expected: 'v1', prevId: 'p1', expires: t0 + 300_000, outputDigest: out, replacement: '受托候选' }),
+      'pending', null,
+    )
+  })
+
+  // 2c. Delegated rewrite with earlier re-signed approval (P1 under same call_id while preview is P2) at same gen=1
+  rejectSingle('same-gen-delegated-historical-resigned-approval-consent-revoked', db => {
+    const d = rwDigest('t1', 'v1', 'f1', '历史重签审批同代停用')
+    const out = rwOut('受托候选')
+    db.prepare("INSERT INTO grants VALUES ('g1','a','writer','revise','t1',?,'k1-rw',?,0)").run(t0 + 600_000, d)
+    db.prepare("INSERT INTO approvals VALUES ('g1',0,'approved')").run()
+    db.prepare("INSERT INTO agent_grants VALUES ('g1','rewrite')").run()
+    db.prepare("INSERT INTO revision_jobs VALUES ('c1','writer','k1-rw','t1','g1',?,0,?,'model','failed',NULL,'v1')").run(d, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c1', 'a', 'writer', 'k1-rw', 'rewrite', 'g1', d, sha(JSON.stringify({ grantId: 'g1' })), sha('tok-w'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx'), out, null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p2','writer','k1-rw','t1','g1',?,0,'rewrite',?,?,NULL)").run(d, s3('tok-w'), CONSENT_SENTINEL)
+    db.prepare('INSERT INTO agent_approvals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+      'p1', 'c1', 'v1', 'v1', '历史重签审批同代停用', start, end, t0 + 200_000,
+      rwCand18({ callId: 'c1', owner: 'a', actor: 'writer', grantId: 'g1', reqKey: 'k1-rw', reqDigest: d, sess: sha('tok-w'), agentId: 'agent-1', gen: 1, base: 'v1', expected: 'v1', prevId: 'p1', expires: t0 + 200_000, outputDigest: out, replacement: '受托候选' }),
+      'approved', t0 + 20,
+    )
+  })
+
+  // 2d. Multi-owner isolation: owner A bumped gen=2 does NOT excuse owner B's same-gen produced consent_revoked
+  rejectSingle('other-owner-gen-bump-cannot-excuse-owner-b', db => {
+    db.prepare("UPDATE agent_consent SET agent_id=NULL,generation=2 WHERE owner='a'").run()
+    const d = rwDigest('tb', 'vb1', 'fb1', 'B同代产出')
+    db.prepare("INSERT INTO revision_jobs VALUES ('cb1','b','kb-rw','tb',NULL,?,0,?,'model','failed',NULL,'vb1')").run(d, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'cb1', 'b', 'b', 'kb-rw', 'rewrite', null, d, sha('{}'), sha('tok-b'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx-b'), rwOut('B候选'), null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('pb1','b','kb-rw','tb',NULL,?,0,'rewrite',?,?,NULL)").run(d, s3b('tok-b'), CONSENT_SENTINEL)
+  })
+
+  // 2e. Mixed same-owner calls (one valid in-flight + one forged same-gen produced) -> reject forged call
+  rejectSingle('mixed-same-owner-inflight-plus-forged-produced', db => {
+    const d1 = rwDigest('t1', 'v1', 'f1', '合法在途')
+    const d2 = rwDigest('t1', 'v1', 'f1', '同代产出')
+    db.prepare("INSERT INTO revision_jobs VALUES ('c1','a','k1-inf','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(d1, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c1', 'a', 'a', 'k1-inf', 'rewrite', null, d1, sha('{}'), sha('tok-a'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx1'), null, null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p1','a','k1-inf','t1',NULL,?,0,'rewrite',?,?,NULL)").run(d1, s3('tok-a'), CONSENT_SENTINEL)
+    db.prepare("INSERT INTO revision_jobs VALUES ('c2','a','k2-out','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(d2, t0 + 20)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c2', 'a', 'a', 'k2-out', 'rewrite', null, d2, sha('{}'), sha('tok-a'),
+      0, 'agent-1', 1, t0 + 20, sha('ctx2'), rwOut('产出'), null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p2','a','k2-out','t1',NULL,?,0,'rewrite',?,?,NULL)").run(d2, s3('tok-a'), CONSENT_SENTINEL)
+  })
+
+  // 2f. Owner-denied approval cannot carry MAX-2 even when consent generation bumped
+  rejectSingle('denied-approval-with-max-2-even-after-gen-bump', db => {
+    db.prepare("UPDATE agent_consent SET agent_id=NULL,generation=2 WHERE owner='a'").run()
+    const d = rwDigest('t1', 'v1', 'f1', '拒批后不可变停用')
+    const out = rwOut('被拒候选')
+    db.prepare("INSERT INTO grants VALUES ('g1','a','writer','revise','t1',?,'k1-d',?,0)").run(t0 + 600_000, d)
+    db.prepare("INSERT INTO approvals VALUES ('g1',0,'approved')").run()
+    db.prepare("INSERT INTO agent_grants VALUES ('g1','rewrite')").run()
+    db.prepare("INSERT INTO revision_jobs VALUES ('c1','writer','k1-d','t1','g1',?,0,?,'model','failed',NULL,'v1')").run(d, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c1', 'a', 'writer', 'k1-d', 'rewrite', 'g1', d, sha(JSON.stringify({ grantId: 'g1' })), sha('tok-w'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx'), out, null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p1','writer','k1-d','t1','g1',?,0,'rewrite',?,?,NULL)").run(d, s3('tok-w'), CONSENT_SENTINEL)
+    db.prepare('INSERT INTO agent_approvals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+      'p1', 'c1', 'v1', 'v1', '拒批后不可变停用', start, end, t0 + 300_000,
+      rwCand18({ callId: 'c1', owner: 'a', actor: 'writer', grantId: 'g1', reqKey: 'k1-d', reqDigest: d, sess: sha('tok-w'), agentId: 'agent-1', gen: 1, base: 'v1', expected: 'v1', prevId: 'p1', expires: t0 + 300_000, outputDigest: out, replacement: '被拒候选' }),
+      'denied', t0 + 25,
+    )
+  })
+
+  // 2g. Unknown sentinel MAX-3 rejected
+  rejectSingle('unknown-sentinel-max-3', db => {
+    const d = rwDigest('t1', 'v1', 'f1', '未知哨兵')
+    db.prepare("INSERT INTO revision_jobs VALUES ('c1','a','k1-u','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(d, t0 + 10)
+    db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      'c1', 'a', 'a', 'k1-u', 'rewrite', null, d, sha('{}'), sha('tok-a'),
+      0, 'agent-1', 1, t0 + 10, sha('ctx'), null, null, null, 'cancelled', null, null, null,
+    )
+    db.prepare("INSERT INTO revision_previews VALUES ('p1','a','k1-u','t1',NULL,?,0,'rewrite',?,?,NULL)").run(d, s3('tok-a'), UNKNOWN_SENTINEL)
+  })
+
+  // 3. Window rejections: baseline -> after without owner consent generation increment
+  // 3a. pending -> consent_revoked without incrementing consent generation (both gen 1->1 and pre-bumped gen 2->2 with call gen=1!)
+  for (const preGen of [1, 2] as const) {
+    const db = makeMemDb()
+    try {
+      if (preGen === 2) db.prepare("UPDATE agent_consent SET agent_id='agent-2',generation=2 WHERE owner='a'").run()
+      const d = rwDigest('t1', 'v1', 'f1', '窗口无增代次')
+      db.prepare("INSERT INTO revision_jobs VALUES ('c1','a','k1-w','t1',NULL,?,0,?,'model','ready','新替文','v1')").run(d, t0 + 10)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c1', 'a', 'a', 'k1-w', 'rewrite', null, d, sha('{}'), sha('tok-a'),
+        0, 'agent-1', 1, t0 + 10, sha('ctx'), rwOut('新替文'), null, null, 'ready', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p1','a','k1-w','t1',NULL,?,0,'rewrite',?,?,?)").run(
+        d, s3('tok-a'), t0 + 300_000, fp('model', '新替文'),
+      )
+      const before = auditDatabase(db)
+      db.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p1'").run(CONSENT_SENTINEL)
+      db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c1'").run()
+      db.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c1'").run()
+      assert.throws(() => auditDatabase(db, before, { checkDelta: false }),
+        e => classifyAuditError(e) === 'audit_conflict', `window pending->consent_revoked preGen=${preGen} must fail`)
+      if (preGen === 2) {
+        // Even though single-DB after passes (call.gen=1 < consent.gen=2), window delta(before, after) MUST reject!
+        const afterSingle = auditDatabase(db)
+        assert.throws(() => delta(before, afterSingle, 0),
+          e => classifyAuditError(e) === 'audit_conflict', 'delta() window must require consent gen > before.gen')
+      }
+    } finally { db.close() }
+  }
+
+  // 3b. generating (no output at before) -> consent_revoked WITH output written in after, without consent bump -> MUST fail!
+  {
+    const db = makeMemDb()
+    try {
+      const d = rwDigest('t1', 'v1', 'f1', '窗口在途产出后伪造停用')
+      db.prepare("INSERT INTO revision_jobs VALUES ('c1','a','k1-g','t1',NULL,?,0,?,'model','processing',NULL,'v1')").run(d, t0 + 10)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c1', 'a', 'a', 'k1-g', 'rewrite', null, d, sha('{}'), sha('tok-a'),
+        0, 'agent-1', 1, t0 + 10, sha('ctx'), null, null, null, 'processing', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p1','a','k1-g','t1',NULL,?,0,'rewrite',?,?,'')").run(
+        d, s3('tok-a'), t0 + 300_000,
+      )
+      const before = auditDatabase(db)
+      db.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p1'").run(CONSENT_SENTINEL)
+      db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c1'").run()
+      db.prepare("UPDATE agent_calls SET state='cancelled',output_digest=? WHERE call_id='c1'").run(rwOut('晚到产出'))
+      assert.throws(() => auditDatabase(db, before, { checkDelta: false }),
+        e => classifyAuditError(e) === 'audit_conflict', 'generating->output+consent_revoked without gen bump must fail')
+    } finally { db.close() }
+  }
+
+  // 3c. pending -> consent_revoked with output_digest stripped to NULL at same gen=1 -> MUST fail!
+  {
+    const db = makeMemDb()
+    try {
+      const d = rwDigest('t1', 'v1', 'f1', '删产出冒充在途')
+      db.prepare("INSERT INTO revision_jobs VALUES ('c1','a','k1-s','t1',NULL,?,0,?,'model','ready','新替文','v1')").run(d, t0 + 10)
+      db.prepare('INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+        'c1', 'a', 'a', 'k1-s', 'rewrite', null, d, sha('{}'), sha('tok-a'),
+        0, 'agent-1', 1, t0 + 10, sha('ctx'), rwOut('新替文'), null, null, 'ready', null, null, null,
+      )
+      db.prepare("INSERT INTO revision_previews VALUES ('p1','a','k1-s','t1',NULL,?,0,'rewrite',?,?,?)").run(
+        d, s3('tok-a'), t0 + 300_000, fp('model', '新替文'),
+      )
+      const before = auditDatabase(db)
+      db.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p1'").run(CONSENT_SENTINEL)
+      db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c1'").run()
+      db.prepare("UPDATE agent_calls SET state='cancelled',output_digest=NULL WHERE call_id='c1'").run()
+      assert.throws(() => auditDatabase(db, before, { checkDelta: false }),
+        e => classifyAuditError(e) === 'audit_conflict', 'stripping output_digest to fake in-flight must fail')
+    } finally { db.close() }
   }
 })

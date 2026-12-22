@@ -39,7 +39,7 @@ export function selectionLocation(body: string, start: number) {
   return '选句 · 第 ' + lines.length + ' 行第 ' + (Array.from(lines.at(-1)!).length + 1) + ' 字起'
 }
 
-function materials(draft: Draft, actor: string) {
+export function materials(draft: Draft, actor: string) {
   return draft.discussion.filter(message => message.kind === 'note' && message.author === actor &&
     message.originTaskId === draft.taskId && message.taskId === draft.taskId)
 }

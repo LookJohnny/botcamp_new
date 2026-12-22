@@ -2,11 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp, Quote as QuoteIcon, Reply, X } from 'lucide-react'
 import { call, previewHint } from '../src/client.ts'
 import { agentError } from './AgentSettings.tsx'
-import { digest, matchesRequest, selectionLocation, ReviewHistory, ReviewSources, type Access, type RecordRef, type Review } from './Review.tsx'
+import { digest, matchesRequest, materials, selectionLocation, ReviewHistory, ReviewSources, type Access, type RecordRef, type Review } from './Review.tsx'
 import type { RequestFor, ResponseFor } from '../packages/contracts/index.ts'
 import type { Draft } from './EditDialog.tsx'
 
 type Edit = RequestFor<'task.revise'>
+// A review can target an older version. Keep the head at submission local to
+// the retry, separate from the quoted version and the wire input.
+type ReviewAttempt = { request: Review, head: string }
 type Quote = Omit<Edit, 'requestKey' | 'instruction' | 'mode' | 'literal' | 'phase' | 'previewId'>
 type Preview = { request: Edit, replacement: string, expiresAt: number, engine: 'direct' | 'model' | 'builtin' }
 type Whole = Pick<Quote, 'taskId' | 'baseVersionId' | 'fileId' | 'filename'> & { kind: 'whole' }
@@ -151,7 +154,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
   const [instruction, setInstruction] = useState('')
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
-  const [retry, setRetry] = useState<Edit | Review>()
+  const [retry, setRetry] = useState<Edit | ReviewAttempt>()
   const file = draft.files.find(f => f.versionId === revision.versionId)!
   const last = draft.history.at(-1)!
   const active = quote?.baseVersionId === revision.versionId && quote.fileId === file.fileId ? quote : undefined
@@ -333,7 +336,35 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
     setFeedback(fresh.ok ? '稿件或选区已更新，请重新选择。要求已保留。' : '无法刷新稿件，请重开后重新选择。')
   }
 
-  async function check(request: Review, origin: HTMLPreElement) {
+  async function refreshReview({ request, head }: ReviewAttempt, origin: HTMLPreElement) {
+    window.dispatchEvent(new Event('agent-settings-changed'))
+    const read = await call('task.read', { taskId: request.taskId }, token)
+    if (pre.current !== origin) return
+    if (!read.ok || read.taskId !== request.taskId) {
+      if (!read.ok && read.error === 'unauthenticated') return logout()
+      if (!read.ok && read.error === 'forbidden') return denied()
+      setRetry({ request, head })
+      return setFeedback('暂时无法核对原稿和资料。已保留问题和原请求，请恢复连接后用原请求重试。')
+    }
+    const base = read.history.find(v => v.versionId === request.versionId)
+    const source = read.files.find(f => f.versionId === request.versionId)
+    refresh(read)
+    if (read.history.at(-1)?.versionId !== head ||
+        base?.body !== revision.body || source?.fileId !== request.fileId || source.filename !== file.filename) {
+      reset()
+      return setFeedback('稿件或引用已更新，问题已保留。请重新选择复核对象。')
+    }
+    const available = materials(read, actor)
+    const kept = request.materialIds.filter(id => available.some(note => note.messageId === id))
+    setIds(kept)
+    setRetry(undefined)
+    setFeedback(kept.length === request.materialIds.length ?
+      '原助手授权已变更，问题、引用和所选资料已保留。请核对后重新发送。' :
+      '原助手授权已变更，问题和引用已保留。已移除不可用的资料，请核对后重新发送。')
+  }
+
+  async function check(attempt: ReviewAttempt, origin: HTMLPreElement) {
+    const { request } = attempt
     const result = await call('task.review', request, token)
     if (pre.current !== origin) return
     if (!result.ok) {
@@ -341,22 +372,22 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
       if (result.error === 'forbidden') return denied()
       if (result.error === 'unavailable' || agentError(result.error)) {
         if (result.error === 'disconnected') window.dispatchEvent(new Event('agent-settings-changed'))
-        setRetry(request)
+        setRetry(attempt)
         return setFeedback(result.error === 'disconnected' ? '助手未连接。请检查上方「助手设置」，再用原请求核对复核结果。' :
           agentError(result.error) ?? '暂未收到复核回执，请恢复连接后用原请求重试。')
       }
+      if (result.error === 'stale') return refreshReview(attempt, origin)
       setRetry(undefined)
       if (result.error === 'reselect') return reselect(origin, 'review')
-      if (result.error === 'stale') return setFeedback('原助手授权已变更，问题、引用和所选资料已保留。请核对后重新发送。')
       return setFeedback(result.error === 'conflict' ? '请求编号冲突，请核对复核记录。' :
         result.error === 'clarify' ? '请单独说明要核对的问题，改稿请另行发送。' : '请检查引用的原句、问题和资料后重试。')
     }
     if (result.status === 'pending') {
-      setRetry(request)
+      setRetry(attempt)
       return setFeedback('等待本人批准，尚未核实。')
     }
     if (!matchesRequest(result, request)) {
-      setRetry(request)
+      setRetry(attempt)
       return setFeedback('复核回执不匹配，请用原请求重试。')
     }
     setEntry({ reviewId: result.reviewId, receiptId: result.receiptId })
@@ -381,13 +412,16 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
     if (reviewing) {
       setBusy(true)
       try {
-        const request: Review = retry && 'scope' in retry ? retry : {
-          taskId: draft.taskId, versionId: active.baseVersionId, fileId: active.fileId,
-          scope: range ? { kind: 'selection', start: range.start, end: range.end, excerpt: range.excerpt } :
-            { kind: 'whole', bodyDigest: await digest(revision.body) },
-          focus: claim, question: instruction, materialIds: ids, requestKey: crypto.randomUUID(),
+        const attempt: ReviewAttempt = retry && 'request' in retry ? retry : {
+          head: last.versionId,
+          request: {
+            taskId: draft.taskId, versionId: active.baseVersionId, fileId: active.fileId,
+            scope: range ? { kind: 'selection', start: range.start, end: range.end, excerpt: range.excerpt } :
+              { kind: 'whole', bodyDigest: await digest(revision.body) },
+            focus: claim, question: instruction, materialIds: ids, requestKey: crypto.randomUUID(),
+          },
         }
-        if (pre.current === origin) await check(request, origin)
+        if (pre.current === origin) await check(attempt, origin)
       } finally { if (pre.current === origin) setBusy(false) }
       return
     }
@@ -461,6 +495,7 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
           if (!state.ok) result = state
         }
         if (result.error === 'stale') {
+          if (request.phase === 'ask') window.dispatchEvent(new Event('agent-settings-changed'))
           await checkStale(request, current, result)
           return
         }

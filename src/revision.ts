@@ -24,6 +24,7 @@ const reselect = failure('reselect')
 const selection = (d: Edit) => [d.taskId, d.baseVersionId, d.expectedLatestVersionId,
   d.fileId, d.filename, d.start, d.end, d.excerpt]
 const hash = (d: Edit) => hashJson([...selection(d), d.instruction, ...(d.literal ? [true] : [])])
+const rewriteContext = (d: Edit) => ({ operation:'rewrite' as const, excerpt:d.excerpt, instruction:d.instruction })
 
 export function assistant(db: DatabaseSync, task: string) {
   const row = db.prepare('SELECT helper,epoch FROM assistants WHERE task=?').get(task)
@@ -398,16 +399,31 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
       supersede(db, reserve(db, actor, token, d, auth.epoch))
       const engine = 'model'
       const callId = recordCall(db,actor,token,d,{owner:auth.owner,epoch:auth.epoch,hash:fingerprint,
-        context:{operation:'rewrite',excerpt:d.excerpt,instruction:d.instruction}},consent,hashJson({grantId:d.grantId}))
+        context:rewriteContext(d)},consent,hashJson({grantId:d.grantId}))
       db.prepare(`INSERT INTO revision_jobs VALUES (?,?,?,?,?,?,?,?,?,'processing',NULL,?)`)
         .run(callId, actor, d.requestKey, d.taskId, d.grantId ?? null, fingerprint, auth.epoch, Date.now(), engine, d.expectedLatestVersionId)
       return { engine, callId, lookup: false }
     }
     if (finish && job.call_id !== finish) return denied
     if (call) {
-      const consent = permission(db,auth.owner,options.agent)
-      if (!consent || consent.generation!==call.generation || consent.id!==call.agent_id) return failure('disconnected')
-      if (call.call_id!==job.call_id || call.session_digest!==digest(token) || call.state==='cancelled') return denied
+      if (call.call_id !== job.call_id || call.session_digest !== digest(token)) return denied
+      if (call.state === 'failed' && job.state === 'failed') {
+        // A completed clarification or unchanged answer neither needs another
+        // generation nor permits a preview. Only replay the original empty slot.
+        if (d.phase !== 'preview' || !plan || plan.value_digest !== '' || plan.session_digest !== slot(token,d) ||
+            plan.task !== d.taskId || job.task !== d.taskId || job.expected !== d.expectedLatestVersionId ||
+            job.engine !== 'model' || job.replacement !== null) return denied
+        if (call.owner !== auth.owner || call.epoch !== auth.epoch || call.grant_id !== job.grant_id ||
+            call.request_digest !== fingerprint || call.authority_digest !== hashJson({grantId:d.grantId}) ||
+            call.context_digest !== hashJson(rewriteContext(d))) return denied
+        if (call.output_digest !== null || call.proposal !== null || call.preview_id !== null || call.receipt !== null ||
+            call.expires !== null || call.citations !== null ||
+            db.prepare('SELECT 1 FROM agent_approvals WHERE call_id=?').get(job.call_id!)) return denied
+      } else {
+        const consent = permission(db,auth.owner,options.agent)
+        if (!consent || consent.generation!==call.generation || consent.id!==call.agent_id) return failure('disconnected')
+        if (call.state==='cancelled') return denied
+      }
     } else if (!db.prepare("SELECT 1 FROM agent_history WHERE kind='job' AND id=?").get(job.call_id!)) return denied
     if (job.state === 'failed') {
       // An unchanged answer never opened a confirmation window. Unlike an
@@ -519,7 +535,7 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
     try {
       if (lookup) value = await options.model!.lookup!(callId)
       else {
-        const output = await requestCandidate(options.agent!,{operation:'rewrite',excerpt:d.excerpt,instruction:d.instruction})
+        const output = await requestCandidate(options.agent!,rewriteContext(d))
         value = output && 'replacement' in output ? output.replacement : null
       }
     } catch { value = undefined }

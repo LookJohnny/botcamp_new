@@ -525,6 +525,7 @@ type AgentNetworkSummary = {
 type AgentNetworkInternal = {
   historyReceiptIds: Set<string>
   historyJobIds: Set<string>
+  consentByOwner: Map<string, { agentId: string | null, generation: number }>
   agentGrants: Map<string, 'review' | 'rewrite'>
   callsById: Map<string, AgentCallRaw>
   callsByReceipt: Map<string, AgentCallRaw>
@@ -2174,6 +2175,7 @@ function agentNetworkState(
   return {
     historyReceiptIds,
     historyJobIds,
+    consentByOwner,
     agentGrants,
     callsById,
     callsByReceipt,
@@ -2195,10 +2197,12 @@ function agentNetworkState(
 }
 
 // Independently cross-check every P1 consent_revoked preview row (expires = MAX_SAFE_INTEGER - 2)
-// against revision_jobs, agent_calls, agent_history, agent_approvals, receipts, and revisions.
-// Never trusts the expiry marker alone, never allows overwriting an owner-denied approval,
-// and does not require call.generation < currentConsent.generation because an in-flight binary
-// hot-swap disconnect can invalidate a call without bumping consent generation.
+// against revision_jobs, agent_calls, agent_history, agent_approvals, agent_consent, receipts, and revisions.
+// Never trusts the expiry marker alone, never allows overwriting an owner-denied approval, and
+// distinguishes processing-time disconnects (output_digest IS NULL and zero approvals for call_id,
+// where same consent generation is valid) from post-output or post-approval revocations
+// (output_digest IS NOT NULL or any approval across call_id, which require a subsequent owner
+// consent generation without inferring from whether consent is currently enabled or disabled).
 function verifyConsentRevokedPreviews(db: DatabaseSync, agentNet?: AgentNetworkInternal) {
   if (!agentNet) return
   const jobByKey = db.prepare(`SELECT call_id, actor, request_key, task, grant_id, request_digest, epoch, engine, state, replacement
@@ -2241,8 +2245,18 @@ function verifyConsentRevokedPreviews(db: DatabaseSync, agentNet?: AgentNetworkI
     if (directAp) {
       assert.notEqual(directAp.decision, 'denied', 'consent_revoked sentinel cannot overwrite owner-denied approval')
     }
-    for (const ap of agentNet.approvalsByCallId.get(callId) ?? []) {
+    const callApprovals = agentNet.approvalsByCallId.get(callId) ?? []
+    for (const ap of callApprovals) {
       assert.notEqual(ap.decision, 'denied', 'consent_revoked sentinel cannot overwrite owner-denied call approval')
+    }
+    const ownerConsent = agentNet.consentByOwner.get(call.owner)
+    assert.ok(ownerConsent, 'consent_revoked rewrite missing owner agent_consent')
+    const hasProducedOrApproved = call.output_digest !== null || directAp !== undefined || callApprovals.length > 0
+    if (hasProducedOrApproved) {
+      assert.ok(
+        ownerConsent.generation > call.generation,
+        'consent_revoked rewrite with output or approval requires subsequent owner consent generation',
+      )
     }
   }
 }
@@ -2583,8 +2597,43 @@ function verifyPreviewHistory(
   afterEdits: readonly { actor: unknown, keyHash: string, inputHash: string }[],
   afterEditGrants: readonly EditGrantRecord[],
   afterTaskEpochs: Record<string, number>,
+  afterAgent?: AgentNetworkSummary,
+  taskOwners?: ReadonlyMap<string, string>,
 ) {
   if (Array.isArray(before.previewRecords)) {
+    const beforeConsentByOwner = new Map<string, AgentConsentRecord>()
+    for (const c of before.agentNetwork?.consents ?? []) beforeConsentByOwner.set(c.owner, c)
+    const afterConsentByOwner = new Map<string, AgentConsentRecord>()
+    for (const c of afterAgent?.consents ?? []) afterConsentByOwner.set(c.owner, c)
+    const beforeCallByKey = new Map<string, AgentCallRecord>()
+    for (const c of before.agentNetwork?.callRecords ?? []) beforeCallByKey.set(c.actor + '\0' + c.keyHash, c)
+    const afterCallByKey = new Map<string, AgentCallRecord>()
+    for (const c of afterAgent?.callRecords ?? []) afterCallByKey.set(c.actor + '\0' + c.keyHash, c)
+    const beforeApprovalCallIds = new Set<string>()
+    for (const ap of before.agentNetwork?.approvals?.records ?? []) beforeApprovalCallIds.add(ap.callIdHash)
+    const afterApprovalCallIds = new Set<string>()
+    for (const ap of afterAgent?.approvals?.records ?? []) afterApprovalCallIds.add(ap.callIdHash)
+    const checkWindowConsentRevoked = (k: string, prior: PreviewRecord, next: PreviewRecord) => {
+      if (next.state !== 'cancelled' || next.cancelKind !== 'consent_revoked') return
+      const priorCall = beforeCallByKey.get(k)
+      const nextCall = afterCallByKey.get(k)
+      const hadOutputOrApproval =
+        prior.state === 'pending' ||
+        (priorCall !== undefined && (priorCall.outputDigest !== null || beforeApprovalCallIds.has(priorCall.callIdHash))) ||
+        (nextCall !== undefined && (nextCall.outputDigest !== null || afterApprovalCallIds.has(nextCall.callIdHash)))
+      if (!hadOutputOrApproval || !before.agentNetwork || !afterAgent) return
+      const owner = taskOwners?.get(next.taskId)
+      assert.ok(owner, 'window consent_revoked transition missing task owner')
+      const afterConsent = afterConsentByOwner.get(owner)
+      assert.ok(afterConsent, 'window consent_revoked transition missing owner agent_consent')
+      const beforeConsent = beforeConsentByOwner.get(owner)
+      if (beforeConsent) {
+        assert.ok(
+          afterConsent.generation > beforeConsent.generation,
+          'window consent_revoked transition after output or approval requires subsequent owner consent generation',
+        )
+      }
+    }
     const nextByKey = new Map<string, PreviewRecord>()
     for (const rec of afterRecords) {
       const k = rec.actor + '\0' + rec.keyHash
@@ -2670,6 +2719,7 @@ function verifyPreviewHistory(
           } else {
             assert.ok(next.state === 'cancelled' || next.state === 'superseded', 'invalid pending preview transition')
             if (next.state === 'cancelled') assert.notEqual(next.cancelKind, 'pre_preview', 'accepted pending preview cannot become pre_preview cancel')
+            checkWindowConsentRevoked(k, prior, next)
           }
         } else {
           checkDelivered(prior, delivered, 'pending preview missing without delivery')
@@ -2678,6 +2728,7 @@ function verifyPreviewHistory(
         if (next) {
           checkBindings(prior, next, true)
           if (next.state === 'cancelled') assert.notEqual(next.cancelKind, 'pre_preview', 'accepted generating preview cannot become pre_preview cancel')
+          checkWindowConsentRevoked(k, prior, next)
         } else {
           checkDelivered(prior, delivered, 'generating preview missing without delivery')
         }
@@ -2686,6 +2737,7 @@ function verifyPreviewHistory(
           checkBindings(prior, next, true)
           assert.notEqual(next.state, 'generating', 'invalid unknown preview transition')
           if (next.state === 'cancelled') assert.notEqual(next.cancelKind, 'pre_preview', 'accepted unknown preview cannot become pre_preview cancel')
+          checkWindowConsentRevoked(k, prior, next)
         } else {
           checkDelivered(prior, delivered, 'unknown preview missing without delivery')
         }
@@ -2961,10 +3013,10 @@ function asAuditFailure(error: unknown): AuditFailure {
   return wrapped
 }
 
-export function audit(file: string, before?: Baseline, options?: AuditOptions) {
-  const db = new DatabaseSync(file, { readOnly: true, timeout: 5000 })
+export function auditDatabase(db: DatabaseSync, before?: Baseline, options?: AuditOptions) {
+  const started = !db.isTransaction
   try {
-    db.exec('BEGIN')
+    if (started) db.exec('BEGIN')
     const journalMode = db.prepare('PRAGMA journal_mode').get()!.journal_mode
     assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
@@ -3602,7 +3654,7 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
     if (before) {
       verifyJobHistory(before, jobs)
       verifyEditGrants(before, editGrants, taskEpochs, taskHelpers)
-      verifyPreviewHistory(before, previews, previewRecords, edits, editGrants, taskEpochs)
+      verifyPreviewHistory(before, previews, previewRecords, edits, editGrants, taskEpochs, agentNet?.summary, taskOwners)
       verifyRecoveryHistory(before, recovery, previewRecords, edits, editGrants, taskEpochs)
       verifyAgentNetworkHistory(before, agentNet?.summary)
       verifySessionHistory(before, sessionLookup.records, agentNet?.summary, previewRecords)
@@ -3710,6 +3762,13 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
     }
   } catch (error) {
     throw asAuditFailure(error)
+  } finally { if (started && db.isTransaction) db.exec('ROLLBACK') }
+}
+
+export function audit(file: string, before?: Baseline, options?: AuditOptions) {
+  const db = new DatabaseSync(file, { readOnly: true, timeout: 5000 })
+  try {
+    return auditDatabase(db, before, options)
   } finally { db.close() }
 }
 
@@ -3759,7 +3818,14 @@ export function delta(
     assert.equal(after.journalMode, before.journalMode)
   verifyJobHistory(before, after.jobs)
   verifyEditGrants(before, after.editGrants, after.taskEpochs, after.taskHelpers)
-  verifyPreviewHistory(before, after.previews, after.previewRecords, after.edits, after.editGrants, after.taskEpochs)
+  const taskOwners = new Map<string, string>()
+  for (const v of after.versions) {
+    if (typeof v.taskId === 'string' && typeof v.owner === 'string') taskOwners.set(v.taskId, v.owner)
+  }
+  for (const g of after.grants) {
+    if (typeof g.taskId === 'string' && typeof g.owner === 'string' && !taskOwners.has(g.taskId)) taskOwners.set(g.taskId, g.owner)
+  }
+  verifyPreviewHistory(before, after.previews, after.previewRecords, after.edits, after.editGrants, after.taskEpochs, after.agentNetwork, taskOwners)
   verifyRecoveryHistory(before, after.recovery, after.previewRecords, after.edits, after.editGrants, after.taskEpochs)
   verifyAgentNetworkHistory(before, after.agentNetwork)
   verifySessionHistory(before, after.sessionRecords, after.agentNetwork, after.previewRecords)
