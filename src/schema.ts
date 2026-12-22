@@ -1,3 +1,4 @@
+import { provision } from './binding.ts'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { deriveDeliveredHeads } from './legacy-delivery.ts'
@@ -244,7 +245,32 @@ const network = `
   ) STRICT;
   CREATE INDEX candidate_call ON agent_approvals(call_id);
 `
-export const latest = 9
+// One local executor per development site. A lease only belongs to the
+// original call and can never be reassigned or recreated by a retry.
+const devices = `
+  CREATE TABLE local_device (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL, owner TEXT NOT NULL REFERENCES identities,
+    credential TEXT, generation INTEGER NOT NULL CHECK(generation>0),
+    state TEXT NOT NULL CHECK(state IN ('active','paused','unbound')), accepted INTEGER NOT NULL,
+    confirmed INTEGER, CHECK((credential IS NULL)=(state='unbound'))
+  ) STRICT;
+  CREATE TABLE device_leases (
+    call_id TEXT PRIMARY KEY REFERENCES agent_calls, device TEXT NOT NULL, generation INTEGER NOT NULL,
+    token_digest TEXT NOT NULL, expires INTEGER NOT NULL, claimed INTEGER NOT NULL,
+    launched INTEGER, cancelled INTEGER, ended INTEGER,
+    outcome TEXT CHECK(outcome IN ('discarded','submitted','unknown')),
+    CHECK((ended IS NULL)=(outcome IS NULL))
+  ) STRICT;
+  CREATE INDEX device_running ON device_leases(cancelled,claimed) WHERE ended IS NULL;
+  CREATE INDEX device_recent ON device_leases(ended) WHERE ended IS NOT NULL;
+  CREATE TABLE device_events (
+    seq INTEGER PRIMARY KEY, device TEXT NOT NULL, generation INTEGER NOT NULL, at INTEGER NOT NULL,
+    event TEXT NOT NULL, call_id TEXT REFERENCES agent_calls, reason TEXT, actor TEXT REFERENCES identities,
+    request_key TEXT UNIQUE, request_digest TEXT, receipt TEXT UNIQUE, state TEXT
+  ) STRICT;
+  CREATE INDEX device_call ON device_events(call_id,seq);
+`
+export const latest = 10
 
 export function readSchemaVersion(db: DatabaseSync) {
   return Number(db.prepare('PRAGMA user_version').get()!.user_version)
@@ -291,6 +317,12 @@ export function checkSchema(db: DatabaseSync) {
       FROM agent_history h,agent_consent c,agent_grants g,agent_calls a LIMIT 0`).all()
   if (n >= 9) db.prepare(`SELECT preview_id,call_id,base,expected,instruction,start,end,expires,
     candidate_digest,decision,decided FROM agent_approvals LIMIT 0`).all()
+  if (n >= 10) {
+    const device = db.prepare('SELECT id,owner,credential,generation,state,accepted,confirmed FROM local_device WHERE singleton=1').get()
+    if (!device || !['a','b'].includes(String(device.owner))) throw Error('Missing local device')
+    db.prepare('SELECT call_id,device,generation,token_digest,expires,claimed,launched,cancelled,ended,outcome FROM device_leases LIMIT 0').all()
+    db.prepare('SELECT seq,device,generation,at,event,call_id,reason,actor,request_key,request_digest,receipt,state FROM device_events LIMIT 0').all()
+  }
   if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
   return n
 }
@@ -335,7 +367,7 @@ export function upgrade(db: DatabaseSync, beforeChange: (n: number) => void) {
       db.exec(fromB02)
     } else if (rebuild) {
       db.exec(widenScopes)
-    } else if (current !== 7 && current !== 8) throw Error('Incompatible site')
+    } else if (current !== 7 && current !== 8 && current !== 9) throw Error('Incompatible site')
     if (current === 1 || current === 2 || current === 3) {
       db.exec(selection)
       const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
@@ -354,7 +386,16 @@ export function upgrade(db: DatabaseSync, beforeChange: (n: number) => void) {
       db.exec(previews)
       recordLegacyJobs(db, current)
     }
-    db.exec(network)
+    if (current < 9) db.exec(network)
+    db.exec(devices)
+    const owner = process.env.BC_DEVICE_OWNER ?? 'a'
+    if (owner !== 'a' && owner !== 'b') throw Error('Unknown local device owner')
+    const {id,credential} = provision(db)
+    db.prepare("INSERT INTO local_device VALUES (1,?,?,?,1,'active',?,NULL)").run(id,owner,credential,Date.now())
+    // Preserve only candidates already durably submitted before upgrade.
+    // Pending legacy calls receive neither a lease nor a second execution.
+    if (current===9) db.prepare(`INSERT INTO device_leases(call_id,device,generation,token_digest,expires,claimed,ended,outcome)
+      SELECT call_id,?,1,'',0,created,created,'submitted' FROM agent_calls WHERE state='ready'`).run(id)
     db.exec('PRAGMA user_version=' + latest)
     checkSchema(db)
     db.exec('COMMIT')

@@ -76,7 +76,9 @@ for (const channel of channels) test('F52-01 · ' + channel + ' mixed actions re
   }
   const after = audit(file)
   assert.equal(after.counts.agent_calls,mixed.length)
-  for (const table in before.hashes) if (table!=='agent_calls') assert.equal(after.hashes[table],before.hashes[table])
+  assert.equal(after.counts.device_leases,mixed.length)
+  assert.equal(after.counts.device_events,3*mixed.length)
+  for (const table in before.hashes) if (!['agent_calls','device_leases','device_events'].includes(table)) assert.equal(after.hashes[table],before.hashes[table])
   console.log(channel,mixed.length,'unmarked replacements and explicit assistant clarification, no business writes')
 })
 

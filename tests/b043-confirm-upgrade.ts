@@ -73,7 +73,7 @@ for (const historicalError of [false,true]) test('S17-A6 · parent WAL to confir
   const current=await launch(t,dir,'normal','review')
   console.log(parent,root,old.child.pid,old.url,'→',process.cwd(),current.child.pid,current.url)
   assert.notEqual(old.child.pid,current.child.pid)
-  assert.deepEqual(storage(dir),{schema:9,mode:'wal'})
+  assert.deepEqual(storage(dir),{schema:10,mode:'wal'})
   const upgraded=snapshot(path(dir))
   assert.deepEqual(upgraded.counts,{...before.counts,...networkCounts(before.counts), revision_previews:0})
   for(const [table,hash] of Object.entries(before.hashes))assert.equal(upgraded.hashes[table],hash)
@@ -126,7 +126,7 @@ for (const historicalError of [false,true]) test('S17-A6 · parent WAL to confir
   assert.deepEqual(await rollback('task.review',request),{...review,replayed:true})
   await reader.close()
   assert.deepEqual(snapshot(path(restored)),before)
-  console.log('schema 7 → 9 → isolated 7, DDL rollback, V4 receipt under V5, 3 transports, old:',review.outcome,
+  console.log('schema 7 → 10 → isolated 7, DDL rollback, V4 receipt under V5, 3 transports, old:',review.outcome,
     'new:',next.outcome,'known discrepancy preserved:',historicalError)
   // Keep the original answer, including a known historical mismatch. The auditor checks the record.
   assert.equal(audit(path(dir)).reviews.length,2)

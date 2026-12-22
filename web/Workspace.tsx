@@ -339,7 +339,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     setSubmitting(false)
     if (action === 'organize' && !receipt.ok && receipt.error === 'stale') {
       setPending(undefined)
-      return setError('原助手授权已变更，原文已保留。请确认后重新整理。')
+      return setError('原请求已失效，原文已保留。请核对助手授权和本机状态后重新整理。')
     }
     if (!receipt.ok || !read.ok || read.taskId !== receipt.taskId || read.receiptId !== receipt.receiptId ||
         read.history[0].versionId !== receipt.versionId || read.history[0].sourceId !== receipt.messageId ||

@@ -6,6 +6,7 @@ import { createConnection, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { digest } from '../src/site.ts'
 import { ledger, storage } from './wal-legacy-storage.ts'
 import { seed } from './b041-fixture.ts'
@@ -20,7 +21,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) test(
     t.after(() => rmSync(root, { recursive: true }))
     const { taskId, versions } = seed(dir, 1)[0]!
     const { versionId, fileId } = versions[2]!
-    assert.deepEqual(storage(dir), { mode: 'wal', schema: 9 })
+    assert.deepEqual(storage(dir), { mode: 'wal', schema: 10 })
     // Use the production server, shutdown handling and subprocess protocol.
     // This synthetic executable accepts only a review and has no network code.
     const executable = join(root, 'review-fixture.cjs')
@@ -54,6 +55,14 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) test(
       const ask = { ...common, requestKey: 'selection',
         scope: { kind: 'selection', start: offset, end: offset + focus.length, excerpt: focus } }
       const whole = { ...common, requestKey: 'whole', scope: { kind: 'whole', bodyDigest: digest(body) } }
+      // Capture the baseline after the native adapter acknowledges the
+      // initial generation, independently of this pair of review requests.
+      for (;;) {
+        const status = await owner('device.status')
+        assert(status.ok)
+        if (status.confirmedAt!==null) break
+        await delay(50)
+      }
       const before = ledger(dir)
       const { hostname: host, port } = new URL(url)
       const dial = () => {
@@ -108,11 +117,11 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) test(
       const after = ledger(dir)
       const changes = Object.fromEntries(Object.keys(after.counts).map(key =>
         [key, after.counts[key]! - before.counts[key]!]).filter(([, delta]) => delta))
-      assert.deepEqual(changes, { agent_calls: 2, reviews: 2, messages: 4, receipts: 2 })
+      assert.deepEqual(changes, { agent_calls: 2, device_leases: 2, device_events: 6, reviews: 2, messages: 4, receipts: 2 })
       for (const [name, hash] of Object.entries(before.hashes)) {
         if (!Object.hasOwn(changes, name)) assert.equal(after.hashes[name], hash, name)
       }
-      assert.deepEqual(storage(dir), { mode: 'wal', schema: 9 })
+      assert.deepEqual(storage(dir), { mode: 'wal', schema: 10 })
       const cold = await launch(dir)
       try {
         const replay = await connect(t, cold, 'a', 'http')

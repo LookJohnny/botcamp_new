@@ -40,7 +40,14 @@ const review = { ...download, scope: quote, focus: text, question: text, materia
 const reviewAccess = { ...delegation, draftGrantId: id.optional(), sourceGrantIds: z.array(id).max(8).optional() }
 const reviewRef = { taskId: id, reviewId: id }
 const agentId = z.string().regex(/^[0-9a-f]{64}$/)
+const generation = z.int().positive()
+const deviceState = z.enum(['active','paused','unbound'])
+const deviceRef = { deviceId:id, expectedGeneration:generation, requestKey }
+const switchDevice = z.enum(['pause','resume','unbind','bind'])
 export const input = {
+  'device.status': strict({}),
+  'device.control': z.union([strict({ ...deviceRef, action:switchDevice }),
+    strict({ ...deviceRef, action:z.literal('cancel'), callId:id })]),
   'agent.info': strict({}),
   'agent.configure': strict({ enabled: z.boolean(), agentId: agentId.optional() }),
   'task.review': strict({ ...review, ...reviewAccess }),
@@ -95,7 +102,7 @@ export type Operation = keyof typeof input
 export type RequestFor<Name extends Operation> = z.infer<typeof input[Name]>
 export const denied = strict({
   version: z.literal(version), ok: z.literal(false),
-  error: z.enum(['invalid', 'unauthenticated', 'forbidden', 'conflict', 'unavailable', 'reselect', 'stale', 'clarify', 'disconnected', 'unknown']),
+  error: z.enum(['invalid', 'unauthenticated', 'forbidden', 'conflict', 'unavailable', 'reselect', 'stale', 'clarify', 'disconnected', 'unknown', 'paused', 'unbound', 'expired']),
 })
 export type Failure = z.infer<typeof denied>
 export function failure(error: Failure['error']): Failure {
@@ -137,7 +144,14 @@ const agentInfo = strict({ ...success, available: z.boolean(), enabled: z.boolea
 const offered = strict({ ...success, status:z.literal('preview'), previewId:id, body:text.optional(), expiresAt:z.int() })
 const cancelled = strict({ ...success, status:z.literal('cancelled') })
 const candidateRef = {previewId:id,grantId:id,operation:z.enum(['rewrite','continue','shorten']),expiresAt:z.int()}
+const device = { ...success, deviceId:id, state:deviceState, generation }
 const data = {
+  'device.status': strict({ ...device, acceptedAt:z.int(), confirmedAt:z.int().nullable(),
+    inFlight:z.int().nonnegative(), cancelled:z.int().nonnegative(), uncertain:z.int().nonnegative(),
+    calls:z.array(strict({callId:id, generation, startedAt:z.int(), cancelRequested:z.boolean(), expired:z.boolean(), bound:z.boolean()})),
+    latest:strict({generation, endedAt:z.int(), outcome:z.enum(['submitted','discarded','unknown'])}).nullable() }),
+  'device.control': strict({ ...device, receiptId:id, acceptedAt:z.int(),
+    action:z.union([switchDevice,z.literal('cancel')]) }),
   'agent.info': agentInfo,
   'agent.configure': agentInfo,
   'task.review': z.union([reviewed.extend({ replayed: z.boolean() }), pending]),
@@ -184,6 +198,8 @@ const data = {
 export type Success<Name extends Operation> = z.infer<typeof data[Name]>
 export type ResponseFor<Name extends Operation> = Success<Name> | Failure
 export const result: { [Name in Operation]: z.ZodType<ResponseFor<Name>> } = {
+  'device.status': z.union([data['device.status'],denied]),
+  'device.control': z.union([data['device.control'],denied]),
   'agent.info': z.union([agentInfo,denied]),
   'agent.configure': z.union([agentInfo,denied]),
   'task.review': z.union([data['task.review'], denied]),
@@ -229,6 +245,10 @@ const exampleReview = { ...ok, taskId, versionId, fileId: grantId, scope: exampl
   answer: '没有指定资料，无法核实。', citations: [] as number[], method: '用户授权助手', status: 'reviewed', author: 'a',
   receiptId, messageId, replyId: grantId, requestKey: 'verify' } as const
 export const samples = {
+  'device.status': { request:{}, success:{ ...ok,deviceId:taskId,state:'paused',generation:2,acceptedAt:1,
+    confirmedAt:null,inFlight:0,cancelled:0,uncertain:0,calls:[],latest:null }, denied:refusal },
+  'device.control': { request:{deviceId:taskId,expectedGeneration:1,action:'pause',requestKey:'pause'},
+    success:{...ok,deviceId:taskId,state:'paused',generation:2,receiptId,acceptedAt:1,action:'pause'},denied:refusal },
   'agent.info': { request:{}, success:{ ...ok,available:false,enabled:false }, denied:refusal },
   'agent.configure': { request:{enabled:false}, success:{ ...ok,available:false,enabled:false }, denied:refusal },
   'task.review': { request: { taskId, versionId, fileId: grantId, scope: exampleQuote, focus: '周五',

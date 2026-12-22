@@ -1,8 +1,9 @@
+import { claim, currentResult, runLeased, submit, type Lease, type Returned } from './lease.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, input, owners, result, version, type Actor, type RequestFor, type ResponseFor } from '../packages/contracts/index.ts'
-import { callFor, hashJson, permission, recordCall, requestCandidate, type AgentInput, type Candidate } from './agent.ts'
+import { callFor, hashJson, permission, recordCall, type AgentInput, type Candidate } from './agent.ts'
 import { question, reservedEditKey, type Options } from './revision.ts'
 import { checkOffer } from './approval.ts'
 import { review } from './review.ts'
@@ -12,8 +13,7 @@ import { digest, identify } from './site.ts'
 type Action = 'task.choose'|'task.submit'|'task.review'|'task.continue'|'task.shorten'|'task.revise'
 type Plan = { agent:true,owner:string,epoch:number,hash:string,context:AgentInput }
 type Outcome = ResponseFor<Action>
-type Attempt = { id:string, context:AgentInput }
-type Returned = { id:string, value?:Candidate, unknown:boolean }
+type Attempt = { lease:Lease }
 const ok = {version,ok:true} as const
 
 type TargetRequest = Extract<RequestFor<'task.choose'>,{targets:unknown}>
@@ -137,9 +137,19 @@ export async function assisted(db:DatabaseSync, token:string, name:Action, body:
           AND epoch=? AND agent_id=? AND generation=? AND request_digest<>?
           AND state IN ('processing','unknown','ready') AND receipt IS NULL`)
         .run(plan.owner,identity,plan.context.operation,binding,plan.epoch,consent.id,consent.generation,plan.hash)
+      const lease = claim(db,id,token,identity,options.agent!,plan.context,()=>{
+        const fresh = inspect(identity)
+        return 'agent' in fresh && fresh.owner===plan.owner && fresh.epoch===plan.epoch &&
+          fresh.hash===plan.hash && hashJson(fresh.context)===hashJson(plan.context)
+      })
+      if ('ok' in lease) return seal(lease)
       db.exec('COMMIT')
-      return {id,context:plan.context}
+      return {lease}
     }
+    if (prior.state==='cancelled' && db.prepare(`SELECT 1 FROM device_leases l
+      JOIN device_events e ON e.call_id=l.call_id WHERE l.call_id=? AND e.event='discarded'
+      AND (l.cancelled IS NOT NULL OR e.reason IN ('expired','paused','unbound','stale'))`).get(prior.call_id!))
+      return seal(failure('stale'))
     if (prior.state==='cancelled' || prior.state==='failed') return seal(failure('clarify'))
     // Pre-scope owner drafts cannot prove whether a later instruction took
     // priority. Inspect already replayed any receipt. Only cancellation is
@@ -148,8 +158,11 @@ export async function assisted(db:DatabaseSync, token:string, name:Action, body:
     if (returned) {
       if (prior.state!=='processing') return seal(failure('conflict'))
       const value = returned.value
-      if (!value || ('body' in value && 'body' in plan.context &&
-          (value.body===plan.context.body || (plan.context.operation==='shorten' && value.body.length>=plan.context.body.length)))) {
+      const invalid = !value || ('body' in value && 'body' in plan.context &&
+          (value.body===plan.context.body || (plan.context.operation==='shorten' && value.body.length>=plan.context.body.length)))
+      const refused = submit(db,returned,!invalid)
+      if (refused) return seal(refused)
+      if (invalid) {
         db.prepare('UPDATE agent_calls SET state=? WHERE call_id=?').run(returned.unknown?'unknown':'failed',returned.id)
         return seal(failure(returned.unknown?'unknown':'clarify'),true)
       }
@@ -160,6 +173,7 @@ export async function assisted(db:DatabaseSync, token:string, name:Action, body:
       db.exec('COMMIT')
       return step(identity)
     }
+    if (prior.state==='ready' && !currentResult(db,String(prior.call_id))) return seal(failure('stale'))
     if (prior.state==='unknown' || prior.state==='processing') return seal(failure('unknown'))
     if (prior.state!=='ready' || !prior.proposal) return seal(failure('unavailable'))
     const candidate:Candidate = JSON.parse(String(prior.proposal))
@@ -230,11 +244,10 @@ export async function assisted(db:DatabaseSync, token:string, name:Action, body:
       const observed = step(actor,undefined,id)
       return 'ok' in observed ? observed : first
     }
-    const returned:Returned = {id:first.id,unknown:false}
-    try { returned.value = await requestCandidate(options.agent!,first.context) }
-    catch { returned.unknown=true }
-    const ready = step(actor,returned)
-    return 'ok' in ready ? ready : failure('unavailable')
+    return await runLeased<Outcome>(db,first.lease,returned=>{
+      const ready = step(actor,returned)
+      return 'ok' in ready ? ready : failure('unavailable')
+    })
   } catch {
     if (db.isTransaction) db.exec('ROLLBACK')
     return failure('unavailable')

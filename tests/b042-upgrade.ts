@@ -87,8 +87,8 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   verifyLegacy(failed)
   const upgraded = openSite(dir)
   const { db } = upgraded
-  assert.equal(schema(db), 9)
-  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+  assert.equal(schema(db), 10)
+  assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   assert.deepEqual(rows(db), before)
   const read = execute(db, token, 'task.read', { taskId })
@@ -138,7 +138,7 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   process.env.BC_CONTINUE_READONLY = '1'
   const reopened = openSite(dir)
   try {
-    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+    assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
     const current = execute(reopened.db, token, 'task.read', { taskId })
     success(current)
     assert.equal(current.continuationPaused, true)
@@ -168,6 +168,6 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   verifyLegacy(backup)
   verifyLegacy(restored)
-  console.log(parent, 'schema 5 → 9, 15 tables, rowids, grant, 3→6 selection, 3→7 append, 7→8 shorten, 3→9 continue')
+  console.log(parent, 'schema 5 → 10, 15 tables, rowids, grant, 3→6 selection, 3→7 append, 7→8 shorten, 3→9 continue')
   console.log('DDL rollback and both backups read by B04.1, pause blocks new edits, replay, historical marker, compare and download retained')
 })

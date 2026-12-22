@@ -47,7 +47,7 @@ function TargetSuggestions({ tasks, instruction, token, directory, select, logou
   const [issue, setIssue] = useState<string>()
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const approved = tasks.filter(task => allowed.includes(task.taskId))
-  const retry = issue === 'unknown' || issue === 'unavailable' || issue === 'disconnected'
+  const retry = !!issue && ['unknown','unavailable','disconnected','paused','unbound'].includes(issue)
 
   async function suggest() {
     if (locked || busy || !approved.length || approved.length > 8) return
@@ -95,7 +95,7 @@ function TargetSuggestions({ tasks, instruction, token, directory, select, logou
     </button>}
     {issue && <p role="alert">{agentError(issue) ?? (issue === 'unavailable' ?
       '未能确认结果，请用原请求重试。' : '助手未能确定底稿。请手动选择，或返回私聊补充要求。')}</p>}
-    {issue === 'disconnected' && <AgentSettings token={token} logout={logout}/>}
+    {(issue === 'disconnected' || issue === 'paused' || issue === 'unbound') && <AgentSettings token={token} logout={logout}/>}
     {!!suggestions.length && <div role="group" aria-label="助手建议">
       <p>助手建议 · 点选只打开对应版本。请核对正文，再决定下一步。</p>
       {suggestions.map((item, index) => {
@@ -343,8 +343,8 @@ export function EditDialog({ action, token, cancel, saved, logout, directory }: 
     if (!response.ok) {
       if (response.error === 'stale') return checkDraft(taskId)
       setBusy(false)
-      if (!['unavailable', 'unknown', 'disconnected'].includes(response.error)) active.current = undefined
-      if (response.error === 'disconnected') {
+      if (!['unavailable', 'unknown', 'disconnected', 'paused', 'unbound'].includes(response.error)) active.current = undefined
+      if (['disconnected','paused','unbound'].includes(response.error)) {
         setDisconnected(true)
         setRetry(phase)
         return setError(agentError(response.error)!)

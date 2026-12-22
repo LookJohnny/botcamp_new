@@ -10,7 +10,7 @@ import { checkSchema, latest, readSchemaVersion, upgrade } from './schema.ts'
 
 const timeout = 5000
 const SQLITE_BUSY = 5
-const backups = new Map([[2, 'b02'], [3, 'b03'], [4, 'b041'], [5, 'b042'], [6, 'b043'], [7, 'b043-confirm'], [8, 'b043-agent']])
+const backups = new Map([[2, 'b02'], [3, 'b03'], [4, 'b041'], [5, 'b042'], [6, 'b043'], [7, 'b043-confirm'], [8, 'b043-agent'], [9, 's05']])
 const mode = (db: DatabaseSync) => db.prepare('PRAGMA journal_mode').get()!.journal_mode
 
 function durable(db: DatabaseSync) {

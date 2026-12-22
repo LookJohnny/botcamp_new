@@ -1,3 +1,4 @@
+import { currentResult } from './lease.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, input, owners, result, version } from '../packages/contracts/index.ts'
 import { cancelledAfterPreview, hashJson } from './agent.ts'
@@ -28,7 +29,7 @@ function candidate(db:DatabaseSync, p:Offer, agent?:NativeAgent) {
     WHERE c.call_id=? AND c.state='ready' AND c.agent_id=? AND c.receipt IS NULL
       AND coalesce(h.helper,'writer')=g.helper AND coalesce(h.epoch,0)=c.epoch
       AND g.revoked=0 AND g.expires>?`).get(p.base,p.callId,agent.id,Date.now())
-  if (!c || c.authority_digest!==hashJson({grantId:c.grant_id})) return denied
+  if (!c || !currentResult(db,p.callId) || c.authority_digest!==hashJson({grantId:c.grant_id})) return denied
   const {base,expected,instruction,previewId,expires}=p
   if (db.prepare('SELECT id FROM versions WHERE task=? ORDER BY number DESC LIMIT 1').get(c.task!)?.id!==expected)
     return failure('stale')

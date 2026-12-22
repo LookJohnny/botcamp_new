@@ -53,6 +53,8 @@ export function start(site: Site, port = 0, options: Options = {}) {
     }
     response.writeHead(404).end()
   })
+  const stop = options.agent?.watch?.(site.db)
+  if (stop) server.once('close',stop)
   return server.listen(port, '127.0.0.1')
 }
 

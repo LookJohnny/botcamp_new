@@ -97,7 +97,7 @@ for (const schema of [7,6] as const) for (const delegated of [false,true]) {
     const site = await serve(t,dir,{generate,lookup})
     const client = await connect(t,site,actor,delegated?'mcp':'http')
     const owner = await connect(t,site,'a','http')
-    assert.deepEqual(storage(dir),{schema:9,mode:'wal'})
+    assert.deepEqual(storage(dir),{schema:10,mode:'wal'})
     assert.deepEqual(await client('revision.status',query),unknown)
     assert.deepEqual(counts(site.db),unchanged)
     assert.deepEqual(await client('task.revise',{...req,phase:'cancel'}),denied)
@@ -605,7 +605,7 @@ for (const path of ['retry','rollback','concurrent','issued','expired','definite
     assert.equal(storage(dir).schema,8)
     const site = await serve(t,dir,{generate,lookup})
     const {db} = site
-    assert.equal(storage(dir).schema,9)
+    assert.equal(storage(dir).schema,10)
     assert.equal(db.prepare("SELECT id FROM agent_history WHERE kind='job'").get()!.id, first.callId)
     const client = await connect(t,site,'a','http')
     // Project the two earlier v8 storage shapes after real requests.
@@ -745,7 +745,7 @@ for (const timing of ['unknown','ready','during lookup','invalid reply','same re
     assert.equal(storage(dir).schema,8)
     const site = await serve(t,dir,{generate,lookup})
     const client = await connect(t,site,'a','http')
-    assert.equal(storage(dir).schema,9)
+    assert.equal(storage(dir).schema,10)
     assert.equal(site.db.prepare("SELECT id FROM agent_history WHERE kind='job'").get()!.id, unknown.callId)
     const other = {...edit,requestKey:'ambiguous',mode:'replace',literal:true,instruction:'周六',phase:'cancel'}
     assert.deepEqual(await client('task.revise',other),{version:1,ok:true,status:'cancelled'})

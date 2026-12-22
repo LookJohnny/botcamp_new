@@ -388,3 +388,20 @@ header dialog strong { color: var(--pine) }
 .target-picker .primary { width: 100%; margin-bottom: 6px }
 .target-picker [role=group] button { width: 100%; justify-content: space-between; text-align: left; background: #edf6ef; padding: 12px; margin-bottom: 6px }
 .target-picker [role=group] span { min-width: 0 }
+
+.device { padding: 15px; margin-bottom: 18px; background: #f2f6f0; border: 1px solid #d8e2dc; border-radius: 14px }
+.device-heading, .device-heading strong { display: flex; align-items: center; gap: 8px }
+.device-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px }
+.device b { font-size: 16px }
+.device > small, .device > .actions { margin-top: 8px }
+.device .actions { gap: 4px; justify-content: flex-start }
+.device .primary svg { color: inherit }
+.device .actions > button:not(.primary) { font-size: 13px; padding-inline: 6px }
+@media (max-width: 420px) {
+  .device { padding: 12px }
+  .device .actions .primary { padding-inline: 10px }
+}
+.device button { min-height: 44px }
+.device-work { margin-top: 12px; padding-top: 10px; border-top: 1px solid #d8e2dc }
+.device-work .actions { justify-content: space-between }
+.device-work button { color: #963920 }

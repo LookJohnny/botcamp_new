@@ -101,8 +101,8 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   source.close()
   try {
     assert.equal(id, original.id)
-    assert.equal(schema(db), 9)
-    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+    assert.equal(schema(db), 10)
+    assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
     assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
     assert.equal(db.prepare('SELECT count(*) AS n FROM reviews').get()!.n, 0)
     assert.deepEqual(execute(db, owner, 'task.read', { taskId }), { ...history, reviewExplicitOnly: true })
@@ -133,8 +133,8 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   assert.throws(() => old.openSite(dir), /Incompatible site/)
   const reopened = openSite(dir)
   try {
-    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
-    assert.equal(schema(reopened.db), 9)
+    assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
+    assert.equal(schema(reopened.db), 10)
     const ref = { taskId, reviewId: review.reviewId }
     const list = execute(reopened.db, owner, 'review.list', { taskId })
     assert.ok(list.ok)
@@ -148,7 +148,7 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
     }), failure('forbidden'))
     assert.deepEqual(execute(reopened.db, owner, 'task.read', { taskId }), { ...history, reviewExplicitOnly: true })
     const cold = audit(database(dir))
-    assert.deepEqual(cold.counts, { ...before.counts, ...networkCounts(before.counts), agent_calls: 1, agent_consent: 1,
+    assert.deepEqual(cold.counts, { ...before.counts, ...networkCounts(before.counts), agent_calls: 1, agent_consent: 1, device_leases: 1, device_events: 3,
       revision_previews: 0, reviews: 1,
       messages: before.counts.messages! + 2, receipts: before.counts.receipts! + 1 })
     for (const [table, hash] of Object.entries(before.hashes)) {
@@ -165,7 +165,7 @@ test('S17-A6 · B04.2 upgrade with committed WAL, failed DDL, two isolated resto
   copyFileSync(join(dir, snapshots[0]!), database(restored))
   verifyLegacy(manual)
   verifyLegacy(restored)
-  console.log(parent, 'schema 6 → 9, legacy counts', JSON.stringify(before.counts))
+  console.log(parent, 'schema 6 → 10, legacy counts', JSON.stringify(before.counts))
   console.log('All original hashes including rowid gaps preserved, prior V6 replay and V3 final intact')
   console.log('Legacy grants denied, explicit V3 review with original source and replay while automatic routing is off')
   console.log('DDL rollback, manual backup and WAL-inclusive automatic snapshot verified by B04.2')

@@ -72,8 +72,8 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
   preserved.db.close()
 
   const upgraded = openSite(dir)
-  assert.equal(schema(upgraded.db), 9)
-  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+  assert.equal(schema(upgraded.db), 10)
+  assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
   assert.equal(upgraded.id, original.id)
   assert.deepEqual(bytes(upgraded.db), originals)
   assert.deepEqual(grantRows(upgraded.db), grants)
@@ -97,7 +97,7 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
   upgraded.db.close()
   assert.throws(() => legacy.openSite(dir), /Incompatible site/)
   const restarted = openSite(dir)
-  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+  assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
   assert.deepEqual(execute(restarted.db, a, 'task.append', edit), next)
   assert.equal(bytes(restarted.db).length, 3)
   assert.equal(restarted.db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')
@@ -117,6 +117,6 @@ test('B02-07 · real B01 producer, migration rollback, old grants, exact recover
     assert.deepEqual(service.execute(recovered.db, writer, 'task.submit', exact), receipt)
     recovered.db.close()
   }
-  console.log(baseline, 'schema 2 → 9; 2 V1 bytes, 2 grants, 2 receipts preserved; +1 V2; integrity ok')
+  console.log(baseline, 'schema 2 → 10; 2 V1 bytes, 2 grants, 2 receipts preserved; +1 V2; integrity ok')
   console.log('Forced migration DDL error: schema 2 unchanged; restore: full directory and automatic snapshot read by B01')
 })

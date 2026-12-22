@@ -64,7 +64,7 @@ for (const { schema, commit, fixture, operation, input, backup, reviewCount } of
       old.initSite(pending)
       assert.deepEqual(storage(pending), { schema: 1, mode: 'delete' })
       openSite(pending).db.close()
-      assert.deepEqual(storage(pending), { schema: 9, mode: 'wal' })
+      assert.deepEqual(storage(pending), { schema: 10, mode: 'wal' })
       const snapshots = backups(pending)
       assert.equal(snapshots.length, 1)
       const copy = new DatabaseSync(join(pending, snapshots[0]!), { readOnly: true })
@@ -72,7 +72,7 @@ for (const { schema, commit, fixture, operation, input, backup, reviewCount } of
         assert.equal(copy.prepare('PRAGMA user_version').get()!.user_version, 1)
         assert.equal(copy.prepare('SELECT id FROM site').get()!.id, readFileSync(join(pending, 'site.id'), 'utf8'))
       } finally { copy.close() }
-      console.log('Unstarted legacy installer: 1 DELETE → 9 WAL, verified original bootstrap snapshot')
+      console.log('Unstarted legacy installer: 1 DELETE → 10 WAL, verified original bootstrap snapshot')
     }
     const service = await legacy('src/service.ts')
     const producer = await legacy(fixture)
@@ -133,7 +133,7 @@ for (const { schema, commit, fixture, operation, input, backup, reviewCount } of
       })
       const observed = storage(dir)
       console.log(commit, 'DELETE →', observed, 'PIDs', servers.map(s => s.pid), 'backups', backups(dir).length)
-      assert.deepEqual(observed, { schema: 9, mode: 'wal' })
+      assert.deepEqual(observed, { schema: 10, mode: 'wal' })
       assert.deepEqual(endpoints.map(e => e.mode), ['wal', 'wal'])
       await Promise.all(endpoints.map(async endpoint => {
         const client = await connect(t, endpoint, 'a', 'http')
@@ -145,7 +145,7 @@ for (const { schema, commit, fixture, operation, input, backup, reviewCount } of
     const snapshots = backups(dir)
     assert.equal(snapshots.length, 1)
     assert.ok(snapshots[0]!.startsWith(backup))
-    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+    assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
     const observer = new DatabaseSync(database(dir), { readOnly: true })
     try {
       const version = () => observer.prepare('PRAGMA data_version').get()!.data_version
@@ -158,10 +158,10 @@ for (const { schema, commit, fixture, operation, input, backup, reviewCount } of
       } finally { reopened.db.close() }
     } finally { observer.close() }
     assert.deepEqual(backups(dir), snapshots)
-    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+    assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
     const after = ledger(dir)
     assert.deepEqual(after.counts, { ...before.counts, revision_previews: 0, reviews: reviewCount,
-      agent_approvals: 0, agent_calls: 0, agent_consent: 0, agent_grants: 0,
+      local_device: 1, device_leases: 0, device_events: 0, agent_approvals: 0, agent_calls: 0, agent_consent: 0, agent_grants: 0,
       agent_history: before.counts.receipts! + before.counts.revision_jobs! })
     for (const [table, hash] of Object.entries(before.hashes)) assert.equal(after.hashes[table], hash, table)
     const upgraded = new DatabaseSync(database(dir), { readOnly: true })

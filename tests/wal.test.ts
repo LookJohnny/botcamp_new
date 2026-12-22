@@ -27,7 +27,7 @@ function inspect(dir: string, stage: string) {
     db.exec('BEGIN')
     const mode = db.prepare('PRAGMA journal_mode').get()!.journal_mode
     const schema = db.prepare('PRAGMA user_version').get()!.user_version
-    assert.equal(schema, stage === 'site:init' ? 1 : 9)
+    assert.equal(schema, stage === 'site:init' ? 1 : 10)
     assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
     console.log(stage, 'journal_mode', mode, 'schema', schema, 'integrity ok, foreign_key_check 0')
@@ -119,7 +119,10 @@ function checkOriginal(path: string) {
 }
 
 for (const [name, sql] of [
-  ['unsupported version', 'PRAGMA user_version=10'],
+  ['unsupported version', 'PRAGMA user_version=11'],
+  ['missing device', 'DROP TABLE local_device'],
+  ['missing lease ledger', 'DROP TABLE device_leases'],
+  ['incomplete device history', 'ALTER TABLE device_events DROP COLUMN reason'],
   ['missing agent history', 'DROP TABLE agent_history'],
   ['missing agent consent', 'DROP TABLE agent_consent'],
   ['incomplete call ledger', 'ALTER TABLE agent_calls DROP COLUMN output_digest'],

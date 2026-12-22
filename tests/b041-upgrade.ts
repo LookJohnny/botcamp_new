@@ -71,8 +71,8 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   }
   await verifyLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 9)
-  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+  assert.equal(schema(db), 10)
+  assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   const upgraded = rows(db)
   // The one completed call acquired its V5 head when the column was
@@ -105,7 +105,7 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   process.env.BC_FINAL_READONLY = '1'
   const reopened = openSite(dir)
   try {
-    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
+    assert.deepEqual(storage(dir), { schema: 10, mode: 'wal' })
     const current = execute(reopened.db, a, 'task.read', { taskId })
     success(current)
     assert.equal(current.personalFinal?.number, 3)
@@ -130,6 +130,6 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   await verifyLegacy(backup)
   await verifyLegacy(restored)
-  console.log(parent, '4 → 9', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
+  console.log(parent, '4 → 10', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
     'DDL rollback, manual backup + automatic snapshot read by B03, previous V6 receipt replayed, new choices disabled')
 })

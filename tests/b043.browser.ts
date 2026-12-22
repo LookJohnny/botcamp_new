@@ -9,7 +9,7 @@ import { production } from './network-site.ts'
 import { revokeBefore } from './chrome-service.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit } from './b042-audit.ts'
-import { reviewLedger, type Review } from './b043-browser-observer.ts'
+import { initialObservation, onlyExecution, reviewLedger, type Review } from './b043-browser-observer.ts'
 import { result } from '../packages/contracts/index.ts'
 import { select } from './selection.ts'
 
@@ -179,6 +179,7 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     await page.goto(site.url)
     await login('a')
     await page.getByText('今天想整理什么？').waitFor()
+    await initialObservation(site.db)
     assert.equal(inspect().counts.tasks, 0)
     await page.getByLabel('私聊内容').fill(original)
     await press('整理成稿')
@@ -216,7 +217,7 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
       assert.equal((await (await reply).json()).status, 'readonly')
       const after = inspect()
       assert.deepEqual(site.calls().at(-1),{operation:'ask',excerpt:phrase,instruction:query})
-      for (const table in before.hashes) if(table!=='agent_calls') assert.equal(after.hashes[table],before.hashes[table])
+      onlyExecution(database,before,after,1)
     }
     await field.fill(question)
     await press('取消引用')
@@ -304,8 +305,7 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     await press('发送')
     await page.getByRole('alert').filter({ hasText: /单独|分开/ }).waitFor()
     const clarified = inspect()
-    assert.equal(clarified.counts.agent_calls,beforeClarify.counts.agent_calls!+1)
-    for(const table in beforeClarify.hashes) if(table!=='agent_calls') assert.equal(clarified.hashes[table],beforeClarify.hashes[table])
+    onlyExecution(database,beforeClarify,clarified,1)
     await field.fill(question)
     const beforeStale = inspect()
     await page.route('**/task.review', async route => {

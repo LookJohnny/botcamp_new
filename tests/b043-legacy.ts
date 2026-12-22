@@ -59,6 +59,7 @@ export async function serve(t: TestContext, dir: string, model?: Adapter, root =
 // Newly added metadata must witness only the receipts and jobs present at migration.
 export function networkCounts(before: Record<string, number>) {
   return {
+    local_device: 1, device_leases: 0, device_events: 0,
     agent_history: before.receipts! + before.revision_jobs!,
     agent_calls: 0, agent_consent: 0, agent_grants: 0, agent_approvals: 0,
   }

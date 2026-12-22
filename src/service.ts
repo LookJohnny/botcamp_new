@@ -193,6 +193,8 @@ function write(db: DatabaseSync, actor: Actor, data: Write, proposal?: DraftProp
 type SyncOperation = Exclude<Operation, 'task.revise'>
 function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknown, key: string, proposal?: DraftProposal) {
   switch (name) {
+    case 'device.status':
+    case 'device.control':
     case 'grant.preview':
     case 'agent.info':
     case 'agent.configure': return denied

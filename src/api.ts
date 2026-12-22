@@ -1,3 +1,4 @@
+import { deviceRequest } from './device.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, input, type Operation, type ResponseFor } from '../packages/contracts/index.ts'
@@ -9,7 +10,7 @@ import { execute } from './service.ts'
 
 function send(response: ServerResponse, outcome: ResponseFor<Operation>) {
   const status = outcome.ok ? 200 : {
-    forbidden: 403, invalid: 400, conflict: 409, unauthenticated: 401, unavailable: 503, unknown: 503, disconnected: 503, reselect: 422, stale: 409, clarify: 422,
+    forbidden: 403, invalid: 400, conflict: 409, unauthenticated: 401, unavailable: 503, unknown: 503, disconnected: 503, reselect: 422, paused: 409, unbound: 409, expired: 409, stale: 409, clarify: 422,
   }[outcome.error]
   if (!outcome.ok && outcome.error === 'stale') {
     response.statusMessage = outcome === uncertainPreview ? 'Uncertain Preview' : 'Stale Revision'
@@ -46,6 +47,9 @@ export async function handle(db: DatabaseSync, request: IncomingMessage, respons
   if (operation==='grant.preview' || (operation==='grant.decide' && body && typeof body==='object' &&
       ('previewId' in body || 'candidateDigest' in body))) {
     return send(response,ownerDecision(db,token,operation,body,options.agent))
+  }
+  if (operation === 'device.status' || operation === 'device.control') {
+    return send(response,deviceRequest(db,token,operation,body))
   }
   if (operation === 'agent.info' || operation === 'agent.configure') {
     return send(response, preference(db,token,options.agent,operation,body))

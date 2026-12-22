@@ -112,7 +112,9 @@ test('S17 independent review · withdrawals, intervening commands and narrow que
   assert.deepEqual(errors,[])
   const after = tables(site.db)
   assert.equal(site.calls.length,7)
-  for(const table in before) if(table!=='agent_calls') assert.deepEqual(before[table],after[table])
+  assert.equal(after.device_leases!.count,7)
+  assert.equal(after.device_events!.count,21)
+  for(const table in before) if(!['agent_calls','device_leases','device_events'].includes(table)) assert.deepEqual(before[table],after[table])
 })
 
 function tables(db: DatabaseSync) {
@@ -275,7 +277,8 @@ test('S03 explicit operation, cancellation and changed requests cannot publish',
   assert.ok(rn.ok && rn.status==='preview')
   assert.equal(rn.replacement,'BotCamp 能帮你找个技能互补的搭档。')
   for (const [name,state] of Object.entries(tables(site.db))) {
-    if (!['revision_previews','revision_jobs','agent_calls'].includes(name)) assert.deepEqual(state,before[name])
+    if (name==='device_leases' || name==='device_events') assert.equal(state.count,name==='device_leases'?1:3)
+    else if (!['revision_previews','revision_jobs','agent_calls'].includes(name)) assert.deepEqual(state,before[name])
   }
   const finished = await call('task.revise',{...next,mode:'rewrite',phase:'confirm',previewId:rn.previewId})
   assert.ok(finished.ok && finished.status==='completed' && finished.resultRevision===6)

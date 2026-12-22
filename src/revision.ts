@@ -1,5 +1,6 @@
+import { claim, currentResult, runLeased, submit, type Lease, type Returned } from './lease.ts'
 import { randomUUID } from 'node:crypto'
-import { callFor, cancelledAfterPreview, cancelledByConsent, hashJson, permission, recordCall, requestCandidate } from './agent.ts'
+import { callFor, cancelledAfterPreview, cancelledByConsent, hashJson, permission, recordCall } from './agent.ts'
 import type { NativeAgent } from './native.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import {
@@ -14,7 +15,7 @@ type Query = RequestFor<'revision.status'>
 type Grant = Extract<RequestFor<'grant.issue'>, { permission: 'request' | 'revise' }>
 type Outcome = ResponseFor<'task.revise'>
 type Engine = 'direct' | 'builtin' | 'model'
-type Execution = { engine: Engine, callId: string, lookup: boolean, legacy?: boolean }
+type Execution = { engine: Engine, callId: string, lookup: boolean, legacy?: boolean, lease?: Lease }
 export type Trace = { correlation: string, stage: string, elapsedMs: number, category: string }
 // Query only, for previously recorded calls from pre-network sites.
 export type Options = { agent?: NativeAgent, model?: { lookup?: (callId: string) => Promise<string | undefined> }, trace?: (event: Trace) => void }
@@ -111,8 +112,9 @@ function jobFor(db: DatabaseSync, actor: Actor, key: string) {
   return db.prepare('SELECT * FROM revision_jobs WHERE actor=? AND request_key=?').get(actor, key)
 }
 
-function pending(job: NonNullable<ReturnType<typeof jobFor>>) {
-  const running = job.state === 'processing' && Number(job.created) + 30000 > Date.now()
+function pending(db: DatabaseSync, job: NonNullable<ReturnType<typeof jobFor>>) {
+  const lease = db.prepare('SELECT expires FROM device_leases WHERE call_id=?').get(job.call_id!)
+  const running = (!lease || Number(lease.expires)>Date.now()) && job.state === 'processing' && Number(job.created) + 30000 > Date.now()
   return { ...ok, status: running ? 'processing' as const : 'unknown' as const, callId: String(job.call_id) }
 }
 
@@ -138,8 +140,9 @@ export function status(db: DatabaseSync, actor: Actor, d: Query) {
     const head = db.prepare('SELECT id FROM versions WHERE task=? ORDER BY number DESC LIMIT 1').get(d.taskId)?.id
     if ((expected && digest(String(head)) !== expected) || (job?.expected && head !== job.expected)) return failure('stale')
   }
+  if (job?.state==='ready' && callFor(db,actor,d.requestKey) && !currentResult(db,String(job.call_id))) return failure('stale')
   if (job?.state === 'failed') return failure('clarify')
-  if (job && job.state !== 'ready') return pending(job)
+  if (job && job.state !== 'ready') return pending(db,job)
   // A prior producer may already have the result, but no confirmation
   // exists until an authorized session explicitly requests the preview.
   if (job && !plan && registered(db,job)) return { ...ok, status: 'ready' }
@@ -402,7 +405,15 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
         context:rewriteContext(d)},consent,hashJson({grantId:d.grantId}))
       db.prepare(`INSERT INTO revision_jobs VALUES (?,?,?,?,?,?,?,?,?,'processing',NULL,?)`)
         .run(callId, actor, d.requestKey, d.taskId, d.grantId ?? null, fingerprint, auth.epoch, Date.now(), engine, d.expectedLatestVersionId)
-      return { engine, callId, lookup: false }
+      const lease = claim(db,callId,token,actor,options.agent!,rewriteContext(d),()=>{
+        const fresh = access(db,actor,d,fingerprint)
+        const active = previewFor(db,actor,d.requestKey)
+        return fresh.ok && !('status' in fresh) && fresh.owner===auth.owner && fresh.epoch===auth.epoch &&
+          locate(db,d).ok && active?.value_digest==='' && readBinding(active).session===digest(token) &&
+          (!d.grantId || !!db.prepare("SELECT 1 FROM agent_grants WHERE grant_id=? AND operation='rewrite'").get(d.grantId))
+      })
+      if ('ok' in lease) return lease
+      return { engine, callId, lookup: false, lease }
     }
     if (finish && job.call_id !== finish) return denied
     if (call) {
@@ -423,6 +434,7 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
         const consent = permission(db,auth.owner,options.agent)
         if (!consent || consent.generation!==call.generation || consent.id!==call.agent_id) return failure('disconnected')
         if (call.state==='cancelled') return denied
+        if (call.state==='ready' && !currentResult(db,String(call.call_id))) return failure('stale')
       }
     } else if (!db.prepare("SELECT 1 FROM agent_history WHERE kind='job' AND id=?").get(job.call_id!)) return denied
     if (job.state === 'failed') {
@@ -432,11 +444,11 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
       return unchanged ? noChange(d) : clarify
     }
     if (legacy && recovered) {
-      if (recovered.value === undefined) return pending(job)
+      if (recovered.value === undefined) return pending(db,job)
       if (!validRewrite(recovered.value,d.excerpt)) return clarify
       db.prepare("UPDATE revision_jobs SET state='ready',replacement=? WHERE call_id=?").run(recovered.value,job.call_id!)
     } else if (job.state !== 'ready') {
-      const state = pending(job)
+      const state = pending(db,job)
       if (!call && state.status === 'unknown' && options.model?.lookup && job.engine === 'model' && !finish) {
         return { callId: state.callId, engine: 'model', lookup: true, legacy }
       }
@@ -515,8 +527,9 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
     return outcome
   }
   try {
-    const actor = identify(db, token)
-    if (!actor) return failure('unauthenticated')
+    const identity = identify(db, token)
+    if (!identity) return failure('unauthenticated')
+    const actor = identity
     const parsed = input['task.revise'].safeParse(body)
     if (!parsed.success) {
       const selection = parsed.error.issues.every(issue =>
@@ -529,87 +542,97 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
     const action = step(d)
     if ('ok' in action) return action
     // No open write transaction during model I/O. A timeout never grants a new execution.
-    const { callId, lookup } = action
+    const { callId, lookup, legacy } = action
     trace(lookup ? 'lookup' : 'generate')
-    let value: unknown
-    try {
-      if (lookup) value = await options.model!.lookup!(callId)
-      else {
-        const output = await requestCandidate(options.agent!,rewriteContext(d))
-        value = output && 'replacement' in output ? output.replacement : null
+    if (action.lease) return await runLeased<Outcome>(db,action.lease,returned=>{
+      const output = returned.value
+      return settle(returned.unknown ? undefined : output && 'replacement' in output ? output.replacement : null,returned)
+    })
+    if (!lookup) return denied
+    let recovered:unknown
+    try { recovered = await options.model!.lookup!(callId) } catch {}
+    return settle(recovered)
+
+    function settle(value:unknown, returned?:Returned):Outcome {
+      // Recovery has no session reservation while lookup is in flight. Re-run
+      // authorization, origin and selection checks under the write lock. Never
+      // fail or replace the job that another session may already have bound.
+      if (lookup && legacy) {
+        db.exec('BEGIN IMMEDIATE')
+        const outcome = step(d, callId, {value})
+        return 'ok' in outcome ? outcome : failure('unavailable')
       }
-    } catch { value = undefined }
-    // Recovery has no session reservation while lookup is in flight. Re-run
-    // authorization, origin and selection checks under the write lock. Never
-    // fail or replace the job that another session may already have bound.
-    if (action.legacy) {
+      const valid = validRewrite(value, d.excerpt)
+      const state = value === undefined ? 'unknown' : valid ? 'ready' : 'failed'
+      // A result can outlive its session, grant, assistant or version. Even the
+      // recovery cache must not retain late text from an invalid execution.
       db.exec('BEGIN IMMEDIATE')
-      const outcome = step(d, callId, {value})
-      return 'ok' in outcome ? outcome : failure('unavailable')
-    }
-    const valid = validRewrite(value, d.excerpt)
-    const state = value === undefined ? 'unknown' : valid ? 'ready' : 'failed'
-    // A result can outlive its session, grant, assistant or version. Even the
-    // recovery cache must not retain late text from an invalid execution.
-    db.exec('BEGIN IMMEDIATE')
-    const auth = identify(db, token) === actor ? access(db, actor, d, hash(d)) : failure('unauthenticated')
-    const current = jobFor(db, actor, d.requestKey)
-    // Another lookup can finish while this one is outside SQLite. Its receipt
-    // takes precedence over a now stale head, but never over a lost grant.
-    if (auth.ok && !('status' in auth) && current?.state === 'completed') {
-      const saved = receipt(db, actor, d, true, hash(d))
-      db.exec('COMMIT')
-      trace('replay', saved?.ok ? saved.status : 'unavailable')
-      return saved ?? failure('unavailable')
-    }
-    const source = locate(db, d)
-    const plan = previewFor(db, actor, d.requestKey)
-    const call = callFor(db,actor,d.requestKey)
-    const stateAtReturn = previewState(plan)
-    const authorized = auth.ok && !('status' in auth) && current?.epoch === auth.epoch &&
-      plan && readBinding(plan).session === digest(token) && plan.epoch === auth.epoch
-    const active = lookup || (call?.call_id===callId && call.state==='processing')
-    const consent = authorized && !lookup && active ? permission(db,auth.owner,options.agent) : undefined
-    const disconnected = authorized && !lookup && active && (!consent ||
-      call?.agent_id!==consent.id || call.generation!==consent.generation)
-    if (!authorized || !source.ok || plan.value_digest === null || !active || disconnected) {
-      // A helper can disappear while the process runs, without configure().
-      // Never replace a cause already committed by a competing transaction.
-      if (disconnected) db.prepare(`UPDATE revision_previews SET value_digest=NULL,expires=?
-        WHERE id=? AND mode='rewrite' AND value_digest IS NOT NULL`).run(cancelledByConsent,plan.id!)
-      db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id=? AND state IN ('processing','unknown')")
-        .run(callId)
-      db.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id=? AND state='processing'").run(callId)
-      db.exec('COMMIT')
-      const problem = !auth.ok ? auth : !authorized ? denied :
-        stateAtReturn === 'superseded' ? failure('stale') :
-        stateAtReturn === 'cancelled' ? clarify :
-        stateAtReturn === 'disconnected' || disconnected ? failure('disconnected') :
-        !source.ok ? source : denied
-      trace('discard', problem.error)
-      return problem
-    }
-    db.prepare("UPDATE agent_calls SET state=?,output_digest=? WHERE call_id=? AND state='processing'")
-      .run(state,valid ? hashJson({replacement:value}) : null,callId)
-    const updated = db.prepare(`UPDATE revision_jobs SET state=?,replacement=? WHERE call_id=? AND state IN ('processing','unknown')`)
-      .run(state, valid ? String(value) : null, callId)
-    if (updated.changes && state === 'failed') {
-      if (readBinding(plan).tokenOnly) {
-        const blocked = blocksOffer(laterChoice(db,actor,token,d,auth.epoch,Number(plan.rowid)),plan)
-        if (blocked) {
+      const auth = identify(db, token) === actor ? access(db, actor, d, hash(d)) : failure('unauthenticated')
+      const current = jobFor(db, actor, d.requestKey)
+      // Another lookup can finish while this one is outside SQLite. Its receipt
+      // takes precedence over a now stale head, but never over a lost grant.
+      if (auth.ok && !('status' in auth) && current?.state === 'completed') {
+        const saved = receipt(db, actor, d, true, hash(d))
+        db.exec('COMMIT')
+        trace('replay', saved?.ok ? saved.status : 'unavailable')
+        return saved ?? failure('unavailable')
+      }
+      const source = locate(db, d)
+      const plan = previewFor(db, actor, d.requestKey)
+      const call = callFor(db,actor,d.requestKey)
+      const stateAtReturn = previewState(plan)
+      const authorized = auth.ok && !('status' in auth) && current?.epoch === auth.epoch &&
+        plan && readBinding(plan).session === digest(token) && plan.epoch === auth.epoch
+      const active = lookup || (call?.call_id===callId && call.state==='processing')
+      const consent = authorized && !lookup && active ? permission(db,auth.owner,options.agent) : undefined
+      const disconnected = authorized && !lookup && active && (!consent ||
+        call?.agent_id!==consent.id || call.generation!==consent.generation)
+      if (!authorized || !source.ok || plan.value_digest === null || !active || disconnected) {
+        // A helper can disappear while the process runs, without configure().
+        // Never replace a cause already committed by a competing transaction.
+        if (disconnected) db.prepare(`UPDATE revision_previews SET value_digest=NULL,expires=?
+          WHERE id=? AND mode='rewrite' AND value_digest IS NOT NULL`).run(cancelledByConsent,plan.id!)
+        db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id=? AND state IN ('processing','unknown')")
+          .run(callId)
+        db.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id=? AND state='processing'").run(callId)
+        db.exec('COMMIT')
+        const problem = !auth.ok ? auth : !authorized ? denied :
+          stateAtReturn === 'superseded' ? failure('stale') :
+          stateAtReturn === 'cancelled' ? clarify :
+          stateAtReturn === 'disconnected' || disconnected ? failure('disconnected') :
+          !source.ok ? source : denied
+        trace('discard', problem.error)
+        return problem
+      }
+      if (returned) {
+        const refused = submit(db,returned,valid)
+        if (refused) {
           db.exec('ROLLBACK')
-          trace('discard',blocked.error)
-          return blocked
+          return refused
         }
       }
-      const unchanged = value === d.excerpt
-      if (unchanged) db.prepare("UPDATE revision_previews SET expires=0 WHERE id=? AND value_digest=''").run(plan.id!)
-      db.exec('COMMIT')
-      trace('discard', unchanged && !d.grantId ? 'readonly' : 'clarify')
-      return unchanged ? noChange(d) : clarify
+      db.prepare("UPDATE agent_calls SET state=?,output_digest=? WHERE call_id=? AND state='processing'")
+        .run(state,valid ? hashJson({replacement:value}) : null,callId)
+      const updated = db.prepare(`UPDATE revision_jobs SET state=?,replacement=? WHERE call_id=? AND state IN ('processing','unknown')`)
+        .run(state, valid ? String(value) : null, callId)
+      if (updated.changes && state === 'failed') {
+        if (readBinding(plan).tokenOnly) {
+          const blocked = blocksOffer(laterChoice(db,actor,token,d,auth.epoch,Number(plan.rowid)),plan)
+          if (blocked) {
+            db.exec('ROLLBACK')
+            trace('discard',blocked.error)
+            return blocked
+          }
+        }
+        const unchanged = value === d.excerpt
+        if (unchanged) db.prepare("UPDATE revision_previews SET expires=0 WHERE id=? AND value_digest=''").run(plan.id!)
+        db.exec('COMMIT')
+        trace('discard', unchanged && !d.grantId ? 'readonly' : 'clarify')
+        return unchanged ? noChange(d) : clarify
+      }
+      const outcome = step(d, callId)
+      return 'ok' in outcome ? outcome : failure('unavailable')
     }
-    const outcome = step(d, callId)
-    return 'ok' in outcome ? outcome : failure('unavailable')
   } catch {
     if (db.isTransaction) db.exec('ROLLBACK')
     trace('failure', 'unavailable')

@@ -7,6 +7,8 @@ import { localCall } from './client.ts'
 
 const server = new Server({ name: 'botcamp-local', version: '1.0.0' }, { capabilities: { tools: {} } })
 const descriptions: Record<Operation, string> = {
+  'device.status': '仅机主读取本机派发、确认和在途状态。不会启动执行或确认设备',
+  'device.control': '仅机主决定暂停、恢复、取消指定在途工作、解绑或重新绑定。按原键重试，不得代批',
   'agent.info': '本人查看可选助手与本账号授权状态',
   'agent.configure': '仅本人核对数据去向和费用后选择开关。启用需提供当前 agentId',
   'task.review': '只复核指定稿，问题须写在引文外，改稿、撤回和多项要求请分开。选句用 UTF-16 半开区间及原文，整篇用完整正文的 SHA-256 和目标原句。资料限本人指定的同任务文字记录',

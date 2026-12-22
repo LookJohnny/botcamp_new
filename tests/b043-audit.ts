@@ -1259,7 +1259,7 @@ function verifyLegacyWitness(
       throw new AuditFailure('witness_invalid', 'witness belongs to a different site')
     }
     const witnessSchema = Number(wdb.prepare('PRAGMA user_version').get()?.user_version)
-    if (!Number.isInteger(witnessSchema) || witnessSchema < 4 || witnessSchema > 9) {
+    if (!Number.isInteger(witnessSchema) || witnessSchema < 4 || witnessSchema > 10) {
       throw new AuditFailure('witness_invalid', 'witness schema version unsupported')
     }
     const jobCols = wdb.prepare('PRAGMA table_info(revision_jobs)').all().map(r => String(r.name))
@@ -1281,7 +1281,10 @@ function verifyLegacyWitness(
       sameStringList(witnessTableNames, LEGACY_SCHEMA9_APPROVAL_TABLES) ||
       sameStringList(witnessTableNames, LEGACY_SCHEMA9_APPROVAL_RECOVERY_TABLES)
     )
-    const isLaterHopSchema = schema6PhysicalOk || schema7PhysicalOk || schema8PhysicalOk || schema9PhysicalOk
+    const schema10PhysicalOk = witnessSchema === 10 && hasExpectedCol &&
+      [LEGACY_SCHEMA9_APPROVAL_TABLES, LEGACY_SCHEMA9_APPROVAL_RECOVERY_TABLES].some(names=>
+        sameStringList(witnessTableNames,[...names,'device_events','device_leases','local_device'].sort()))
+    const isLaterHopSchema = schema10PhysicalOk || schema6PhysicalOk || schema7PhysicalOk || schema8PhysicalOk || schema9PhysicalOk
     const schemaFormatMismatch = !isPreV6Schema && !isLaterHopSchema
 
     // Contradiction priority: first inspect all shared/null-expected call_ids for any
@@ -1439,7 +1442,7 @@ function previewState(
   sessionLookup: SessionLookup,
 ): { version: number, hasRecoveryTable: boolean, hasApprovalsTable: boolean, summary: PreviewSummary, records: PreviewRecord[] } {
   const version = Number(db.prepare('PRAGMA user_version').get()!.user_version)
-  assert.ok(version === 7 || version === 8 || version === 9)
+  assert.ok(version === 7 || version === 8 || version === 9 || version === 10)
   const names = db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(r => r.name)
   const hasRecoveryTable = version >= 8 && names.includes('revision_recovery')
   const hasApprovalsTable = version >= 9
@@ -1452,7 +1455,7 @@ function previewState(
       : hasRecoveryTable
         ? LEGACY_SCHEMA9_APPROVAL_RECOVERY_TABLES
         : LEGACY_SCHEMA9_APPROVAL_TABLES
-  assert.deepEqual(names, expectedTables)
+  assert.deepEqual(names, version===10 ? [...expectedTables,'device_events','device_leases','local_device'].sort() : expectedTables)
   const hash = createHash('sha256')
   const records: PreviewRecord[] = []
   const seenKeys = new Set<string>()
@@ -1509,7 +1512,7 @@ function previewState(
         } else {
           cancelKind = decodeCancelKind(Number(row.expires))
           if (cancelKind === 'consent_revoked') {
-            assert.equal(version, 9, 'consent_revoked sentinel only valid on schema 9')
+            assert.ok(version>=9, 'consent_revoked sentinel requires Agent Network')
             assert.equal(row.mode, 'rewrite', 'consent_revoked sentinel only valid for rewrite mode')
             assert.ok(job !== undefined && job.state === 'failed', 'consent_revoked preview requires failed rewrite job')
             assert.equal(job.replacement, null, 'unexpected cached replacement')
@@ -1595,7 +1598,7 @@ function recoveryState(
   if (!hasRecoveryTable) {
     return { summary: { present: false, count: 0, records, hash: hash.digest('hex') }, callIds }
   }
-  assert.ok(version === 8 || version === 9, 'revision_recovery is only valid on schema 8 or 9')
+  assert.ok(version === 8 || version === 9 || version === 10, 'revision_recovery is only valid on schema 8 through 10')
   const ddl = db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='revision_recovery'").get()?.sql
   assert.ok(typeof ddl === 'string' && /\bSTRICT\b/iu.test(ddl), 'revision_recovery must be STRICT')
   assert.deepEqual(

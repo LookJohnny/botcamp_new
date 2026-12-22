@@ -188,7 +188,7 @@ test('Another connection never sees cached text before a matching preview', asyn
 })
 
 test('A late result crossing expiry can only renew the preview for the original call', async t => {
-  t.mock.timers.enable({apis:['Date'], now:Date.now()})
+  t.mock.timers.enable({apis:['Date','setInterval'], now:Date.now()})
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
   const site = await protocolSite(t, async () => {
     entered.resolve()
@@ -206,7 +206,9 @@ test('A late result crossing expiry can only renew the preview for the original 
     original = site.db.prepare('SELECT id FROM revision_previews').get()!.id
     const active = await peer('revision.status',query)
     assert.ok(active.ok && active.status === 'processing')
-    t.mock.timers.tick(301000)
+    // Keep the independent execution lease alive while the preview expires.
+    for (let i=0; i<301; i++) t.mock.timers.tick(1000)
+    assert.ok(Number(site.db.prepare("SELECT count(*) n FROM device_events WHERE event='renew'").get()!.n)>100)
     assert.deepEqual(await peer('task.revise',req), { ...active, status:'unknown' })
     assert.deepEqual(ledger(site),unchanged)
   } finally { release.resolve() }

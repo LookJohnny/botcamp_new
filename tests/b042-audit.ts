@@ -382,8 +382,8 @@ export function auditDatabase(db: DatabaseSync) {
     // The source release determines what can be reconciled. Missing call
     // evidence on a modern database must never select a legacy path.
     const schema = Number(db.prepare('PRAGMA user_version').get()!.user_version)
-    assert.ok([6, 7, 8, 9].includes(schema), 'unsupported continuation schema')
-    const network = schema === 9
+    assert.ok([6, 7, 8, 9, 10].includes(schema), 'unsupported continuation schema')
+    const network = schema >= 9
     const names = tables.map(t => String(t.name))
     const required = ['approvals', 'assistants', 'draft_actions', 'files', 'grants', 'identities', 'messages',
       'progress', 'receipts', 'revision_jobs', 'revisions', 'sessions', 'site', 'tasks', 'versions']
@@ -393,6 +393,7 @@ export function auditDatabase(db: DatabaseSync) {
       if (names.includes('revision_recovery')) required.push('revision_recovery')
     }
     if (network) required.push('agent_approvals', 'agent_calls', 'agent_consent', 'agent_grants', 'agent_history')
+    if (schema===10) required.push('device_events','device_leases','local_device')
     assert.deepEqual(names, required.sort())
     const counts: Record<string, number> = {}, hashes: Record<string, string> = {}
     const history:Record<string,string[]>={}
@@ -527,7 +528,7 @@ function verifyJournal(writes:Snapshot['writes'],entries:Entry[]) {
 }
 
 function validateSnapshotCalls(snap: Snapshot) {
-  if (snap.schema !== 9) return
+  if (snap.schema < 9) return
   assert.equal(snap.calls.length, snap.counts.agent_calls, 'calls count disagrees with snapshot table count')
   assert.equal(snap.approvals.length, snap.counts.agent_approvals, 'approvals count disagrees with snapshot table count')
   const callsById = new Map<string, Snapshot['calls'][number]>()
@@ -656,7 +657,7 @@ export function reconcile(before:Snapshot,after:Snapshot,entries?:Entry[],expect
   const delivered=new Set(writes.map(row=>row.receiptId))
   const signed=new Set<string>()
   let calls=0, approvals=0
-  if (before.schema===9) for (const row of writes) {
+  if (before.schema>=9) for (const row of writes) {
     assert.ok(typeof row.previewIdHash==='string','new continuation cannot be historical')
     const writeKey = sha(JSON.stringify([row.actor,row.keyHash]))
     const deliveredCall = after.calls.find(c => c.receipt === row.receiptId)
@@ -670,6 +671,10 @@ export function reconcile(before:Snapshot,after:Snapshot,entries?:Entry[],expect
     }
   }
   const growth:Record<string,number>={agent_calls:expected.newCalls??calls,agent_approvals:expected.newApprovals??approvals}
+  if (before.schema===10) {
+    growth.device_leases=growth.agent_calls!
+    growth.device_events=3*growth.agent_calls!
+  }
   for (const table of appendOnly) {
     growth[table]=writes.length*(table==='messages'?2:1)
     assert.deepEqual(after.history[table]!.slice(0,before.counts[table]),before.history[table],table+' history')

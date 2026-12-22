@@ -8,7 +8,7 @@ import { chromium, type APIResponse, type Locator, type Page } from 'playwright'
 import { digest } from '../src/site.ts'
 import { revokeBefore } from './chrome-service.ts'
 import { select } from './selection.ts'
-import { reviewLedger } from './b043-browser-observer.ts'
+import { initialObservation, onlyExecution, reviewLedger } from './b043-browser-observer.ts'
 import { result } from '../packages/contracts/index.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit } from './b042-audit.ts'
@@ -79,6 +79,7 @@ async function open(t: TestContext, width: number) {
     return material
   }
   const material = await add(proof)
+  await initialObservation(site.db)
   async function pick(text = phrase, last = false) {
     const content = await page.locator('article pre').innerText()
     const offset = last ? content.lastIndexOf(text) : content.indexOf(text)
@@ -497,9 +498,7 @@ for (const width of [1440, 375]) {
       await capture('clarify-' + scope)
     }
     const before = inspect()
-    for (const [table, hash] of Object.entries(initial.hashes)) {
-      if (table !== 'agent_calls') assert.equal(before.hashes[table], hash, table)
-    }
+    onlyExecution(database,initial,before,2)
     assert.equal(attempts.length, 2)
     site.respond(supported)
     await pick()

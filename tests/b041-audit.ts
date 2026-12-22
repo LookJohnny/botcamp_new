@@ -81,7 +81,8 @@ export function audit(path: string) {
     db.exec('BEGIN')
     assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
-    assert.deepEqual(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(r => r.name), tables)
+    assert.deepEqual(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all().map(r => r.name),
+      db.prepare('PRAGMA user_version').get()!.user_version===10 ? [...tables,'device_events','device_leases','local_device'].sort() : tables)
     const count = (from: string) => Number(db.prepare('SELECT count(*) n FROM ' + from).get()!.n)
     const counts = Object.fromEntries(tables.map(t => [t, count(t)]))
     assert.equal(counts.reviews, 0)
