@@ -1,0 +1,921 @@
+{
+  "auditMeta": {
+    "role": "r5-rev6-ledger-audit",
+    "model": "gemini-4-neon",
+    "effort": "xhigh",
+    "frozenCommit": "98e7166a190db83f119c0b7f0bfc030d76882893",
+    "frozenTree": "4e427e5c3beb69a765ab4fac8a7d4884449893ff",
+    "standaloneZeroAppImport": true,
+    "startedAt": "2026-12-22T11:37:48.869Z",
+    "completedAt": "2026-12-22T11:37:58.925Z",
+    "elapsedMs": 10055,
+    "overallVerdict": "PASS"
+  },
+  "siteFileHashLock": {
+    "byteIdentical": true,
+    "tokenFilesCount": 0
+  },
+  "dualReadOnlyWalAndIntegrity": {
+    "pass": true,
+    "sqlite3ReadOnly": {
+      "journalMode": "wal",
+      "userVersion": 9,
+      "integrityCheck": "ok",
+      "foreignKeyErrors": 0,
+      "tableCount": 22,
+      "tables": [
+        "agent_approvals",
+        "agent_calls",
+        "agent_consent",
+        "agent_grants",
+        "agent_history",
+        "approvals",
+        "assistants",
+        "draft_actions",
+        "files",
+        "grants",
+        "identities",
+        "messages",
+        "progress",
+        "receipts",
+        "reviews",
+        "revision_jobs",
+        "revision_previews",
+        "revisions",
+        "sessions",
+        "site",
+        "tasks",
+        "versions"
+      ]
+    },
+    "nodeDatabaseSyncReadOnly": {
+      "journalMode": "wal",
+      "userVersion": 9,
+      "integrityCheck": "ok",
+      "foreignKeyErrors": 0,
+      "tableCount": 22,
+      "tables": [
+        "agent_approvals",
+        "agent_calls",
+        "agent_consent",
+        "agent_grants",
+        "agent_history",
+        "approvals",
+        "assistants",
+        "draft_actions",
+        "files",
+        "grants",
+        "identities",
+        "messages",
+        "progress",
+        "receipts",
+        "reviews",
+        "revision_jobs",
+        "revision_previews",
+        "revisions",
+        "sessions",
+        "site",
+        "tasks",
+        "versions"
+      ]
+    },
+    "schema9StrictTables": {
+      "agent_approvals": true,
+      "agent_calls": true,
+      "agent_consent": true,
+      "agent_grants": true,
+      "agent_history": true
+    },
+    "reportFourPointWalSnapshotsOk": true
+  },
+  "streamingLedgerIntegrity": {
+    "clientUniqueLedgerRows": 61159,
+    "clientEditsLedgerRows": 11,
+    "b043SuccessTotalRows": 61178,
+    "b043SuccessReviewRows": 61159,
+    "b043SuccessEditRows": 11,
+    "b043SuccessRevokedRows": 8,
+    "b043SuccessUnknownRows": 0,
+    "duplicates": {
+      "reviewId": 0,
+      "messageId": 0,
+      "replyId": 0,
+      "actorKeyHash": 0,
+      "editReceiptId": 0,
+      "revokedGrantHash": 0
+    },
+    "clientSelfChecks": {
+      "keyHashMismatches": 0,
+      "inputHashMismatches": 0,
+      "outcomeTripleMismatches": 0,
+      "editExpectedBodyShaMismatches": 0,
+      "successVsClientReviewMismatches": 0,
+      "successVsClientEditMismatches": 0
+    }
+  },
+  "reviewsReconciliation": {
+    "baselineReviews": 260,
+    "baselineReviewsMatched": 260,
+    "missingBaselineReviews": 0,
+    "baselineReviewMismatches": 0,
+    "clientUniqueNewReviews": 61159,
+    "dbNewReviewsMatched": 61159,
+    "dbTotalReviews": 61419,
+    "missingReviews": 0,
+    "extraReviewsInDb": 0,
+    "reviewFieldMismatches": 0,
+    "ownerReviewsCount": 61293,
+    "delegatedReviewsCount": 126,
+    "dbOutcomeCounts": {
+      "supported": 41034,
+      "unverified": 20385
+    },
+    "dbNewOutcomeCounts": {
+      "supported": 40774,
+      "unverified": 20385
+    },
+    "cryptographicRederivation": {
+      "recomputedInputHashMismatches": 0,
+      "recomputedKeyHashMismatches": 0,
+      "recomputedAnswerHashMismatches": 0,
+      "recomputedAuthorityHashMismatches": 0,
+      "recomputedContextDigestMismatches": 0,
+      "recomputedOutputDigestMismatches": 0,
+      "recomputedSourceHashMismatches": 0
+    },
+    "semanticAndBindingChecks": {
+      "citationViolations": 0,
+      "utf16AnchorViolations": 0,
+      "materialAuthViolations": 0,
+      "noteDigestMismatches": 0,
+      "messageReplyAtomicityViolations": 0,
+      "reviewReceiptVersionNonNull": 0,
+      "agentCallBindingViolations": 0,
+      "unmatchedAgentCalls": 0,
+      "delegatedGrantBindingViolations": 0,
+      "baselineRevokedGrantReuses": 0,
+      "stubContractViolations": 0
+    },
+    "agentCallsAudit": {
+      "total": 61419,
+      "completed": 61419,
+      "nonReview": 0,
+      "invalidFields": 0,
+      "consentMismatches": 0,
+      "retiredSessionHits": 0,
+      "straySentinels": 0,
+      "maxMinus2Hits": 0,
+      "duplicateReceipts": 0,
+      "baselineAgentCallsVerified": 260,
+      "baselineAgentCallsMismatches": 0
+    },
+    "reviewsNotPinnedToV3": 0
+  },
+  "stageChannelOutcomeCrossCheck": {
+    "pass": true,
+    "warmupIsolated": {
+      "total": 1833,
+      "supported": 1222,
+      "unverified": 611
+    },
+    "formalStages": [
+      {
+        "stage": "c50",
+        "reportNewReviewOk": 8978,
+        "ledgerPoolTotal": 8978,
+        "ledgerPoolSupported": 5985,
+        "ledgerPoolUnverified": 2993,
+        "ledgerCrossChannelTotal": 0,
+        "ledgerCrossChannelSupported": 0,
+        "ledgerCrossChannelUnverified": 0,
+        "deviation": 0
+      },
+      {
+        "stage": "c200",
+        "reportNewReviewOk": 8869,
+        "ledgerPoolTotal": 8869,
+        "ledgerPoolSupported": 5913,
+        "ledgerPoolUnverified": 2956,
+        "ledgerCrossChannelTotal": 0,
+        "ledgerCrossChannelSupported": 0,
+        "ledgerCrossChannelUnverified": 0,
+        "deviation": 0
+      },
+      {
+        "stage": "c500",
+        "reportNewReviewOk": 8662,
+        "ledgerPoolTotal": 8662,
+        "ledgerPoolSupported": 5775,
+        "ledgerPoolUnverified": 2887,
+        "ledgerCrossChannelTotal": 4,
+        "ledgerCrossChannelSupported": 3,
+        "ledgerCrossChannelUnverified": 1,
+        "deviation": 0
+      },
+      {
+        "stage": "c1000",
+        "reportNewReviewOk": 32804,
+        "ledgerPoolTotal": 32804,
+        "ledgerPoolSupported": 21869,
+        "ledgerPoolUnverified": 10935,
+        "ledgerCrossChannelTotal": 4,
+        "ledgerCrossChannelSupported": 3,
+        "ledgerCrossChannelUnverified": 1,
+        "deviation": 0
+      }
+    ],
+    "crossChannelTotal": 8,
+    "burstTotal": 4,
+    "postLoadTotal": 1,
+    "partitionedNewReviewsSum": 61159,
+    "reportNewReviewsCommitted": 61159,
+    "byStage": {
+      "warmup": 1833,
+      "c50": 8978,
+      "c200": 8869,
+      "c500": 8666,
+      "c1000": 32808,
+      "burst": 4,
+      "post-load": 1
+    },
+    "byChannel": {
+      "http": 61027,
+      "http-delegated": 120,
+      "cli": 2,
+      "cli-delegated": 6,
+      "dual-proc": 4
+    },
+    "byOutcome": {
+      "supported": 40774,
+      "unverified": 20385
+    },
+    "peakC1000TimeSlices": {
+      "reportSlicesReviewSum": 32804,
+      "reportSlicesSupportedSum": 21869,
+      "reportSlicesUnverifiedSum": 10935,
+      "reportSlicesOtherErrors": 0,
+      "allSixSlicesPeak1000AndActive": true,
+      "dbCreatedAtMinIso": "2026-12-22T11:26:57.902Z",
+      "dbCreatedAtMaxIso": "2026-12-22T11:27:58.180Z",
+      "dbCreatedAtSpanSec": 60.278,
+      "dbCommit10sBuckets": [
+        5106,
+        5515,
+        5159,
+        5446,
+        5448,
+        6130
+      ],
+      "sliceDeviation": 0
+    }
+  },
+  "explicitEditsVerification": {
+    "clientEditsCount": 11,
+    "dbEditsCount": 11,
+    "missingEdits": 0,
+    "extraEditsInDb": 0,
+    "editFieldMismatches": 0,
+    "editShaMismatches": 0,
+    "editSpliceMismatches": 0,
+    "editInputHash10TupleMismatches": 0,
+    "editKeyHashMismatches": 0,
+    "editGrantMismatches": 0,
+    "editProgressOrFileOrMsgMismatches": 0,
+    "editAgentCallContamination": 0,
+    "editOutsideExplicitPool": 0,
+    "editLeftoverPreviews": 0,
+    "edits": [
+      {
+        "stage": "c500",
+        "channel": "http",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c500",
+        "channel": "http",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c500",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c500",
+        "channel": "http",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c500",
+        "channel": "http-delegated",
+        "delegated": true,
+        "number": 4
+      },
+      {
+        "stage": "c1000",
+        "channel": "http",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c1000",
+        "channel": "http",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c1000",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c1000",
+        "channel": "http",
+        "delegated": false,
+        "number": 4
+      },
+      {
+        "stage": "c1000",
+        "channel": "http-delegated",
+        "delegated": true,
+        "number": 4
+      },
+      {
+        "stage": "burst",
+        "channel": "dual-proc",
+        "delegated": false,
+        "number": 4
+      }
+    ]
+  },
+  "structuralAndHistoricalImmutability": {
+    "poolTaskCounts": {
+      "scattered": 224,
+      "hotspot": 16,
+      "explicit_edit": 20,
+      "warmup": 20,
+      "cross_channel": 16,
+      "burst": 12,
+      "recovery": 12
+    },
+    "nonExplicitTasksTotal": 300,
+    "pureReviewVersionDrift": 0,
+    "explicitPoolTasksTotal": 20,
+    "explicitPoolWith4Versions": 11,
+    "explicitPoolWith3Versions": 9,
+    "explicitPoolOtherVersions": 0,
+    "baselineVersionsVerified": 960,
+    "historicalByteTamper": 0,
+    "finalsTotal": 320,
+    "finalsNotV3": 0,
+    "finalizedDrift": 0,
+    "orphanCounts": {
+      "duplicateActorRequestKeyInReceipts": 0,
+      "reviewReceiptsWithNonNullVersion": 0,
+      "orphanReviewReceipts": 0,
+      "orphanReviewMessages": 0,
+      "orphanReviewReplyMessages": 0,
+      "orphanReviseReceipts": 0,
+      "orphanReviseMessages": 0,
+      "orphanReplyMessages": 0,
+      "orphanFilesWithoutVersion": 0,
+      "orphanVersionsWithoutFile": 0,
+      "taskVersionSequenceOrProgressMismatch": 0,
+      "orphanAgentCallsWithoutReview": 0,
+      "previewCancelCollisionsWithReceipts": 0
+    },
+    "totalOrphans": 0
+  },
+  "revisionPreviewsAndSentinels": {
+    "totalRows": 5127,
+    "postPreviewCancelled": 5003,
+    "prePreviewCancelled": 0,
+    "superseded": 122,
+    "pending": 2,
+    "reportCancelledPreviewsCount": 5125,
+    "cancelledPlusSupersededEqualsReport": true,
+    "pendingPreviewDetails": [
+      {
+        "pool": "explicit_edit",
+        "mode": "replace",
+        "grantRevoked": 1,
+        "grantPermission": "revise",
+        "versionsCountOnTask": 3
+      },
+      {
+        "pool": "explicit_edit",
+        "mode": "replace",
+        "grantRevoked": 1,
+        "grantPermission": "revise",
+        "versionsCountOnTask": 3
+      }
+    ],
+    "modeNonReplaceCount": 0,
+    "retiredSessionHits": 0,
+    "authViolations": 0,
+    "straySentinels": {
+      "revisionPreviewsMaxMinus2": 0,
+      "revisionPreviewsInvalidSentinel": 0,
+      "agentCallsMaxMinus2": 0,
+      "agentCallsInvalidOrNonNullExpires": 0,
+      "agentApprovalsRows": 0,
+      "agentApprovalsMaxMinus2": 0,
+      "agentApprovalsInvalidSentinel": 0
+    }
+  },
+  "grantsAndRevocationsConservation": {
+    "totalGrants": 2610,
+    "selfApprovalViolations": 0,
+    "grantOwnerTaskMismatches": 0,
+    "baselineRevokedCount": 2,
+    "newlyRevokedCount": 8,
+    "journalRevokedCount": 8,
+    "postLoadRevokedTotal": 10,
+    "newlyRevokedExactMatchWithJournal": true,
+    "grantConservationMismatches": 0,
+    "sessionsImmutableOk": true,
+    "agentConsentMatchesBaseline": true,
+    "agentGrantsMatchBaseline": true
+  },
+  "tableDeltaConservation22Tables": {
+    "totalTables": 22,
+    "failures": 0,
+    "matchesAfterSummaryJson": true,
+    "tables": {
+      "agent_approvals": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "agent_calls": {
+        "before": 260,
+        "after": 61419,
+        "delta": 61159,
+        "expectedDelta": 61159,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "agent_consent": {
+        "before": 2,
+        "after": 2,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "agent_grants": {
+        "before": 136,
+        "after": 136,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "agent_history": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "approvals": {
+        "before": 2610,
+        "after": 2610,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "assistants": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "draft_actions": {
+        "before": 320,
+        "after": 320,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "grants": {
+        "before": 2610,
+        "after": 2610,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "identities": {
+        "before": 5,
+        "after": 5,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "messages": {
+        "before": 4040,
+        "after": 126380,
+        "delta": 122340,
+        "expectedDelta": 122340,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "pass": true
+      },
+      "progress": {
+        "before": 2880,
+        "after": 2891,
+        "delta": 11,
+        "expectedDelta": 11,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "pass": true
+      },
+      "receipts": {
+        "before": 3460,
+        "after": 64630,
+        "delta": 61170,
+        "expectedDelta": 61170,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "pass": true
+      },
+      "reviews": {
+        "before": 260,
+        "after": 61419,
+        "delta": 61159,
+        "expectedDelta": 61159,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "pass": true
+      },
+      "revision_jobs": {
+        "before": 0,
+        "after": 0,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "revision_previews": {
+        "before": 0,
+        "after": 5127,
+        "delta": 5127,
+        "expectedDelta": 5127,
+        "prefixHashChecked": false,
+        "pass": true
+      },
+      "revisions": {
+        "before": 0,
+        "after": 11,
+        "delta": 11,
+        "expectedDelta": 11,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "pass": true
+      },
+      "sessions": {
+        "before": 2,
+        "after": 2,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": false,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "site": {
+        "before": 1,
+        "after": 1,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "tasks": {
+        "before": 320,
+        "after": 320,
+        "delta": 0,
+        "expectedDelta": 0,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "fullHashUnchanged": true,
+        "pass": true
+      },
+      "versions": {
+        "before": 960,
+        "after": 971,
+        "delta": 11,
+        "expectedDelta": 11,
+        "prefixHashChecked": true,
+        "prefixHashMatched": true,
+        "pass": true
+      }
+    }
+  },
+  "strictB043AuditCliReRun": {
+    "strictModeNoLegacyJournal": true,
+    "exitCode": 0,
+    "elapsedMs": 5187,
+    "matchesAfterSummaryJson": true,
+    "pass": true,
+    "snapshotMeta": {
+      "integrity": "ok",
+      "schemaVersion": 9,
+      "journalMode": "wal",
+      "reviewsLen": 61419,
+      "editsLen": 11,
+      "versionsLen": 971,
+      "previews": {
+        "pending": 2,
+        "generating": 0,
+        "unknown": 0,
+        "unchanged": 0,
+        "failed": 0,
+        "cancelled": 5003,
+        "superseded": 122
+      },
+      "agentCalls": {
+        "processing": 0,
+        "unknown": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "ready": 0,
+        "completed": 61419
+      },
+      "agentHistory": {
+        "receiptCount": 0,
+        "jobCount": 0
+      },
+      "agentApprovalsCount": 0
+    }
+  },
+  "suiteCInvariants": {
+    "INV-01": {
+      "status": "PASS",
+      "evidence": {
+        "productImports": 0,
+        "dbReadOnly": true,
+        "dualEngines": [
+          "sqlite3 -readonly"
+        ],
+        "prePostFilesByteIdentical": true,
+        "remainingTokenFiles": 0
+      }
+    },
+    "INV-02": {
+      "status": "PASS",
+      "evidence": {
+        "sqlite3ReadOnly": {
+          "journalMode": "wal",
+          "userVersion": 9,
+          "integrity": "ok",
+          "fkErrors": 0,
+          "tableCount": 22
+        },
+        "nodeReadOnly": {
+          "journalMode": "wal",
+          "userVersion": 9,
+          "integrity": "ok",
+          "fkErrors": 0,
+          "tableCount": 22
+        },
+        "strictSchema9AgentTables": {
+          "agent_approvals": true,
+          "agent_calls": true,
+          "agent_consent": true,
+          "agent_grants": true,
+          "agent_history": true
+        },
+        "reportFourPointWalSnapshotsOk": true
+      }
+    },
+    "INV-03": {
+      "status": "PASS",
+      "evidence": {
+        "baselineReviews": 260,
+        "clientUniqueReviews": 61159,
+        "dbTotalReviews": 61419,
+        "missingReviews": 0,
+        "extraReviewsInDb": 0,
+        "reviewFieldMismatches": 0,
+        "explicitEditsLedger": 11,
+        "dbExplicitEdits": 11,
+        "missingEdits": 0,
+        "extraEditsInDb": 0,
+        "editShaMismatches": 0,
+        "previewCancelBusinessWrites": 0
+      }
+    },
+    "INV-04": {
+      "status": "PASS",
+      "evidence": {
+        "deltaReviews": 61159,
+        "deltaMessages": 122340,
+        "deltaReceipts": 61170,
+        "expectedMessagesDelta": 122340,
+        "expectedReceiptsDelta": 61170,
+        "reviewReceiptWithVersion": 0,
+        "messageReplyAtomicityViolations": 0,
+        "totalOrphans": 0
+      }
+    },
+    "INV-05": {
+      "status": "PASS",
+      "evidence": {
+        "totalTasks": 320,
+        "nonExplicitTasks": 300,
+        "pureReviewVersionDrift": 0,
+        "explicitEditPoolTasks": 20,
+        "explicitEditTasksAtV4": 11,
+        "explicitEditTasksAtV3": 9,
+        "reviewsNotPinnedToV3": 0,
+        "finalsTotal": 320,
+        "finalsNotV3": 0,
+        "finalizedDrift": 0
+      }
+    },
+    "INV-06": {
+      "status": "PASS",
+      "evidence": {
+        "verifiedBaselineVersions": 960,
+        "historicalByteTamper": 0,
+        "explicitEditsVerbatimSpliceMismatches": 0,
+        "explicitEditsBodyShaMismatches": 0
+      }
+    },
+    "INV-07": {
+      "status": "PASS",
+      "evidence": {
+        "reviewsChecked": 61419,
+        "utf16AnchorViolations": 0,
+        "editsAnchorViolations": 0
+      }
+    },
+    "INV-08": {
+      "status": "PASS_WITH_C_STUB_BOUNDARY",
+      "evidence": {
+        "deterministicProtocolChecks": "PASS",
+        "realLlmSemanticEvaluation": "UNTESTED_UNDER_C_STUB",
+        "reviewsChecked": 61419,
+        "citationViolations": 0,
+        "recomputedContextDigestMismatches": 0,
+        "recomputedOutputDigestMismatches": 0,
+        "recomputedAnswerHashMismatches": 0,
+        "stubContractViolations": 0,
+        "clientOutcomeTripleMismatches": 0
+      }
+    },
+    "INV-09": {
+      "status": "PASS",
+      "evidence": {
+        "notesVerified": 1920,
+        "noteDigestMismatches": 0,
+        "materialAuthViolations": 0,
+        "recomputedSourceHashMismatches": 0,
+        "citationViolations": 0
+      }
+    },
+    "INV-10": {
+      "status": "PASS",
+      "evidence": {
+        "totalGrants": 2610,
+        "selfApprovalViolations": 0,
+        "grantOwnerTaskMismatches": 0,
+        "delegatedReviewsVerified": 126,
+        "delegatedGrantBindingViolations": 0,
+        "delegatedEditsVerified": 2,
+        "editGrantMismatches": 0,
+        "baselineRevokedGrants": 2,
+        "postBaselineRevokedGrants": 8,
+        "totalRevokedGrantsAfter": 10,
+        "baselineRevokedGrantReuses": 0,
+        "preConfirmRevokedDelegatedPendingPreviews": 2,
+        "delegatedReviewsCommittedBeforeSourceRevoke": 6
+      }
+    },
+    "INV-11": {
+      "status": "PASS",
+      "evidence": {
+        "warmupIsolatedReviews": 1833,
+        "formalStagesTotalCompleted": 174601,
+        "totalUnexpectedOrTimeouts": 0,
+        "partitionedNewReviewsSum": 61159,
+        "reportNewReviewsCommitted": 61159,
+        "stageCrossChecks": [
+          {
+            "stage": "c50",
+            "reportNewReviewOk": 8978,
+            "ledgerPoolTotal": 8978,
+            "ledgerPoolSupported": 5985,
+            "ledgerPoolUnverified": 2993,
+            "ledgerCrossChannelTotal": 0,
+            "ledgerCrossChannelSupported": 0,
+            "ledgerCrossChannelUnverified": 0,
+            "deviation": 0
+          },
+          {
+            "stage": "c200",
+            "reportNewReviewOk": 8869,
+            "ledgerPoolTotal": 8869,
+            "ledgerPoolSupported": 5913,
+            "ledgerPoolUnverified": 2956,
+            "ledgerCrossChannelTotal": 0,
+            "ledgerCrossChannelSupported": 0,
+            "ledgerCrossChannelUnverified": 0,
+            "deviation": 0
+          },
+          {
+            "stage": "c500",
+            "reportNewReviewOk": 8662,
+            "ledgerPoolTotal": 8662,
+            "ledgerPoolSupported": 5775,
+            "ledgerPoolUnverified": 2887,
+            "ledgerCrossChannelTotal": 4,
+            "ledgerCrossChannelSupported": 3,
+            "ledgerCrossChannelUnverified": 1,
+            "deviation": 0
+          },
+          {
+            "stage": "c1000",
+            "reportNewReviewOk": 32804,
+            "ledgerPoolTotal": 32804,
+            "ledgerPoolSupported": 21869,
+            "ledgerPoolUnverified": 10935,
+            "ledgerCrossChannelTotal": 4,
+            "ledgerCrossChannelSupported": 3,
+            "ledgerCrossChannelUnverified": 1,
+            "deviation": 0
+          }
+        ],
+        "peakC1000": {
+          "peakInFlight": 1000,
+          "durationSec": 60.79,
+          "reportSliceSum": 32804,
+          "dbCommitSpanSec": 60.278,
+          "dbCommit10sBuckets": [
+            5106,
+            5515,
+            5159,
+            5446,
+            5448,
+            6130
+          ]
+        }
+      }
+    },
+    "INV-12": {
+      "status": "PASS",
+      "evidence": {
+        "duplicateActorRequestKeysInReceipts": 0,
+        "duplicateActorRequestKeysInLedger": 0,
+        "channelsInLedger": {
+          "http": 61027,
+          "http-delegated": 120,
+          "cli": 2,
+          "cli-delegated": 6,
+          "dual-proc": 4
+        },
+        "dualProcessDiffQuestionLoserError": "conflict",
+        "coldReopenThreeChannelMatches": 5
+      }
+    },
+    "INV-13": {
+      "status": "PASS_DB_CLASS_C_SCOPE",
+      "evidence": {
+        "agentHistoryRows": 0
+      }
+    },
+    "INV-14": {
+      "status": "PASS",
+      "evidence": {
+        "serverOutboundEvents": 0,
+        "remainingTokenFilesInSiteDir": 0,
+        "negativeAuthRejectsReported": 16812
+      }
+    }
+  }
+}

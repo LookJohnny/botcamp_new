@@ -1,0 +1,137 @@
+{
+  "generatedAt": "2026-12-21T16:34:50.727Z",
+  "commit": "99253dd46f845ede318ad71ec2e33a19adbd8ec7",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "id": "QA-H01",
+      "status": "PASS",
+      "details": {
+        "v3Bytes": 187,
+        "v4Bytes": 159,
+        "outboundEvents": 0,
+        "tables": [
+          "approvals",
+          "assistants",
+          "draft_actions",
+          "files",
+          "grants",
+          "identities",
+          "messages",
+          "progress",
+          "receipts",
+          "revision_jobs",
+          "revisions",
+          "sessions",
+          "site",
+          "tasks",
+          "versions"
+        ],
+        "counts": {
+          "approvals": 0,
+          "assistants": 0,
+          "draft_actions": 3,
+          "grants": 0,
+          "identities": 5,
+          "messages": 9,
+          "progress": 4,
+          "receipts": 6,
+          "revision_jobs": 0,
+          "revisions": 0,
+          "sessions": 0,
+          "site": 1,
+          "tasks": 1,
+          "versions": 4
+        }
+      }
+    },
+    {
+      "id": "QA-H02",
+      "status": "PASS",
+      "details": {
+        "observedCount": 9,
+        "observed": [
+          {
+            "label": "single-title-line",
+            "result": "clarify"
+          },
+          {
+            "label": "title-plus-one-sentence",
+            "result": "clarify"
+          },
+          {
+            "label": "title-plus-two-sentences"
+          },
+          {
+            "label": "ascii-period-single-line",
+            "result": "clarify"
+          },
+          {
+            "label": "numbered-emoji-last-line"
+          }
+        ],
+        "trailingDoubleNewlinePreserved": true,
+        "staleShortenRejected": true
+      }
+    },
+    {
+      "id": "QA-H03",
+      "status": "PASS",
+      "details": {
+        "sameTitleCount": 2,
+        "nonCommandsRejected": 8,
+        "oldKeyReplayPreservedGen2": true,
+        "realExpiryVerified": true,
+        "assistantSwitchEpochPermanent": true
+      }
+    },
+    {
+      "id": "QA-H04",
+      "status": "PASS",
+      "details": {
+        "task.finalize:abort": {
+          "recovered": true
+        },
+        "task.finalize:kill": {
+          "recovered": true
+        },
+        "task.finalize:loss": {
+          "recovered": true
+        },
+        "task.shorten:abort": {
+          "recovered": true
+        },
+        "task.shorten:kill": {
+          "recovered": true
+        },
+        "task.shorten:loss": {
+          "recovered": true
+        },
+        "dualProcess": {
+          "pids": [
+            3692,
+            3693
+          ],
+          "competeWinnerVersion": 2,
+          "interleaveLatest": 4,
+          "interleaveFinal": 3
+        }
+      }
+    },
+    {
+      "id": "QA-H05",
+      "status": "PASS",
+      "details": {
+        "parentCommit": "91782fd5100d304ae3298bb58826586e2c8a1767",
+        "ddlFailureRolledBack": true,
+        "noAutoFinalize": true,
+        "legacyGrantsNotExpanded": true,
+        "b03ReplayPreserved": true,
+        "finalReadonlySwitchVerified": true,
+        "rollbackBothBackupAndSnapshotVerified": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,658 @@
+{
+  "startedAt": "2026-12-21T15:48:42.311Z",
+  "sections": {
+    "S1_B00_B02_Regression_Hardening": {
+      "status": "PASS",
+      "elapsedMs": 217,
+      "details": {
+        "prodRefused": true,
+        "permissions0700_0600": true,
+        "b02CoreAndOldGrantBlock": true,
+        "crossOpConflict": true
+      }
+    },
+    "S2_R01_to_R05_Location_UTF16_Files_Questions": {
+      "status": "PASS",
+      "elapsedMs": 130,
+      "details": {
+        "invalidCasesPassed": 15,
+        "ownershipCasesPassed": 7,
+        "r01ExactBodyAndV15Immutable": true,
+        "r02CrossLineEmojiAndSpacesPreserved": true,
+        "r05ReadonlyZeroWriteThenEdit": true,
+        "fridayToSaturday": true
+      }
+    },
+    "S3_R06_to_R10_ThreeGateways_Replay_Conflict_Stale": {
+      "status": "PASS",
+      "elapsedMs": 1116,
+      "details": {
+        "mcpToolCount": 17,
+        "r06AlignedFields": [
+          "baseVersionId",
+          "expectedLatestVersionId",
+          "messageId",
+          "ok",
+          "receiptId",
+          "replayed",
+          "replyId",
+          "requestKey",
+          "resultRevision",
+          "sourceRevision",
+          "status",
+          "taskId",
+          "version",
+          "versionId"
+        ],
+        "r07CrossGatewayReplays": 6,
+        "r08PostV7ReplayReturnsV6": true,
+        "r09MutationsRejected409": 7,
+        "r10StaleRejected409": true
+      }
+    },
+    "S4_R13_to_R17_Auth_Approval_Scope_Revoke_Switch_Logout": {
+      "status": "PASS",
+      "elapsedMs": 1413,
+      "details": {
+        "r13Isolated": true,
+        "r14RequestDenyAndApprove": true,
+        "r15FragmentOnlyAndWallClockTTL": true,
+        "r17RevokeSwitchLogout": true,
+        "r16Results": {
+          "revoke_grant": {
+            "status": 403,
+            "error": "forbidden",
+            "jobState": "failed",
+            "counts": {
+              "tasks": 1,
+              "versions": 5,
+              "messages": 4,
+              "receipts": 0,
+              "revisions": 0,
+              "jobs": 1,
+              "progress": 1,
+              "integrity": "ok",
+              "fkErrors": 0
+            }
+          },
+          "switch_delegated": {
+            "status": 403,
+            "error": "forbidden",
+            "jobState": "failed",
+            "counts": {
+              "tasks": 1,
+              "versions": 5,
+              "messages": 4,
+              "receipts": 0,
+              "revisions": 0,
+              "jobs": 1,
+              "progress": 1,
+              "integrity": "ok",
+              "fkErrors": 0
+            }
+          },
+          "switch_owner": {
+            "status": 403,
+            "error": "forbidden",
+            "jobState": "failed",
+            "counts": {
+              "tasks": 1,
+              "versions": 5,
+              "messages": 4,
+              "receipts": 0,
+              "revisions": 0,
+              "jobs": 1,
+              "progress": 1,
+              "integrity": "ok",
+              "fkErrors": 0
+            }
+          },
+          "logout_session": {
+            "status": 401,
+            "error": "unauthenticated",
+            "jobState": "failed",
+            "counts": {
+              "tasks": 1,
+              "versions": 5,
+              "messages": 4,
+              "receipts": 0,
+              "revisions": 0,
+              "jobs": 1,
+              "progress": 1,
+              "integrity": "ok",
+              "fkErrors": 0
+            }
+          },
+          "stale_advance": {
+            "status": 409,
+            "error": "stale",
+            "jobState": "failed",
+            "counts": {
+              "tasks": 1,
+              "versions": 6,
+              "messages": 6,
+              "receipts": 1,
+              "revisions": 1,
+              "jobs": 1,
+              "progress": 2,
+              "integrity": "ok",
+              "fkErrors": 0
+            },
+            "statusAfter": {
+              "status": 422,
+              "elapsedMs": 1.35
+            }
+          }
+        }
+      }
+    },
+    "S5_R11_R12_Deep_DualProcess_Investigation": {
+      "status": "PASS",
+      "elapsedMs": 2277,
+      "details": {
+        "r11SameKeyPausedRounds": [
+          {
+            "round": 1,
+            "p1Pid": 84048,
+            "p2Pid": 84049,
+            "winnerPid": 84049,
+            "elapsedMs": 19,
+            "statusDist": {
+              "processing": 15,
+              "completed": 1
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 2,
+            "p1Pid": 84050,
+            "p2Pid": 84051,
+            "winnerPid": 84050,
+            "elapsedMs": 20,
+            "statusDist": {
+              "completed": 1,
+              "processing": 15
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 3,
+            "p1Pid": 84052,
+            "p2Pid": 84053,
+            "winnerPid": 84053,
+            "elapsedMs": 20,
+            "statusDist": {
+              "processing": 15,
+              "completed": 1
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 4,
+            "p1Pid": 84054,
+            "p2Pid": 84055,
+            "winnerPid": 84055,
+            "elapsedMs": 21,
+            "statusDist": {
+              "processing": 15,
+              "completed": 1
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 5,
+            "p1Pid": 84056,
+            "p2Pid": 84057,
+            "winnerPid": 84057,
+            "elapsedMs": 24,
+            "statusDist": {
+              "processing": 15,
+              "completed": 1
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 6,
+            "p1Pid": 84058,
+            "p2Pid": 84059,
+            "winnerPid": 84058,
+            "elapsedMs": 23,
+            "statusDist": {
+              "completed": 1,
+              "processing": 15
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 7,
+            "p1Pid": 84060,
+            "p2Pid": 84061,
+            "winnerPid": 84060,
+            "elapsedMs": 20,
+            "statusDist": {
+              "completed": 1,
+              "processing": 15
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 8,
+            "p1Pid": 84062,
+            "p2Pid": 84063,
+            "winnerPid": 84062,
+            "elapsedMs": 21,
+            "statusDist": {
+              "completed": 1,
+              "processing": 15
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 9,
+            "p1Pid": 84064,
+            "p2Pid": 84065,
+            "winnerPid": 84065,
+            "elapsedMs": 20,
+            "statusDist": {
+              "processing": 15,
+              "completed": 1
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          },
+          {
+            "round": 10,
+            "p1Pid": 84068,
+            "p2Pid": 84069,
+            "winnerPid": 84069,
+            "elapsedMs": 22,
+            "statusDist": {
+              "processing": 15,
+              "completed": 1
+            },
+            "totalGenerateCalls": 1,
+            "pass": true
+          }
+        ],
+        "r11ChangedWhilePaused": {
+          "conflicts409": 8
+        },
+        "r11ChangedDirect": {
+          "okCount": 8,
+          "conflictCount": 8,
+          "uniqueReceipts": 1
+        },
+        "r12DifferentKeyDirect": {
+          "wins": 1,
+          "stales": 19
+        },
+        "r12PausedModelVsDirectRace": {
+          "slowOutcome": "stale"
+        },
+        "dualProcessUnknownLookupRace": {
+          "replayedPair": [
+            true,
+            false
+          ]
+        },
+        "dualProcessRevokeBeforeReleaseGenerate": {
+          "error": "forbidden",
+          "counts": {
+            "tasks": 1,
+            "versions": 5,
+            "messages": 4,
+            "receipts": 0,
+            "revisions": 0,
+            "jobs": 1,
+            "progress": 1,
+            "integrity": "ok",
+            "fkErrors": 0
+          }
+        },
+        "dualProcessRevokeBeforeReleaseLookup": {
+          "error": "forbidden",
+          "counts": {
+            "tasks": 1,
+            "versions": 5,
+            "messages": 4,
+            "receipts": 0,
+            "revisions": 0,
+            "jobs": 1,
+            "progress": 1,
+            "integrity": "ok",
+            "fkErrors": 0
+          }
+        },
+        "dualProcessStaleBeforeReleaseLookup": {
+          "error": "stale",
+          "counts": {
+            "tasks": 1,
+            "versions": 6,
+            "messages": 6,
+            "receipts": 1,
+            "revisions": 1,
+            "jobs": 1,
+            "progress": 2,
+            "integrity": "ok",
+            "fkErrors": 0
+          }
+        },
+        "sigkillMidProcessingRecovery": {
+          "p2GenerateCalls": 0,
+          "p2LookupCalls": 1
+        }
+      }
+    },
+    "S6_R18_to_R27_Faults_Models_Redaction": {
+      "status": "PASS",
+      "elapsedMs": 1652,
+      "details": {
+        "r18DirectAndR27": {
+          "midObserver": {
+            "versions": 5,
+            "messages": 4,
+            "receipts": 0,
+            "revisions": 0
+          },
+          "coldCounts": {
+            "tasks": 1,
+            "versions": 5,
+            "messages": 4,
+            "receipts": 0,
+            "revisions": 0,
+            "jobs": 0,
+            "progress": 1,
+            "integrity": "ok",
+            "fkErrors": 0
+          },
+          "afterRetry": {
+            "tasks": 1,
+            "versions": 6,
+            "messages": 6,
+            "receipts": 1,
+            "revisions": 1,
+            "jobs": 0,
+            "progress": 2,
+            "integrity": "ok",
+            "fkErrors": 0
+          },
+          "traceCount": 3,
+          "correlation": "cdfabef074082ad81c37dabd"
+        },
+        "r18ModelCached": {
+          "g1Calls": 1,
+          "g2Calls": 0,
+          "afterRetry": {
+            "tasks": 1,
+            "versions": 6,
+            "messages": 6,
+            "receipts": 1,
+            "revisions": 1,
+            "jobs": 1,
+            "progress": 2,
+            "integrity": "ok",
+            "fkErrors": 0
+          }
+        },
+        "r19DropResponse": {
+          "coldCounts": {
+            "tasks": 1,
+            "versions": 6,
+            "messages": 6,
+            "receipts": 1,
+            "revisions": 1,
+            "jobs": 1,
+            "progress": 2,
+            "integrity": "ok",
+            "fkErrors": 0
+          },
+          "replayedCli": true,
+          "g2Calls": 0,
+          "disconnectedTraced": true,
+          "traces": [
+            {
+              "correlation": "bfafcc52de626c3e8128a11c",
+              "stage": "request",
+              "category": "claimed",
+              "elapsedMs": 2
+            },
+            {
+              "correlation": "bfafcc52de626c3e8128a11c",
+              "stage": "generate",
+              "category": "ok",
+              "elapsedMs": 3
+            },
+            {
+              "correlation": "bfafcc52de626c3e8128a11c",
+              "stage": "settle",
+              "category": "completed",
+              "elapsedMs": 4
+            },
+            {
+              "correlation": "bfafcc52de626c3e8128a11c",
+              "stage": "response",
+              "category": "disconnected",
+              "elapsedMs": 6
+            },
+            {
+              "correlation": "bfafcc52de626c3e8128a11c",
+              "stage": "replay",
+              "category": "completed",
+              "elapsedMs": 2
+            },
+            {
+              "correlation": "bfafcc52de626c3e8128a11c",
+              "stage": "replay",
+              "category": "completed",
+              "elapsedMs": 0
+            }
+          ]
+        },
+        "r20UnknownRecovery": {
+          "g1Generate": 1,
+          "g2Generate": 0,
+          "g2Lookup": 1
+        },
+        "r21Builtin": {
+          "mockupWordingResult": {
+            "status": 422,
+            "versions": 5
+          },
+          "arbitrarySentenceResult": {
+            "status": 422,
+            "versions": 5
+          }
+        },
+        "r22MockModel": {
+          "calls": 1,
+          "replayVerified": true
+        },
+        "r23RealModel": {
+          "status": "NOT_EXECUTED"
+        },
+        "r26Databases": {
+          "sqlite": "VERIFIED_INDEPENDENTLY"
+        }
+      }
+    },
+    "S7_Two_RealServer_OldDB_Upgrades_And_Rollbacks": {
+      "status": "PASS",
+      "elapsedMs": 1123,
+      "details": {
+        "b01v2ToB03v4": {
+          "upgradedVersion": 4,
+          "ddlAndRoRollbackVerified": true,
+          "twoB01ServerRollbacksVerified": true,
+          "v1BytesPreserved": 2
+        },
+        "b02v3ToB03v4": {
+          "upgradedVersion": 4,
+          "ddlRollbackVerified": true,
+          "twoB02ServerRollbacksVerified": true,
+          "movedNoteIsolationPreserved": true
+        }
+      }
+    }
+  },
+  "findings": [
+    {
+      "severity": "minor_observation",
+      "actualStatusResponse": {
+        "version": 1,
+        "ok": false,
+        "error": "clarify"
+      }
+    },
+    {
+      "severity": "medium_ux_gap",
+      "actualResponse": {
+        "version": 1,
+        "ok": false,
+        "error": "clarify"
+      }
+    }
+  ],
+  "dualProcessRounds": [
+    {
+      "round": 1,
+      "p1Pid": 84048,
+      "p2Pid": 84049,
+      "winnerPid": 84049,
+      "elapsedMs": 19,
+      "statusDist": {
+        "processing": 15,
+        "completed": 1
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 2,
+      "p1Pid": 84050,
+      "p2Pid": 84051,
+      "winnerPid": 84050,
+      "elapsedMs": 20,
+      "statusDist": {
+        "completed": 1,
+        "processing": 15
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 3,
+      "p1Pid": 84052,
+      "p2Pid": 84053,
+      "winnerPid": 84053,
+      "elapsedMs": 20,
+      "statusDist": {
+        "processing": 15,
+        "completed": 1
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 4,
+      "p1Pid": 84054,
+      "p2Pid": 84055,
+      "winnerPid": 84055,
+      "elapsedMs": 21,
+      "statusDist": {
+        "processing": 15,
+        "completed": 1
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 5,
+      "p1Pid": 84056,
+      "p2Pid": 84057,
+      "winnerPid": 84057,
+      "elapsedMs": 24,
+      "statusDist": {
+        "processing": 15,
+        "completed": 1
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 6,
+      "p1Pid": 84058,
+      "p2Pid": 84059,
+      "winnerPid": 84058,
+      "elapsedMs": 23,
+      "statusDist": {
+        "completed": 1,
+        "processing": 15
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 7,
+      "p1Pid": 84060,
+      "p2Pid": 84061,
+      "winnerPid": 84060,
+      "elapsedMs": 20,
+      "statusDist": {
+        "completed": 1,
+        "processing": 15
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 8,
+      "p1Pid": 84062,
+      "p2Pid": 84063,
+      "winnerPid": 84062,
+      "elapsedMs": 21,
+      "statusDist": {
+        "completed": 1,
+        "processing": 15
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 9,
+      "p1Pid": 84064,
+      "p2Pid": 84065,
+      "winnerPid": 84065,
+      "elapsedMs": 20,
+      "statusDist": {
+        "processing": 15,
+        "completed": 1
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    },
+    {
+      "round": 10,
+      "p1Pid": 84068,
+      "p2Pid": 84069,
+      "winnerPid": 84069,
+      "elapsedMs": 22,
+      "statusDist": {
+        "processing": 15,
+        "completed": 1
+      },
+      "totalGenerateCalls": 1,
+      "pass": true
+    }
+  ],
+  "tokensCollectedCount": 61,
+  "finishedAt": "2026-12-21T15:48:50.244Z",
+  "overall": "PASS"
+}

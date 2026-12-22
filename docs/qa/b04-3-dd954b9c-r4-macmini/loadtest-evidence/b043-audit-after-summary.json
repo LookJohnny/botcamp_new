@@ -1,0 +1,23 @@
+{
+  "integrity": "ok",
+  "counts": {
+    "approvals": 2610,
+    "draft_actions": 320,
+    "grants": 2610,
+    "identities": 5,
+    "progress": 2891,
+    "receipts": 60555,
+    "reviews": 57344,
+    "revision_jobs": 0,
+    "revisions": 11,
+    "sessions": 2,
+    "site": 1,
+    "tasks": 320,
+    "versions": 971,
+    "messages": 118230,
+    "assistants": 0
+  },
+  "reviewsLen": 57344,
+  "editsLen": 11,
+  "versionsLen": 971
+}

@@ -1,0 +1,110 @@
+{
+  "generatedAt": "2026-12-21T16:34:50.943Z",
+  "commit": "99253dd46f845ede318ad71ec2e33a19adbd8ec7",
+  "profiles": [
+    {
+      "profile": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "touchSimulated": false
+      },
+      "savedFiles": [
+        {
+          "stage": "unfinalized",
+          "version": 3,
+          "bytes": 187
+        },
+        {
+          "stage": "repeat",
+          "version": 3,
+          "bytes": 187
+        },
+        {
+          "stage": "cold-v4",
+          "version": 4,
+          "bytes": 159
+        },
+        {
+          "stage": "cold-v3",
+          "version": 3,
+          "bytes": 187
+        }
+      ],
+      "lateDownloadsAfterLogout": 0,
+      "externalOriginsCount": 0,
+      "pageErrorsCount": 0,
+      "serverOutboundEvents": 0,
+      "apiRequestCount": 44,
+      "finalCounts": {
+        "approvals": 0,
+        "assistants": 0,
+        "draft_actions": 2,
+        "grants": 0,
+        "identities": 5,
+        "messages": 7,
+        "progress": 4,
+        "receipts": 5,
+        "revision_jobs": 0,
+        "revisions": 0,
+        "sessions": 0,
+        "site": 1,
+        "tasks": 1,
+        "versions": 4
+      },
+      "threeChannelColdParity": true
+    },
+    {
+      "profile": "narrow-touch-375",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "touchSimulated": true
+      },
+      "savedFiles": [
+        {
+          "stage": "unfinalized",
+          "version": 3,
+          "bytes": 187
+        },
+        {
+          "stage": "repeat",
+          "version": 3,
+          "bytes": 187
+        },
+        {
+          "stage": "cold-v4",
+          "version": 4,
+          "bytes": 159
+        },
+        {
+          "stage": "cold-v3",
+          "version": 3,
+          "bytes": 187
+        }
+      ],
+      "lateDownloadsAfterLogout": 0,
+      "externalOriginsCount": 0,
+      "pageErrorsCount": 0,
+      "serverOutboundEvents": 0,
+      "apiRequestCount": 44,
+      "finalCounts": {
+        "approvals": 0,
+        "assistants": 0,
+        "draft_actions": 2,
+        "grants": 0,
+        "identities": 5,
+        "messages": 7,
+        "progress": 4,
+        "receipts": 5,
+        "revision_jobs": 0,
+        "revisions": 0,
+        "sessions": 0,
+        "site": 1,
+        "tasks": 1,
+        "versions": 4
+      },
+      "threeChannelColdParity": true
+    }
+  ]
+}

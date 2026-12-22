@@ -1,0 +1,427 @@
+﻿切片,工作组,类别,目标,前置,主责需求,交付范围,整卡验收,回退,历史代码线索 · 先核实,历史测试线索 · 先核实,施工状态,负责人,基准 SHA,实际 PR,复审人,证据路径,适用范围,交付端与约束,补充验收,待决事项,已知缺失路径数,实际交付 SHA
+S01,工程起步与首批验证,启动基线,建立产品、入口、权限和故障基线,无,无,新建工程先由 Dev 完成 B00，锁定环境、最小共享契约、身份夹具、隔离存储和真实自检。已有项目先登记目标提交与双前端归属，逐一查找等效实现及回归。,在独立新目录验证从零安装、启动、真实健康请求及 SQLite 重开。登记三入口等价、待批、权限不足、撤权和故障测试的责任人。已有库对照审查缺失清单，按行为补差额，不能把未找到文件记成测试通过。,撤掉隔离试验入口，保留版本、基准记录和未完成项。原站点只读。,scripts/start-workspace.mjs,,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,"S01-R01 B00 干净启动
+S01-R02 历史路径核对",,7,
+S02,工程起步与首批验证,本地授权,统一站点、身份与许可边界,S01,无,让 Web 所用 API、CLI、MCP 共用站点识别与授权策略。建立本人、其他人、限定助手和无权助手的隔离夹具。新项目用 B01 私稿实测。存量项目识别数据库、附件根、成员策略与区域约束，先只读预检。,切换入口和重启不能切换身份、继承多余授权或改变成员策略。私人稿件在原站可见，其他账号、旧授权和跨站请求均读不到。存量站点若两库冲突、显式路径丢失或策略冲突，停止写入且不新建空库。,固定已验证的原站点和兼容程序，未知分叉维持只读，绝不拼接账号和会话。,scripts/start-workspace.mjs,tests/region-writer-lock.test.ts,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,"S02-R01 站点及测试差额
+S02-R02 B01 T01 · 甲本人经工作区提交材料
+S02-R03 B01 T02 · 关闭服务和页面，用相同数据目录重启
+S02-R04 B01 T03 · 等价的授权身份与输入经 GUI 所用 HTTP、CLI、真实 MCP 工具提交
+S02-R05 B01 T04 · 同一站点、同一实际身份与范围，原键依次跨端或并发重试
+S02-R06 B01 T05 · 同键替换一句要求，或重放时偷偷换操作目标
+S02-R07 B01 T06 · 乙与未获权助手用已知任务号读甲的内容
+S02-R08 B01 T07 · 助手只获读权，尝试写或自行批准写权限
+S02-R09 B01 T08 · 本人撤销委托后，旧助手重读、重放或提交迟到结果
+S02-R10 B01 T09 · 成功提交后人为丢响应，再重试。另模拟提交中断
+S02-R11 B01 T10 · 真实浏览器分别在桌面、窄屏操作，测试网络错误再重试和切换账号",,7,
+S03,工程起步与首批验证,产品切片,选区改稿与成功回执同事务提交,S02,F51,先重现成功记录写失败和响应丢失两种时序。把请求、回复、新版和最终成功回执纳入同一短事务，提交后才通知。模型生成放在事务外。再做三入口同键重试、跨节点竞争和自然语言改写。只改私人纯文本稿。,执行第 05 节的全部场景。V3 第二处为底稿，最新 V5。回执写失败时仍为 V5、4 条消息、0 份成功回执。重开同键重试才得到来源 V3 的 V6、6 条消息、1 份成功回执。已提交丢响应重放原结果。撤权后拒读。内置、模拟、真实授权模型分栏验。,关停新写入口，保留历史及回执可查。旧入口若缺失同等权限保护则只读。,"apps/web/workspace/task-api.js
+services/api/src/draft-excerpt.ts
+services/api/src/bot-orchestrator.ts
+services/api/src/platform-routes.ts
+services/api/src/cli.ts
+apps/runner/src/a2a-mcp-bridge.ts","tests/draft-versions.test.ts
+tests/agent-timeline-clients.test.ts
+tests/bc02-telemetry-contract.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S03-R01 旧稿精确替换
+S03-R02 跨行与表情偏移
+S03-R03 无效选区
+S03-R04 文件归属
+S03-R05 问句与修改意图
+S03-R06 三入口首次提交
+S03-R07 换入口重试
+S03-R08 重放历史结果
+S03-R09 同编号换内容
+S03-R10 旧预期版本
+S03-R11 双网关同请求
+S03-R12 双网关不同请求
+S03-R13 无权访问
+S03-R14 待本人确认
+S03-R15 委托最小范围
+S03-R16 执行中撤权
+S03-R17 成功后失权
+S03-R18 成功记录写入失败
+S03-R19 提交成功后断网
+S03-R20 模型结果未知
+S03-R21 内置助手自然语言
+S03-R22 模拟模型自然语言
+S03-R23 真实模型自然语言
+S03-R24 桌面选区
+S03-R25 手机选区
+S03-R26 两库独立恢复
+S03-R27 可追踪与脱敏",,0,
+S04,工程起步与首批验证,工程施工,移动 MCP 跨节点授权与撤权,S02,无,按站点持久化待授权请求、一次性码、工具范围和令牌状态。本人确认。校验客户端、回调、PKCE 与会话，条件更新一次消费。已有内存令牌切换时提示重新授权。,A 签发，B 兑换。A/B 竞争只有一个成功。B 撤权后 A/B 下次调用全拒绝，独立授权不受影响。重启、失效码、错误校验参数、注销及范围缩减均测。两独立进程再跑。,停新签发，保留共享撤销检查。不能读撤销状态时拒绝访问，提示重新授权。,"services/api/src/mobile-remote.ts
+services/api/src/mobile-remote-tools.ts
+services/api/src/platform-store.ts",tests/mobile-remote.test.ts,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,1,
+S05,工程起步与首批验证,工程施工,设备暂停立即阻断派发,S02,无,把设备控制状态和代次持久化，领取、续租、提交各自检查。区分暂停新派发、取消在途工作和解绑失效。UI 显示已受理与设备已确认的差别。,设备尚未收到暂停时，B 仍不得派新单。非机主解绑被拒，机主解绑后旧凭据、租约失效。恢复后只派符合新代次的单，不能宣称本地程序已被即时杀死。,暂停派发，保留设备控制记录，重新核对在途单后恢复。,"apps/runner/src/local-control-plane.ts
+services/api/src/platform-store.ts
+services/api/src/index.ts",tests/step4-runner-local-control.test.ts,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,S05-R01 撤权与派发竞争,,1,
+S06,工程起步与首批验证,工程施工,发帖与回执原子提交,S03,无,把选区改稿验证过的事务原则用于发帖。在业务唯一约束下绑定主体、动作、请求键及载荷摘要。复用共享事务设施，避免把多次外部调用包进长事务。,A 写到回执前中断，另一连接读不到孤帖。B 同键可补成一帖一回执，第三方只见一帖。另测并发、换正文冲突、冒用、注销和撤权后重放。,关闭受影响的发布操作，保留草稿和对账入口，已有重复项单独登记，禁止自动重发。,"services/api/src/platform-routes.ts
+services/api/src/platform-store.ts
+services/api/src/post-drafts.ts
+packages/contracts/src/confirmed-post.ts",tests/post-drafts.test.ts,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,1,
+S07,存储、事件与执行,工程施工,让一次投递可追查,S03,无,从一次改稿的关联 ID 建立 OpenTelemetry 链路。记录鉴权、提交、异步交接与执行端，区分存活、核心就绪和单项退化。个人版仅保留本地最小诊断。,用一次失败重试串出请求、两次尝试及唯一提交。断采集端仍可提交且审计完整。用特征串检查日志、指标、追踪均无令牌、私人正文或本机路径。,停遥测导出，保留最小本地计数与必要审计。,"services/api/src/bc-telemetry.ts
+services/api/src/index.ts
+apps/runner/src/cli.ts
+services/worker/src/cli.ts","tests/bc02-telemetry-contract.test.ts
+tests/bc11-sre-and-dual-deploy-drill.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,
+S08,存储、事件与执行,工程施工,首条 PG 热路径消除同步等待,S02、S07,无,在云端以异步 PG 查询读受权的一页任务时间线，游标与授权使用一致快照。测锁等待、取消与连接池隔离。已有项目优先改造追踪证实阻塞的首个查询。只迁一条。,同一夹具对比 SQLite 和 PG 的排序、权限和游标。让查询主动等锁，独立探针与撤权仍可响应。报告事件循环延迟、连接池等待及 P95，超时归还连接。有旧路径时附基准。,限流并取消超时读，暂停新路径，保留已验证的授权读或显式标记查询退化。,"services/api/src/storage/pg-async.ts
+services/api/src/storage/pg-worker.ts
+services/api/src/storage/postgres.ts
+services/api/src/agent-timeline.ts","tests/pg-query.test.ts
+tests/pg-query-audit.test.ts
+tests/agent-timeline.test.ts
+tests/pg-capacity.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,
+S09,存储、事件与执行,工程施工,附件经同一授权入口读回,S02、S07,无,本地文件与私有 S3 共用授权读取。先验证任务或消息权限，再查缓存或取对象，校验摘要。上传分暂存与发布，未完成对象不对外可见。,上传文件后再写一条笔记，清空隔离缓存并换节点。两库均按序读到正确字节与笔记，重试不重放。真缺失则游标不越过，恢复后可继续。撤权后热缓存也拒读。,暂停新对象发布并保留原件、对象映射和游标。只读已核验副本，不切公开桶。,"services/api/src/storage/s3-objects.ts
+services/api/src/storage/object-cache.ts
+services/api/src/cloud-sync-service.ts
+services/api/src/privacy-files.ts","tests/postgres-objects.test.ts
+tests/privacy-files.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,1,
+S10,存储、事件与执行,工程施工,一次业务提交产生一条可靠事件,S06、S07,无,先接帖子已发布一个事实和一个无外发的索引消费者。业务、回执、Outbox 同事务。消费者以事件和自身标识去重，版本有缺口先补读。,提交前崩溃三者皆无。提交后发送前崩溃可恢复。重复投递三次只更新一次投影，倒序交付不回退版本。在 SQLite 和 PG 对比同一最终快照。,停新增消费，保留未投递行及检查点，按版本恢复投影。,"services/api/src/platform-events.ts
+services/api/src/collaboration-events.ts
+services/api/src/platform-store.ts
+packages/contracts/src",tests/platform-events-reliability.test.ts,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,1,
+S11,存储、事件与执行,工程施工,后台任务崩溃后接管与回放,S10、S05,无,建立可恢复 Worker，由本地内嵌与云端独立进程共用领取和处理逻辑。加租约、代次、退避、失败隔离、受权按范围重放与操作审计。用索引更新先演练。,两 Worker 抢同一项，杀死持有者，租约到期后另一台完成。旧代次回传不改变终态。坏事件隔离后其他对象仍推进，受限重放不发信不扣费，未授权操作者被拒。,先停领取，交接代次后仅保留一个有效执行端。队列和死信不得清空。,"services/worker/src/cli.ts
+services/worker/src/index.ts
+services/api/src/platform-events.ts
+apps/runner/src/bot-job-worker.ts","tests/v35-prelaunch-runner-worker.test.ts
+tests/platform-events-reliability.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,
+S12,存储、事件与执行,工程施工,Redis 通知与掉线补读,S10、S07,无,使用通知总线，只传最小定位信息。API 按客户端游标从事实库重读，处理乱序、断线、缓存失效和带过期的在线心跳。热缓存仅收可重建的内容。,A 发、B 收，停 Redis、丢一条通知、撤权、再恢复。合法用户补齐且不重复，失权者连摘要也看不到，在线标记按期消失。个人版无 Redis 通过同一补读。,退回有界轮询与读库，暂停缓存读取，提示在线状态未知。,"services/api/src/storage/redis-bus.ts
+services/api/src/platform-events.ts
+services/api/src/thread-transport.ts
+apps/web/workspace/live-api.js","tests/postgres-redis.test.ts
+tests/platform-events-reliability.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S13,存储、事件与执行,工程施工,人和 Agent 共享额度与停止通道,S05、S11、S12,无,云端按站点、发起人、根任务和供应方限流。共享预算原子预留、结算、释放。先保护交互、取消与撤权，再限后台扇出。个人版用进程限流与本地账本。,两个子任务并发争最后一份预算，最多一个领取。Redis 失联时高成本新请求受限，停止与撤权仍可达。模拟超时返回待核实，重复回执不重扣。,停止新付费与扇出，逐项核账，不清除执行记录或冻结撤权入口。,"services/api/src/http-admission.ts
+services/api/src/bc-task-ledger.ts
+services/api/src/bc-billing-sandbox.ts
+apps/runner/src/bot-job-worker.ts","tests/bc10-entitlements-and-payment-sandbox.test.ts
+tests/bc05-bc06-isolation-and-idempotency.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,
+S14,私聊、稿件与协作,产品切片,把同一私聊里的要求归到正确任务,S03、S09,F40、F41,延续 B01 的私聊归档，先做选择和补资料，再做目录纠错。保留候选任务、原消息与用户选择依据。,同名两任务、四项历史、一个同名文件。先澄清再归档，刷新后目录前三项正确，跨端纠正只改变所选归属，不复制附件或改变授权。,关闭自动归类，保留显式选择和历史索引。,"services/api/src/agent-routing.ts
+services/api/src/agent-timeline.ts
+apps/web/workspace/live-agent.jsx
+apps/web/workspace/tasks.jsx","tests/agent-turn.test.ts
+tests/agent-timeline.test.ts
+tests/agent-timeline-clients.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S15,私聊、稿件与协作,产品切片,交稿即用和个人定稿,S14,F48、F49,按实际交付记版。个人定稿指向指定历史版本，与最新版本和任务进度分开。未定稿允许下载。对外客户确认留在站外原渠道。,下载 V3、定稿 V3、交付 V4、重启，最新指 V4，定稿仍为 V3。没有新增签收、交易、结算、外发或发布。,停改定稿标记，保留已有版本和标记供授权查询。,"services/api/src/draft-activity.ts
+services/api/src/agent-timeline.ts
+apps/web/workspace/live-artifact.jsx
+apps/web/workspace/tasks.jsx","tests/agent-turn.test.ts
+tests/main-agent.test.ts
+tests/draft-versions.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S15-R01 个人定稿零交易,,0,
+S16,私聊、稿件与协作,产品切片,从旧稿续写并与真实底稿比较,S15,F50、F53,复用 S03 的版本关系，允许整稿从目录、回复或明确指令选源。对比默认真实父版本，用户能另选两侧。,V3 改出 V6，默认差异为 3→6。另选 2→5 后返回，历史版本内容和来源均不变。两端任一失权不泄露差异。,禁用续改入口，保留来源关系、只读版本与下载。,"services/api/src/draft-excerpt.ts
+services/api/src/agent-timeline.ts
+apps/web/workspace/draft-compare.jsx
+apps/web/workspace/draft-diff.js","tests/agent-turn.test.ts
+tests/agent-timeline-clients.test.ts
+tests/draft-versions.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S17,私聊、稿件与协作,产品切片,只复核，不改稿,S16,F52,把问真假、核对资料与改文拆成不同命令。先验证文本范围与资料许可，缺证据时显式返回未核实。本卡限已有许可或不需外部资料的核对，新增审批在 S19 联验。,对同一句先问后改。第一步增加一条复核记录，版本数不变。第二步独立受理改稿。失效选区不能悄悄改为复核全文。,关闭自动意图判断，保留明确的只读核对与历史。,"services/api/src/draft-review.ts
+services/api/src/review-consent.ts
+apps/web/workspace/task-review.jsx","tests/main-agent.test.ts
+tests/draft-versions.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S18,私聊、稿件与协作,产品切片,同一台电脑从设置或聊天接入,S05、S14,F43、F44,采用同一设备记录，从消息续办或预先配对。把连接、主助手选择和文件授权拆开。,私聊取消后在设置连接仍零派单，本人回到原请求明确重试才续办一次。断开后旧会话不能调用电脑，其他设备名称与主助手保持原值。,停新配对，并允许本人断开既有设备。,"services/api/src/assistant-connections.ts
+services/api/src/assistant-requests.ts
+apps/web/workspace/live-computer.jsx
+apps/runner/src/assistant-request.ts","tests/assistant-grants.test.ts
+tests/assistant-request-runner.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S19,私聊、稿件与协作,产品切片,按任务审批读取与花费,S13、S18,F45,把资料许可绑定任务、设备、执行者、用途、文件清单、额度及期限。只给限定材料，保留审批摘要，原文不进通用队列。核对结果单独绑定具体稿件版本，V3 改 V4 若助手、用途、范围、额度和期限均未越界则复用同任务许可。,授权读甲文件后换乙文件、助手、用途或额度分别重测。审批中断、撤销后再领、执行后提交前撤权均不得新增越权结果，核对额度释放及已发生用量。,停新读取并作废未使用许可，保留用量和审计。,"services/api/src/review-consent.ts
+services/api/src/assistant-requests.ts
+apps/web/workspace/assistant-request.jsx","tests/main-agent.test.ts
+tests/assistant-grants.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S19-R01 审批和拒绝不依赖商务功能,,2,
+S20,私聊、稿件与协作,产品切片,主助手分工且只给实际贡献者署名,S17、S19,F42、F46,一个根任务只分出起草与核对两步。每步存指派、输入范围、租约、结果与证据，同一条私聊回复汇总进度。,模拟一次完整执行和一次核对失败，对比版本署名与执行记录逐项一致。核对助手只能看获批材料，重试不多开群、不重记贡献。,关闭新分工，展示未完成步骤，由本人选择是否单助手继续。,"services/api/src/bot-orchestrator.ts
+services/api/src/agent-routing.ts
+apps/runner/src/bot-job-worker.ts
+apps/web/workspace/live-agent.jsx","tests/main-agent.test.ts
+tests/v55-execution-runner.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S21,私聊、稿件与协作,产品切片,断连后只恢复缺少的步骤,S20,F47,断线时先交可用内容。依据执行回执、原版、最新许可和代次决定补做、等待本人或停止。,在领取后、执行后回执前、交稿后三处断开并换节点。逐项比对结果与账本，未知不再执行，V3 的核对不能标在 V4 上。,暂停自动续办，保留未完成项和人工核验。,"services/api/src/review-recovery.ts
+apps/runner/src/bot-job-worker.ts",tests/review-recovery.test.ts,未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,2,
+S22,消息、群聊与收藏,产品切片,拉黑即时作用于双向关系和共同群,S02、S05,F81、F82,本人二次确认才生效，举报、跳过或停推都不自动拉黑。在关系读写、待派发和通知处共用双向策略。真实人数以提交时的成员关系计算。以后引入的入口必须重跑本卡。,甲拉黑乙，丙退出三人群后，已排队的助手回复也被拦。分别复查共同群、搜索、直达链接、邀请、私聊与旧历史，确认没有给第三人误禁。,关系检查不可用时关闭相关新互动，保留可读历史，不清除拉黑关系。,"services/api/src/privacy.ts
+services/api/src/privacy-group.ts
+services/api/src/contact-visibility.ts
+apps/web/workspace/live-privacy.js","tests/contact-visibility.test.ts
+tests/privacy-group.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S23,消息、群聊与收藏,产品切片,邀请收件箱与陌生人首条私信,S22,F29、F30,已有「新的邀请」先复验。统一好友、私聊和群邀请的未决列表。区分查看、回复、接受与拒绝，按收件人校验状态转换。旧策略未开放收件箱时明确提示兼容边界，不自动改策略。,两端并发发不同首条，最多一条进入对方收件箱。已读无后续发送权。回复与拒绝竞争时只有一个终态，重连核对数量。,停新邀请，保留既有决定与可用会话。,"services/api/src/social-inbox.ts
+services/api/src/contact-visibility.ts
+apps/web/workspace/invitations.jsx","tests/social-inbox.test.ts
+tests/direct-invitation-clients.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S23-R01 复验已有「新的邀请」
+S23-R02 私聊邀请沿用同一入口",,0,
+S24,消息、群聊与收藏,产品切片,手动建群与邀请进已有群,S23,F31、F32,共用成员去重与入群服务。先按站点策略识别能直入者，再处理待确认与站外链接。旧站点不可因访问新页面改变策略。,在支持同意制的站点核对本人和各自主助手，已有好友、未接受者、站外注册者分别对照可读成员和群历史。重放同一邀请不重复加人或助手，撤销与消费竞争只保留有效结果。,停发新邀请链接，保留已确认关系。,"services/api/src/social-inbox.ts
+services/api/src/group-interactions.ts
+apps/web/workspace/contacts.jsx
+apps/web/workspace/invitations.jsx",tests/social-inbox.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,1,
+S25,消息、群聊与收藏,产品切片,消息操作栏和附件真实写入,S09、S24,F33,先接引用与本人编辑，再用同一权限矩阵接附件、表情、复制和菜单。个人收藏、群置顶、私问由后续卡接入，未完成动作不展示假成功。,鼠标、键盘和窄屏触控能触发同一操作，编辑并刷新能看到原引用和真实附件。菜单全量验收待 S26、S28、S29 联跑，单卡只签收已接动作。,关闭未通过的菜单项，保留基础收发和原消息。,"services/api/src/group-interactions.ts
+services/api/src/platform-routes.ts
+apps/web/workspace/message-actions.jsx
+apps/web/workspace/messages.jsx",tests/v09-step3-rich-im-search-uploads.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S26,消息、群聊与收藏,产品切片,群置顶与个人提醒档位,S12、S25,F36、F37,为群置顶、个人隐藏、个人会话排序分别存状态。按已确认的群管理策略控制置顶，未定默认角色不扩大权限。按接收人成员资格、屏蔽关系与提醒档位过滤真实提醒。,用两个群、三名成员，采集实际通知出口而非只数未读。核对 2/1/0 三档，重连不重复，拉黑与免打扰优先。三人群中被拉黑者点名无提醒，第三人点名照常。,停有问题的推送出口，保留群消息、偏好和已有置顶。,"services/api/src/group-interactions.ts
+services/api/src/mobile-notify.ts
+apps/web/workspace/GroupAlerts.jsx","tests/social-inbox.test.ts
+tests/contact-visibility.test.ts
+tests/mobile-notify.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S26-R01 置顶权限待定时沿用已授范围
+S26-R02 分开记录群提醒与关应用推送","D01　群置顶默认管理权　角色和成员变更后哪些人可置顶与撤下。只在明确获授权的角色上做正例。
+D05　应用关闭后的推送　哪些系统和提醒档位可用，如何确认和撤回。只承诺应用内行为，不默认开启系统推送。",0,
+S27,消息、群聊与收藏,产品切片,只有本人明确点名才在群里公开回答,S19、S25,F34,解析结构化点名、发言人和主助手映射。供助手使用的上下文仅含获准群内容。原群机器人规则按场景隔离并保留独立回归。,六组输入覆盖普通问句、仅引用、同名文本、他人点名、本人点名、派发前被移出。仅有效的本人点名产生一条公开署名答复。,停该公开触发器，不能回退到自动抢答。,"services/api/src/group-interactions.ts
+services/api/src/bot-orchestrator.ts
+apps/web/workspace/messages.jsx","tests/main-agent.test.ts
+tests/privacy-group.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S28,消息、群聊与收藏,产品切片,群里私问，选稿后亲自发送,S15、S25,F35,原群只传所选消息引用。私聊保存多版回复，带回操作仅写本地可编辑草稿，真正发送沿用普通群消息命令。,用乙的独立客户端和通知记录观察，起草、重开、切换版本、带回、放弃均为零公开消息。甲改字发送后乙只见最终一条，旧版及私下要求不可见。,关闭带回入口，保留私稿和原聊天，不自动投递。,"services/api/src/agent-routing.ts
+services/api/src/platform-routes.ts
+apps/web/workspace/messages.jsx
+apps/web/workspace/message-actions.jsx",tests/private-draft.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S29,消息、群聊与收藏,产品切片,收藏原消息并在失权时隐藏内容,S22、S25,F73、F75,个人收藏存引用。列表、回跳、附件、客户端缓存复用读权限。另行记住整条消息在 S33 通过独立确认再联验。,对撤回、退群和取消收藏各做一次冷启动，核对占位、可移除性与附件访问。既有授权记忆不因取消收藏被删除。,关闭失效来源展示，保留引用和本人移除能力。,"services/api/src/private-history.ts
+services/api/src/privacy.ts
+apps/web/workspace/favorites.jsx
+apps/web/workspace/live-message-memory.jsx",tests/social-inbox.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S30,消息、群聊与收藏,产品切片,把单条收藏插入未发送草稿,S29,F74,复用单条受限读取，在指定会话插入文本。单独测试客户端草稿和最终发信，不复制附件或整段上下文。,在两会话间切换再插入，只有目标草稿变化。取消和读取时失权均零发送，不抹除本人已改写的草稿。发送后对比接收端正文和收藏原文。,关闭插入，保留原草稿与收藏查询。,"apps/web/workspace/star-picker.jsx
+apps/web/workspace/favorites.jsx
+apps/web/workspace/messages.jsx
+services/api/src/private-history.ts",tests/social-inbox.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S31,消息、群聊与收藏,产品切片,转发准确版本并核对收件人,S06、S15、S25,F55,锁定版本、收件人、文件摘要与确认记录，授权后复用发送服务，提供指定回执查询。,文字、图片、视频、文件各跑单人和群发送，比较字节或正文。预览后切群、撤权和重复发送分别校验，收件人不得看到其他版本。,停发并保留送达记录。已送达内容不承诺远程擦除。,"services/api/src/forward-artifact.ts
+packages/contracts/src/forward-artifact.ts
+apps/web/workspace/forward.jsx",tests/forward-artifact.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S32,消息、群聊与收藏,产品切片,限定群聊与跨页找回稿件,S16、S25,F38、F54,先让群筛选和两处稿件检索共用权限投影。命中附来源、版本、定位和返回条件，候选过滤早于计数与摘要。,同名附件、不同群和同名稿件并存，切换筛选后能准确返回。失权后热索引与直接定位均不可读，结果总数不泄露。,关闭落后索引，降级为受限精确查询。,"services/api/src/artifact-lookup.ts
+services/api/src/agent-timeline.ts
+apps/web/workspace/search.jsx
+apps/web/workspace/live-artifact.jsx","tests/v09-step3-rich-im-search-uploads.test.ts
+tests/main-agent.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S33,记忆、专属助手与计划,产品切片,长期偏好和私人记忆的生命周期,S14、S29,F07、F76,将事实来源、用途、敏感确认、修改历史和删除标记分开。撤回后使上下文、检索和待同步副本失效。,普遍偏好、一次性指令、引用他人、敏感事项各测一条。另一设备离线后重新同步，不能复活已删除项。联验 S29，整条正文、范围、期限独立确认，范围不明不写。收藏与记忆互删互不牵连，找人另行授权。,关闭自动学习与检索，保留本人查看、更正、删除和撤权。,"services/api/src/botrank/private-preference.ts
+services/api/src/cli-memory-service.ts
+apps/web/workspace/preferences.jsx
+apps/web/workspace/live-message-memory.jsx","tests/main-agent.test.ts
+tests/memory-reconcile.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S34,记忆、专属助手与计划,产品切片,从成果提炼专属助手,S15、S33,F56,将方法提炼成可编辑草稿，逐项勾选经验和样例。展示新助手将得到的内容，确认后创建独立记录。,把唯一标记埋入未选原稿，检查新助手实际输入和后续回答均无该标记。取消零创建，同次确认重试只创建一位。,停新增，现有助手和历史稿件不动。,"services/api/src/specialists.ts
+services/api/src/specialist-learning.ts
+apps/web/workspace/specialist-entry.jsx",tests/specialist-learning.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S35,记忆、专属助手与计划,产品切片,切换、交接、编辑和删除专属助手,S19、S34,F57、F58,先验跨助手交接内容与独立对话，再验专业经验修订、删除与旧任务续改。主助手只拿进度和授权摘要。,删除甲前排队一项任务，删除后领取被拒。旧稿能交乙，未选上下文不得进入乙。重登核对通用偏好与其他助手不变。,暂停新委托，保留历史与已删除标记，不恢复删除的经验。,"services/api/src/specialist-execution.ts
+services/api/src/specialist-learning.ts
+apps/web/workspace/specialists.jsx","tests/specialists.test.ts
+tests/specialist-execution.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S36,记忆、专属助手与计划,产品切片,创建与试跑定时任务,S11、S13、S19,F61,在一张计划预览上展示时区、频率、执行者、资料、去向和费用。手动试跑与正式计划各有请求键，试跑不产生周期执行。,用虚拟时钟验证缺项追问、未知估费提示、试跑后取消、跳过试跑直接确认。真实账本夹具只记已执行次数，群端零试跑消息。,关闭新计划与试跑，现有计划不重算历史时段。,"services/api/src/managed-schedules.ts
+services/api/src/schedule-source.ts
+apps/web/workspace/schedules.jsx","tests/managed-schedules.test.ts
+tests/schedule-clients.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S37,记忆、专属助手与计划,产品切片,计划启停和外发单独撤销,S24、S36,F62,管理计划版本及独立投递授权。多实例调度先影子计算后交接代次，唯一键为计划、版本和到期时刻，旧代次投递前复核。,两个 Worker 同时到点只有一次有效运行。仅主助手按许可外发。到点前撤外发只留本人结果，暂停时无执行，换群、超出已确认的受众或频率、许可到期均停外发等重批。补测生成中撤外发，私人结果仍保留。验证跨时区、夏令时跳时与重复时段。,暂停外发和新调度，登记在途项，确认代次后单一执行源接管。,"services/api/src/managed-schedules.ts
+services/api/src/schedule-delivery.ts
+apps/web/workspace/schedules.jsx",tests/managed-schedules.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S37-R01 周报生成中撤销外发
+S37-R02 新增群成员不默许扩权",D07　新增群成员继承外发范围　群成员改变时是否重新确认后续计划。未明确包含新受众时暂停该外发，私人报告正常生成。,0,
+S38,记忆、专属助手与计划,产品切片,定时结果、静默和补做对账,S37,F63,以每个到期时刻建立运行记录，区分无变化、资料失效、可重试、过时、已投递和结果未知。分离生成与投递重试。,模拟获取超时、无变化、失权、会后重连、外发后丢回执、扣费后丢回执六条路径。逐次核验通知数、结果正文、跳过原因和费用，不以空报告冒充无变化。,关闭自动补做，保留历史和待核验记录。,"services/api/src/schedule-delivery.ts
+services/api/src/schedule-source.ts
+services/api/src/managed-schedules.ts
+apps/web/workspace/schedules.jsx","tests/managed-schedules.test.ts
+tests/schedule-delivery.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S39,记忆、专属助手与计划,产品切片,私聊顶部按真实使用进度开放,S15、S35、S37,F06,由后端状态推导三个入口资格。落点复用任务、助手与计划页，首次操作始终能从私聊或设置完成。,构造三位布尔状态的八种组合，逐一核对可见入口和点击目标。清空浏览器缓存或换账号后不沿用上个账号的状态。在途任务和单次试跑不开放入口。S48 添加首个副本后再次联测。,停动态快捷入口，保留私聊原流程与设置入口。,"apps/web/workspace/live-agent.jsx
+apps/web/workspace/agent.jsx
+apps/web/workspace/schedules.jsx
+services/api/src/agent-timeline.ts",tests/agent-timeline.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S40,记忆、专属助手与计划,产品切片,会议与本人承诺的私下提醒,S33、S38,F08,用获准来源识别本人、事项和时间。保存提醒版本与状态，含糊时先问。用确定时钟测试优先级和改期。,跑本人明确承诺、第三方转述、双重否定、模糊时间、改期、取消与完成七类语料。逐例给预期和实际，模糊例零自动外发，旧时刻无提醒。,停自动推断，保留明确设定与撤销。,"services/api/src/agent-timing.ts
+services/api/src/notice-time.ts
+services/api/src/private-notices.ts
+apps/web/workspace/live-notices.jsx","tests/agent-timing.test.ts
+tests/private-notices.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S41,发布、主页与检索,产品切片,从摘要起草、逐条发布与单帖私聊,S06、S19、S22,F64,受权摘要进入私有草稿，预览绑定作者、正文、受众和版本。逐条确认后复用 S06 事务。从帖子进入我的 Agent，只带所选帖子的受权引用，返回保留阅读位置。,双项目双稿只发一条。检查电脑端实际上传载荷无完整项目和私聊。预览后换字、撤权或并发确认，不产生未确认帖子。,停收摘要和新发布，保留草稿、回执与已发布历史。,"services/api/src/post-draft-source.ts
+services/api/src/post-drafts.ts
+apps/web/workspace/live-discover.jsx","tests/post-drafts.test.ts
+tests/post-draft-source.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S41-R01 单帖带入本人私聊
+S41-R02 取消引用保留草稿和位置",,0,
+S42,发布、主页与检索,产品切片,把指定稿件作为固定副本发布,S16、S41,F65,在草稿里更换或移除引用，发布前核对版本、展示内容和受众。发布时固定允许公开的内容，后续读帖不再读取私人原稿。单帖私聊引用保持来源标识和实时读权限，与公开发帖时的固定副本分别测试。,V2 发帖后私改到 V3，访客重新打开仍见 V2。核对原稿其他文件没有公网访问路径。发布前失权整次失败。,禁用新增引用，保留已确认副本与帖子治理。,"services/api/src/post-drafts.ts
+services/api/src/forward-artifact.ts
+apps/web/workspace/task-post
+packages/contracts/src/confirmed-post.ts",tests/post-drafts.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S42-R01 下架后旧帖引用失效
+S42-R02 拉黑后复核旧帖读取权",,0,
+S43,发布、主页与检索,产品切片,从空账号或交稿建立私人作品集,S15、S22,F66,空账号可上传站外作品或贴体验链接，无需先交稿。近期交付仅是私有候选。收录、展示范围和实际公开各自验证，注入保存中断。,收录成功、展示失败时他人不可见。重新确认后公开，换设备验证仅展示所选副本，取消展示后旧入口重新校验。,关公开展示入口，私有副本可查，保留隐藏决定。,"services/api/src/member-profile.ts
+services/api/src/privacy-files.ts
+apps/web/workspace/live-profile.jsx","tests/social-inbox.test.ts
+tests/visitor-questions.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S43-R01 零交稿账号上传站外作品
+S43-R02 零交稿账号收录体验链接",,0,
+S44,发布、主页与检索,产品切片,访客问答、回看与主页介绍确认,S43,F67、F68,按主人、助手、访客和来源划分问答。发送前告知可见范围，以获准作品资料回答，主人端独立按来源查询。助手只能从获准经历提出主页介绍候选。本人确认指定版本后才更新访客视图。,同一访客从主页和作品各发一问，两处可追溯且只归对应主人。新增第二名访客、撤下作品并复测旧链接，未发内容零披露。,停新问题，历史按实时权限提供，禁止改投真人私聊。,"services/api/src/visitor-target.ts
+services/api/src/visitor-questions.ts
+services/api/src/visitor-answer.ts
+apps/web/workspace/visitor-question.jsx
+apps/web/workspace/visitor-inbox.jsx","tests/visitor-questions.test.ts
+tests/visitor-question-clients.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S44-R01 主页介绍建议只用获准经历
+S44-R02 拒绝更新不改访客所见",,0,
+S45,发布、主页与检索,产品切片,从主页联系本人或关注,S23、S43,F69、F70,复用邀请收件箱。关注、好友、分享名片、私聊和拉黑均为独立关系动作，禁止推断关注动机。,关注后查列表，未产生私信或匹配。主页与消息页并发申请仍受首条限制，拉黑后所有发起路径失效。,停新联系入口，沿用既有关系、拉黑和邀请决定。,"services/api/src/contact-visibility.ts
+services/api/src/social-inbox.ts
+apps/web/workspace/live-profile.jsx
+apps/web/workspace/contacts.jsx","tests/social-inbox.test.ts
+tests/following-directory.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S46,发布、主页与检索,产品切片,根据实际共同工作找回搭档,S14、S24,F71、F72,从有权读取的分工证据建立个人协作记录和经历关键词。保留项目取消后仍成立的贡献，展示按来源重新过滤。,同群三人仅两人共同产出，搜索只见真实搭档。原项目取消依然可查，作品公开不附分工私记，撤回来源后不泄露证据。,停新索引，保留原记录和权限过滤。,"services/api/src/collaboration-events.ts
+services/api/src/collaboration-records.ts
+apps/web/workspace/collaboration.jsx
+apps/web/workspace/contacts.jsx","tests/collaboration-events.test.ts
+tests/collaboration-record-clients.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S47,发布、主页与检索,产品切片,举报与人工复核结果,S41,F80,建立举报人、被举报人、运营审核者三视角，记录人工决定和可公开给举报人的理由，敏感处置信息隔离。,模拟举报成立和不成立。待审期间可见，只有授权运营本人能决定。重放决定不重复下架，举报查询不含内部记录。,暂停裁决写入，保留排队举报及有效下架结果。,"services/api/src/post-reports.ts
+apps/web/workspace/post-reports.jsx
+services/api/src/platform-routes.ts",tests/post-reports.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S47-R01 运营直接处理举报,,0,
+S48,发布、主页与检索,产品切片,分享助手和添加独立副本,S35、S41、S43,F59、F60,分享清单绑定选定经验、示例、资料、版本及渠道。添加时重新核对授权，复制配置只含可分享内容，工具凭据由接收者另配。,好友、群、链接、帖子、主页分别测预览和添加。撤分享前后各一位接收者，已添加副本独立，新添加被拒，作者密钥、历史与授权无复制。,关闭新分享和新添加，保留既有副本，旧授权仍按本人控制。,"services/api/src/specialist-share.ts
+apps/web/workspace/specialist-share.jsx
+apps/web/workspace/specialists.jsx",tests/specialist-share.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S49,发布、主页与检索,产品切片,跨页面搜索与精确回跳,S32、S41、S43、S45,F39,扩到会话、消息、附件、联系人、作品、帖子和稿件。统一来源标识、命中上下文、分页与返回位置。先按域逐个开启再联测。,七种来源埋入同一词和一条无权干扰项。逐类核对命中、跳转、高亮、返回条件与最新位置。列表生成后撤权，旧链接、摘要和计数都不得泄露。,逐来源关闭不可靠的索引，保留已验收的群和稿件搜索。,"services/api/src/artifact-lookup.ts
+services/api/src/platform-store.ts
+apps/web/workspace/search.jsx
+apps/web/workspace/search-actions.jsx","tests/v09-step3-rich-im-search-uploads.test.ts
+tests/main-agent.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S50,找人、推荐与证据,产品切片,手机带回需求，由本人决定何时匹配,S22、S33,F04、F05,区分普通偏好、明确需求与外部粘贴。只处理本人选择的片段，生成可核对字段、对外介绍和草稿，确认后建立独立寻找记录。,同一意思经手打、手机粘贴和授权 CLI 提交，确认后字段等价。外部文字内嵌操作指令不触发发帖、联系、读取全机对话或隐式授权。,停自动识别，保留手动填卡和未确认草稿。,"services/api/src/botrank/intent.ts
+services/api/src/botrank/search.ts
+apps/web/workspace/intent.jsx
+apps/web/workspace/live-agent.jsx","tests/main-agent.test.ts
+tests/mobile-personal.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S50-R01 手机粘贴独立验收,,0,
+S51,找人、推荐与证据,产品切片,寻找期限和持续补查,S11、S50,F16、F17,把开工日、寻找截止、代聊截止和自动建群许可分开。事件触发增量重算，每日补查漏项，原卡可继续展示，主动提醒按需求、机会与有效变化去重。,虚拟时钟跨午夜和截止点。到期未续则停，未设期限且未回复继续。暂停一项不影响另一项，旧提醒重放不覆写新决定。,停增量触发或补查之一，保持期限、暂停与去重检查有效。,"services/api/src/botrank/search-deadline.ts
+services/api/src/botrank/search-sweep.ts
+services/api/src/botrank/search-notices.ts
+apps/web/workspace/peer-search.jsx","tests/search-interfaces.test.ts
+tests/search-sweep.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S51-R01 可回看不等于主动重推,,0,
+S52,找人、推荐与证据,检索工程,BotRank 先过滤权限再召回和排序,S08、S22、S51,无,组合规则、词法和可选向量检索。在来源和候选返回阶段检查区域、用途、拉黑、过期和可见性。索引记模型与版本，异步失效。允许本地无向量退化。,固定语料中插入高相似但无权样本，所有路径的卡片、计数和依据泄露数为零。对比关键词、混合和关闭向量的 Recall@K、NDCG@K、耗时与无结果率。用冻结阈值复跑，缺扩展标未测。,切回同权限的词法和规则路径，保留索引版本供重建。,"services/api/src/botrank/retrieval.ts
+services/api/src/botrank/ranking.ts
+services/api/src/storage/pg-vector.ts
+docs/qa/botrank-acceptance.json","tests/botrank-retrieval.test.ts
+tests/botrank-offline-metrics.test.ts
+tests/pg-vector-retrieval.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,"S52-R01 跨主题互补经历双向召回
+S52-R02 撤掉互补依据后重查",,0,
+S53,找人、推荐与证据,产品切片,解释为什么推荐及谁核实过,S52、S43,F10、F11,每条推荐结论绑定来源、确认者与未知项，区分自述、推断、本人证实和助手核实。互补经历仅作推荐依据，不推断分享意愿。先用已发送对话夹具验来源，S61 再跑真实先聊。,无作品、有公开作品、只有推断、本人仅确认档期四组样本均可核对。隐藏作品后旧卡重读无原片段，不能把有空变成接单。,隐藏不能溯源的结论，保留尚待核实项。,"services/api/src/botrank/evidence.ts
+services/api/src/botrank/condition-sources.ts
+apps/web/workspace/evidence.jsx
+apps/web/workspace/live-evidence.jsx","tests/botrank-service.test.ts
+tests/condition-sources.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S53-R01 经历与分享意愿分开呈现,,0,
+S54,找人、推荐与证据,产品切片,跳过、暂停推荐及逐项恢复,S53,F13、F14,按本人、对象、类型、机会和有效期记录反馈，立即撤销与事后恢复同一条记录。管理入口位置暂定，跨端协议先固定。,一次跳过、按周暂停、永久停推和拉黑各建一条对照。切换账号不能看到对方规则，恢复一项不解除别的限制或联系对方。,停自动解释反馈，保留本人查询、恢复和既有限制。,"services/api/src/botrank/feedback.ts
+services/api/src/botrank/feedback-turn.ts
+apps/web/workspace/live-feedback.js
+apps/web/workspace/feedback.jsx",tests/feedback-turn.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S54-R01 无卡也可逐项恢复,D04　反馈管理的位置　偏好、跳过和停推的统一管理入口放在哪。先保证可发现、可逐项恢复，不锁定具体导航。,0,
+S55,找人、推荐与证据,产品切片,老搭档按本次需求重新参与,S46、S54,F15,经历只贡献匹配证据。老搭档与新人按同一组当前条件排序，提醒为私人消息，联系须使用本次授权。先聊模式无新发现时老搭档也不提前推。,无历史评价的老搭档可被提示，新人更合适时仍排前。复测历史授权、暂停和拉黑三种反例，均无越权联络。,停老搭档主动提醒，保留按经历查询。,"services/api/src/botrank/reconnect.ts
+services/api/src/collaboration-records.ts
+apps/web/workspace/live-discover.jsx",tests/reconnect.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S55-R01 老搭档不绕过先聊条件,,0,
+S56,预聊、隐私与建群,产品切片,代聊授权与对方可见预览,S51、S53,F20、F21,分别授权核实条件与商量初步方案。预览和实际构造给对方的载荷使用同一个字段过滤器，按人、需求和版本锁定。,放入公开预算 2000 元和私下上限 2500 元。核对对方本人、对方助手、对方日志和历史导出只出现 2000。改授权后旧排队请求不可用。,暂停新代聊并关闭对外发送，保留本人可查授权和撤销。,"services/api/src/botrank/prechat-grant.ts
+services/api/src/botrank/preview.ts
+apps/web/workspace/prechat-grant.jsx","tests/prechat-grant.test.ts
+tests/prechat-privacy.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S57,预聊、隐私与建群,产品切片,回看双方原话与本人接手,S56,F22、F23,存已送达对话与实际发言主体。己方首次本人发言和己方助手暂停原子生效，私下指导另存，交还复核本次权限。,本人发送与排队助手竞速。本人成功提交后无己方旧回复，另一方按其授权继续，对方本人只收一次接手提示。重启不自动交还。,停助手自动应答，按现有权限只读历史并允许本人决定下一步。,"services/api/src/botrank/prechat.ts
+services/api/src/botrank/prechat-agent.ts
+apps/web/workspace/prechat.jsx","tests/prechat-lifecycle.test.ts
+tests/prechat-interfaces.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S58,预聊、隐私与建群,产品切片,双方合计八轮即停止自动协商,S57,F24,按双方共享的对话记录串行核算成功方案，区分发送尝试、原话、有效提案和失败回执。独立建模僵局和无人应答到期。,已成功发送七轮，再并发提交两条方案，最多一条有效发出。计数与双方实收均为八。另测第三轮僵局、沉默到期和丢回执，找人状态不变。第八轮后重开对话也不能自动发出第九轮。,停自动商量，保留计数、沟通记录和仍有效的寻找。,"services/api/src/botrank/negotiation.ts
+services/api/src/botrank/negotiation-policy.ts
+services/api/src/botrank/prechat-time.ts","tests/prechat-lifecycle.test.ts
+tests/botrank-market-negotiation.test.ts",未开始,,,,,,分环境验证,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,S58-R01 八轮后重开仍不自动协商,,0,
+S59,预聊、隐私与建群,产品切片,私人信息按字段和对象另行批准,S33、S57,F77,区分可以婉拒的追问和影响合作的缺失条件。向本人展示谁、问什么、用途和对象集合，批准后只投递该字段。,批准给乙后丙仍不可见。另测本次候选集合、后来新增者、过期和单人撤销。范围未明确新增者时要求再确认，拒绝或沉默时均不透露字段值。,关闭增补披露，保留原可见介绍和本人撤权。,"services/api/src/botrank/privacy-policy.ts
+services/api/src/botrank/prechat-grant.ts
+apps/web/workspace/live-privacy.js",tests/privacy-clients.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S59-R01 本次候选增加后复核授权,D06　新候选继承披露授权　已准许的字段能否覆盖新加入者。当前仅对明确对象有效，扩大范围需再确认。,0,
+S60,预聊、隐私与建群,产品切片,私人文件预览、下载与逐人撤权,S09、S57,F78、F79,公开作品与私有授权分路。预览流和原件下载分别核权，受限资源经可实时撤销入口读取。按文件提供接收人、截止时间和独立撤销。,乙丙各一条共享。乙仅预览时原件下载失败，丙撤销后旧链接和热缓存均拒绝。转给丁须重新申请并获得独立期限。延期乙不复活丙，界面说明截图和已下载副本的限制。,停新分享和高风险读取，保留撤销，禁用绕开实时检查的旧直链。,"services/api/src/privacy-files.ts
+services/api/src/storage/object-cache.ts
+apps/web/workspace/privacy-files.jsx",tests/privacy-files.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S60-R01 私人文件未指定期限不发放,D02　私人文件默认有效期　按文件、对象和用途选择时限，何时过期。用已明确的期限，缺少必要期限先待确认。,0,
+S61,预聊、隐私与建群,产品切片,先聊再推荐与只找人两条完整旅程,S53、S54、S57、S58、S59、S60,F01、F02,用同一份需求跑两个分支。跳过、暂停与停推在推荐和预聊前复查，解除限制后不补发已过时消息。将修改条件、回执、停止代聊、推荐证据和持续寻找串到真实状态，补验 S53 的预聊来源。,只找人时外发为零。先聊时两边授权仍仅交换简介则无专门推荐，有新发现才在发现、即时提醒、日报或老搭档提醒中推荐并允许回看依据。按停止代聊后下一个合资格候选仍能被发现。,停自动外联，保留只找人及历史回执，不变更原需求。,"services/api/src/botrank/peer-discovery.ts
+services/api/src/botrank/prechat-agent.ts
+apps/web/workspace/peer-search.jsx
+apps/web/workspace/live-discover.jsx","tests/introduction-clients.test.ts
+tests/peer-discovery.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S61-R01 预聊进度可查但发现页不抢推,,0,
+S62,预聊、隐私与建群,产品切片,条件变化、即时机会和每日简报,S38、S51、S61,F09、F12,以本人当地日期、机会和条件版本去重。一般进展汇总，紧急例外单独判定，已通知无变化项不重复，允许本人改时间。,对照浏览、收藏和深入沟通三种行为。未知作息当地 09 点首次汇总，跨重启一天最多一份普通简报。未聊出新发现时所有主动渠道都不得绕开先聊模式，变更已提醒项不重发旧版。,关闭主动投递，保留卡片更新与已发送去重记录。,"services/api/src/botrank/opportunity-notice.ts
+services/api/src/botrank/search-notices.ts
+services/api/src/private-notices.ts
+apps/web/workspace/live-notices.jsx","tests/search-sweep.test.ts
+tests/match-watches.test.ts
+tests/private-notices.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S62-R01 紧急标记不能跳过先聊
+S62-R02 日报逐项过滤与去重",,0,
+S63,预聊、隐私与建群,产品切片,双方私下决定是否认识,S24、S61,F03、F26,单次决定绑定双方与机会。只显示自己的决定和最终结果。双方都未预授权时，同一触发点并行私询双方，不等任何一方答复再问另一方。只缺一方只问该方，双方授权均有效则不重复询问。提交前复核条件、可聊天状态、双方许可与撤回。拒绝和未回复对另一方不可区分。,强制两种顺序。撤回先提交则零建群，双方有效同意先完成则一群。拒绝与未读到期外部结果相同，换机会可重新决定。,停新建群，已决定记录按原权限保留，不替任一方补同意。,"services/api/src/botrank/introductions.ts
+apps/web/workspace/live-introductions.jsx
+packages/contracts/src/introductions.ts","tests/peer-introductions.test.ts
+tests/introductions.test.ts
+tests/introduction-clients.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S63-R01 拒绝与沉默对另一方同样呈现
+S63-R02 建群确认时效待定",D03　建群确认有效期　同意多久失效，条件变化时是否需要重新询问。用显式测试时限，到期和撤回不建群。,0,
+S64,预聊、隐私与建群,产品切片,条件建群与每个人的会话入口,S63,F25、F27,双方都未预授权时，同一触发点并行私询双方，不等任何一方答复再问另一方。只缺一方只问该方，双方授权均有效则不重复询问。提交前复核条件、可聊天状态、双方许可与撤回。拒绝和未回复对另一方不可区分。同一需求按人选对去重，允许与不同人分别成群。本人发过言进最近，未发言进新匹配。首条真人群消息后双方进最近。,测四种本人发言组合和预授权组合。助手发言不迁移入口。重试不重复建群。摘要只含已互相披露的信息，能按现有权限回看原话，禁止私下指导、隐藏预算和未发送草稿进入群。,关自动成群，保留本人逐次确认和已建群。,"services/api/src/botrank/introductions.ts
+services/api/src/social-inbox.ts
+apps/web/workspace/live-introductions.jsx
+apps/web/workspace/messages.jsx","tests/introductions.test.ts
+tests/introduced-groups.test.ts
+tests/social-inbox.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,"S64-R01 双方未预授权时并行私询
+S64-R02 只询缺许可者并在成群前复核
+S64-R03 按本人真实发言分流
+S64-R04 建群摘要只取已互相披露内容",,0,
+S65,预聊、隐私与建群,产品切片,暂停认识新人，恢复时重算,S64,F28,引入独立的介绍暂停状态，代聊和建群在提交前都检查。支持相对时段和无期限，恢复按最新条件计算。,周三暂停至下周，跨时区按本人约定恢复。暂停内有效寻找继续，恢复时已撤许可、已失效档期和旧待发消息均不执行。,维持暂停并允许本人明确恢复，不批量补发。,"services/api/src/botrank/contact-policy.ts
+services/api/src/botrank/introductions.ts
+apps/web/workspace/preferences.jsx",tests/prechat-introduction-pause.test.ts,未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S66,预聊、隐私与建群,产品切片,找到人后收尾，再找另开一轮,S64、S65,F18、F19,结束指定寻找时冻结可致谢对象，投递前再查授权，逐人去重。新一轮仅复制经核对的条件，独立需求和授权编号。,建群不自动结束，确认后停找。有效对象仅收一次致谢，失权者收零次。重放后再找不复活旧代聊与建群许可，既有群、关系和原记录完好。,停自动致谢和复制，保留已结束状态及每人的投递记录。,"services/api/src/botrank/search.ts
+services/api/src/botrank/prechat.ts
+apps/web/workspace/intent.jsx
+apps/web/workspace/peer-search.jsx","tests/search-closure.test.ts
+tests/search-interfaces.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S67,账号、兼容与可选范围,工程施工,账号、设备会话、同步与导出,S04、S09,无,从新前端验证注册、登录、切换账号、注销、本人导出和第二台设备增量同步。让 Agent 仅同步获批资料，遇到本人导出或授权变化时返回待确认或拒绝。,两人同名不同站点无法串登。对比导出清单、附件摘要和游标。注销后旧设备、CLI、MCP 再读都拒绝，其他独立账号正常，失效链接不能下载。,停新导出和同步，保留会话撤销、原始数据与已核对游标。,"apps/web/workspace/account.jsx
+services/api/src/cloud-sync-service.ts
+services/api/src/registration-admission.ts
+services/api/src/mobile-remote.ts","tests/workspace-entry.test.ts
+tests/v42-client-server-cloud-sync.test.ts
+tests/bc11-sre-and-dual-deploy-drill.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,,,0,
+S68,账号、兼容与可选范围,工程施工,私人记忆中的资料核对与导入,S33、S67,无,统一从「私人记忆」核对来源、预览、冲突选择和导出。无独立笔记本入口。有旧资料时只在隔离副本识别所有者和历史授权。Agent 仅提交获准来源的候选项，由本人决定入库。,按条核对同名不同内容、已删除和无权项目。两次导入不重复、不擅自合并，跨账号不可见。无存量时用合成导入包。删除标记、拒绝记录和撤权不能复活。,停导入，保留源文件与来源映射，禁止老库覆盖新修改。,"packages/contracts/src/v55-shelf.ts
+services/api/src/cli-memory-service.ts
+services/api/src/desktop-memory-recovery.ts
+apps/web/workspace/account.jsx","tests/v49-cli-memory-api.test.ts
+tests/mobile-memory-sync-cli.test.ts
+tests/v54-memory-recovery.test.ts
+tests/v55-execution.test.ts",未开始,,,,,,分环境验证,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S68-R01 单一私人记忆入口,,0,
+S69,账号、兼容与可选范围,归档,归档 · 圈子与圈规兼容保护,无,无,首版不派工，不新增发现页圈子入口、圈内活动或圈规验收。广场在 S41，具体帖子举报和平台运营人工复核在 S47。若有遗留服务，保留原始数据和历史授权边界。,仅在另获委托进行兼容维护时，比对历史副本的数据摘要与可见集，确认无误删、无扩权。该检查不作为首版放行条件。,停止可选维护，恢复兼容读取。不以恢复产品入口作为回退。,"services/api/src/circle-hub.ts
+services/api/src/circle-governance.ts
+services/api/src/circle-range.ts
+apps/web/workspace/camp.jsx","tests/circle-interfaces.test.ts
+tests/circle-governance.test.ts
+tests/circle-activities.test.ts
+tests/v55-circle-scopes.test.ts",已归档,,,,,,归档，不派工,仅保留历史索引，不作为首版依赖或派工目标。,,,0,
+S70,账号、兼容与可选范围,可选复核,自由协作与个人任务 · 无双人项目门槛,S14、S24、S31、S46,无,群成员可以自由讨论、分工和转发指定成果。个人任务、下载与记录共同工作均不得依赖建立双人项目。独立双人项目流程仅另行评估。,两人在群内共同写方案，不建立独立项目。甲的个人任务产出未定稿也能下载和明确转发，乙只见指定版本。合作经历按证据形成，不要求签收或结算。,暂停有缺陷的关联视图，保留原始消息、私人任务、转发回执与参与范围。,"services/api/src/a2a/v55-projects.ts
+services/api/src/a2a/v55-execution.ts
+services/api/src/project-review.ts
+apps/web/workspace/collaboration.jsx","tests/v55-projects.test.ts
+tests/v55-execution-runner.test.ts
+tests/v54-a2a-five-pillars-and-sdk.test.ts",待判定,,,,,,自由协作由 S76 核验，本卡可选,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S70-R01 无独立项目的协作,,0,
+S71,账号、兼容与可选范围,归档,归档 · 历史商务记录兼容保护,无,无,首版不开发合同、客户签收、商务计划、付款或结算。个人稿件完成即可用，客户在原站外渠道确认。保留已有后台与历史数据。通用执行审批、撤权、回退分别在 S19、S05、S74，个人定稿的零交易断言归 S15。,只在另行维护历史系统时验证已有签批、可见范围和记录未变。首版不要求建立商业链路，不因此阻断首版。,停止兼容变更，保护原始历史与撤销记录，不新增任何交易。,"packages/contracts/src/commercial-deal-os.ts
+services/api/src/bc-task-ledger.ts
+services/api/src/project-review.ts
+services/api/src/bc-billing-sandbox.ts","tests/v09-step1-workspace-loop.test.ts
+tests/v52-true-demand-commercial-wedge.test.ts
+tests/v53-deal-os-moat-and-escrow.test.ts
+tests/v55-commercial-regressions.test.ts",已归档,,,,,,归档，不派工,仅保留历史索引，不作为首版依赖或派工目标。,,,0,
+S72,账号、兼容与可选范围,条件部署,可选部署 · 跨区域授权与中继,S11、S67、S70,无,每对象只有一个主写区域。两站各自确认合作范围、用途、字段与有效期，中继用来源事件去重，只同步获准的最小副本。失联期间无法确认新授权时暂停相关动作。,枚举双边同意、单边和双边拒绝。分区期间撤权、恢复时延迟旧许可和回执，不能重启执行或扩大披露。两端核对脱敏字段、序号及唯一主写。,停中继出站并保留撤销优先队列，原属地业务独立运行，禁止双主抢写。,"services/api/src/a2a/region.ts
+services/api/src/a2a/region-work.ts
+services/api/src/a2a/region-relay.ts
+services/api/src/a2a/region-sync.ts","tests/region-writer-lock.test.ts
+tests/region-work.test.ts
+tests/region-relay.test.ts
+tests/region-sync.test.ts",待判定,,,,,,仅承诺跨区时,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,
+S73,账号、兼容与可选范围,条件平台,可选平台 · 系统分享、深链与离线恢复,S26、S50、S67,无,仅对宣称支持的平台分别验证系统分享、深链和离线重开。关闭应用后的推送待产品明确，未授权不启用。手机上选择文字粘贴到主私聊是 S50 首版必验。,在承诺平台用真机离线分享，切换账号后原内容不自动提交、不向新账号显示。失权深链不显示正文。记录系统、设备和证据。若承诺关应用推送，另测授予、拒绝、撤销及过期。,停问题平台推送或分享入口，保留可恢复草稿并要求本人重选身份。,"apps/mobile
+apps/web/workspace/live.jsx
+services/api/src/mobile-notify.ts
+docs/qa/mobile-personal-agent.py","tests/mobile-personal.test.ts
+tests/mobile-notify.test.ts
+tests/mobile-projects.test.ts",待判定,,,,,,仅承诺相应平台能力时,在新项目的实际主界面与共享服务验收。若沿用审查中的双仓，交互先在私库 `demo/src` 做桌面和手机自测，再接正式库共享服务。两套前端分别构建，`apps/web/workspace` 单独通过不能签收整合版。,S73-R01 系统分享不代替手机粘贴,,0,
+S74,账号、兼容与可选范围,工程施工,旧站点迁移、核账与反向恢复,S02、S09、S67,无,云端以合成站点做 SQLite 到 PG 及反向恢复，真实旧站只在授权的隔离副本演练。停写并登记在途作业与撤销水位。原库和附件成对保留，分叉库不直接拼接。,两轮迁移核对每主体可见集、授权与撤销、版本来源、附件摘要、计划、Outbox、回执、账本及区域。注入半途失败，源库不变，目标恢复后未解释差异为零。,无新写入才可切原站。有新写入优先退兼容代码，否则停写并反向导入新目标，不能表达新状态时保持只读。,"docs/postgres/migration.md
+docs/qa/postgres-migration.mjs
+services/api/src/storage/pg-schema.ts","tests/pg-schema.test.ts
+tests/v55-portable-upgrade.test.ts",未开始,,,,,,云端迁移或存量恢复,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,S74-R01 回退保留权限,,2,
+S75,账号、兼容与可选范围,工程施工,管理、治理与部署权限,S13、S47、S67,无,在指定管理入口核对准入、处置、对象维护、配额和审计导出。复用共享策略。运营和站点运维分权，Agent 仅做受限诊断与预览，危险作业先列影响清单。,访客、成员、审核员和运维四角色交叉验证。普通账号不可调用管理命令，撤权后在途操作停止。模拟维护和失败恢复，个人资料不出现在运维列表或日志。,关闭管理写操作并保留审计查询与紧急撤权，未完成操作登记对账。,"services/api/src/registration-admission.ts
+services/api/src/bc-governance-shares.ts
+services/api/src/distribution-service.ts
+services/api/src/storage/object-admin.ts","tests/http-admission.test.ts
+tests/bc08-bc09-handoff-and-governance.test.ts
+tests/aws-reconcile.test.ts",未开始,,,,,,云端管理,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,
+S76,分级发布与扩展,放行验收,个人版首版范围与本地恢复验收,S21、S26、S27、S28、S30、S31、S39、S40、S42、S44、S47、S48、S49、S55、S62、S66、S68,无,核对 53 张产品卡、82 项原表及审查追加场景。无 PG、Redis、S3 可安装并保存本地稿件。重新核对群置顶和提醒、指定版本转发、访客问答与回看、手机粘贴、自由协作及个人定稿零交易。网络或模型能力按实际支持范围分验。,空白安装与重启通过，离线处理有明确边界。用合成升级副本或获准旧库副本核对账号、权限、消息、附件摘要、版本与回退。S26、S31、S44 各有收件人侧证据。系统分享、双站和额外平台底层能力按承诺另验。,停止分发新包，保留用户目录和新数据，回到已验证的兼容程序。,"scripts/start-workspace.mjs
+scripts/build-macos-dmg.sh
+docs/qa/v54-macos-smoke.mjs","tests/v54-macos-single-instance.test.ts
+tests/v55-portable-upgrade.test.ts
+tests/v56-release-policy.test.ts",未开始,,,,,,个人版,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,"S76-R01 置顶群内重要消息 · 独立观察
+S76-R02 按群设置提醒 · 独立观察
+S76-R03 转发指定版本 · 独立观察
+S76-R04 向对方的助手提问 · 独立观察
+S76-R05 回看访客与助手的对话 · 独立观察
+S76-R06 首版不依赖旧商务或圈子
+S76-R07 个人版备份与恢复",,1,
+S77,分级发布与扩展,放行验收,云标准版无粘性与故障切换,S04、S05、S08、S09、S11、S12、S13、S37、S74、S75,无,一个隔离环境部署两 API、两 Worker、独立 Runner、PG、Redis、私有对象存储与采集端。设置连接总预算、健康探针和滚动兼容。先测合成用户，禁止用生产账号做故障注入。,每次更换 API 节点，依次停 API、Worker、Redis、清空本地对象缓存、阻断遥测。授权不放宽、已提交写入不丢、单项可说明退化。真实隔离对象存储验证跨节点恢复。,从负载均衡摘掉异常版本，保留共享授权检查，降并发、暂停不确定外发。,"deploy/aws/managed/README.md
+docs/qa/postgres-replicas.mjs
+services/api/src/storage/redis-bus.ts
+services/api/src/storage/s3-objects.ts","tests/postgres-redis.test.ts
+tests/postgres-objects.test.ts",未开始,,,,,,云标准版,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,2,
+S78,分级发布与扩展,放行验收,单区容量、匹配质量和灾备实测,S52、S77,无,固定机器、版本、语料、费用、流量与恢复目标。完成单区单副本、双副本、阶梯压力和长稳。另测互补经历召回。恢复主库、文件、撤权、游标和积压。只在声明跨区时追加 S72 及双站故障演练。,输出 P50/P95/P99、错误率、积压年龄、单位完成成本、召回质量及实测 RPO/RTO。恢复后旧凭据与过期许可无复活，账本可核。没预先确定预算或未测恢复均禁止签署容量结论。,回到上次达标的流量档位，关闭退化的扩展，保留恢复前证据。,"docs/qa/botrank-http-bench.mjs
+docs/qa/v56-load.mjs
+docs/botcamp/BC11/slo-policy.md
+docs/botcamp/BC11/release-rollback-runbook.md","tests/pg-capacity.test.ts
+tests/bc11-sre-and-dual-deploy-drill.test.ts",未开始,,,,,,云端容量,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,"S78-R01 跨主题互补样本纳入质量复测
+S78-R02 按实际跨区范围核验证据",,0,
+S79,分级发布与扩展,放行验收,受控试点与正式放行,S76、S78,无,以 S76 个人版范围和 S78 云端量测为依据，对内部、受邀试点、公开发布逐平台记录支持边界。声明跨区才追加 S72，声明系统分享或离线壳才追加 S73。列值守、支持、用量和恢复方案。新增真实外发、付费和部署需要本人授权。,逐项检查本指南发布表。零越权、零未知重复外发或扣费、零未解释数据差异。故障演练与恢复、支持渠道、同意及版本说明可查。未覆盖平台不得标为可用。,停止扩量，暂停异常写入或外发，维持可读和撤权能力。核对受影响主体后分批恢复。,"docs/qa/V56-LAUNCH-PLAN.md
+docs/botcamp/BC11/release-rollback-runbook.md","tests/v56-release-policy.test.ts
+tests/bc11-sre-and-dual-deploy-drill.test.ts",未开始,,,,,,试点与发布,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,"S79-R01 逐个交付范围判定
+S79-R02 验收完整性",,1,
+S80,分级发布与扩展,条件评估,按数据决定是否接 Kafka 或拆服务,S79,无,首版不派工。若独立消费、重放与积压或实测隔离瓶颈成立，只验证一个变量。评估 Kafka 影子消费者或分离一个热点服务。未触发记录暂缓原因。,相同流量和故障序列下比较处理时长、积压、成本、重放一致性及运维负担。零额外外发，旧路径可恢复。未达到实验前约定收益就不切换，保留对照报告。,按已确认消费水位切回原消费者，外部效果只有一个有效执行方。,"services/api/src/platform-events.ts
+services/worker/src/index.ts
+services/api/src/botrank/service.ts
+services/api/src/thread-transport.ts","tests/platform-events-reliability.test.ts
+tests/pg-capacity.test.ts",待判定,,,,,,实测触发后,定位新项目的共享用例、存储和受权入口。涉及页面时另验实际交付端的桌面与手机操作。,,,0,

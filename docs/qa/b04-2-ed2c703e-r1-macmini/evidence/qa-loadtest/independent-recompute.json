@@ -1,0 +1,27 @@
+{
+  "ledgerLines": 37882,
+  "checked": 37882,
+  "continuesInDb": 37882,
+  "missing": 0,
+  "shaMismatch": 0,
+  "baseMismatch": 0,
+  "receiptMismatch": 0,
+  "byStage": {
+    "warmup": 1439,
+    "c50": 8210,
+    "c200": 6628,
+    "c500": 5225,
+    "c1000": 16375,
+    "burst": 4,
+    "post-load": 1
+  },
+  "finalsTotal": 440,
+  "finalsNotV3": 0,
+  "tableCount": 15,
+  "userVersion": 6,
+  "integrity": [
+    {
+      "integrity_check": "ok"
+    }
+  ]
+}

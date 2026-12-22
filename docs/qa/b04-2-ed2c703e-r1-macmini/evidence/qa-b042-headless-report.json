@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-12-21T18:07:41.690Z",
+  "commit": "ed2c703e0c77c6e55f036d225349065657870b11",
+  "total": 4,
+  "passed": 4,
+  "failed": 0,
+  "results": [
+    {
+      "id": "QA-B042-H01",
+      "status": "PASS",
+      "details": {
+        "mcpToolCount": 22,
+        "v6Bytes": 137,
+        "pairsVerified": 4,
+        "outbound": 0
+      }
+    },
+    {
+      "id": "QA-B042-H02",
+      "status": "PASS",
+      "details": {
+        "unseenParentHidden": true,
+        "singleSideRevokeBlocked": true,
+        "realExpirySingleSideVerified": true,
+        "assistantSwitchPermanent": true,
+        "logoutBlocked": true
+      }
+    },
+    {
+      "id": "QA-B042-H03",
+      "status": "PASS",
+      "details": {
+        "fault_abort": {
+          "recovered": true
+        },
+        "fault_kill": {
+          "recovered": true
+        },
+        "fault_loss": {
+          "recovered": true
+        },
+        "b03StaleStatusConsistency": {
+          "reviseError": "stale",
+          "statusError": "stale",
+          "consistent": true
+        },
+        "b03DualProcessSoak10x": {
+          "roundsPassed": 10,
+          "timeouts": 0
+        }
+      }
+    },
+    {
+      "id": "QA-B042-H04",
+      "status": "PASS",
+      "details": {
+        "parentCommit": "99253dd46f845ede318ad71ec2e33a19adbd8ec7",
+        "ddlFailureRolledBack": true,
+        "continueReadonlySwitchVerified": true,
+        "rollbackBothPathsVerified": true
+      }
+    }
+  ]
+}

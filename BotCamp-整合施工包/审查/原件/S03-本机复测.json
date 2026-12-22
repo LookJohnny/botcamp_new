@@ -1,0 +1,199 @@
+{
+  "review": "BotCamp S03 · 选区改稿隔离复测",
+  "date": "2026-12-21",
+  "repo": "botcamp",
+  "branch": "codex/product-v2",
+  "commit": "52e069f006b878e81e38ee77e99f1702eab0965c",
+  "runtime": "Node 24.22.3 · Vitest 5.1.2",
+  "baseline": {
+    "passed": 17,
+    "failed": 0,
+    "files": [
+      "tests/draft-versions.test.ts",
+      "tests/agent-timeline-clients.test.ts",
+      "tests/bc02-telemetry-contract.test.ts"
+    ]
+  },
+  "environment": "通过 BotCampApiGateway.dispatch 调用本机隔离的 SQLite 服务。各组重新注册测试本人并创建独立私聊任务。内置主助手或固定模型回答，未请求外部模型。关闭并重新打开网关，使用原请求编号和完全相同的请求内容复测。",
+  "setup": "建立五版双文件稿件，第三版同一句两处，选第二处。expected_revision=5，source_revision=3。receipt 只对临时库的改稿成功记录插入模拟一次失败，随后撤去故障。",
+  "interpretation": {
+    "messages": "该任务私聊的消息总数",
+    "receipts": "同一请求编号的最终成功记录数",
+    "correctText": "当前稿是否逐字符等于第三版仅替换第二处后的预期文本",
+    "control": "内置助手，明确给出新句",
+    "tone": "内置助手，这句改得口语一点",
+    "cloudStub": "模拟模型返回固定改写，未检验模型质量",
+    "receipt": "内置助手，明确给出新句，写成功记录时模拟故障",
+    "simulatedCalls": "测试用模拟模型调用次数"
+  },
+  "observations": [
+    {
+      "scenario": "control",
+      "before": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "first": [
+        200,
+        false
+      ],
+      "after": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 1,
+        "correctText": true
+      },
+      "reopened": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 1,
+        "correctText": true
+      },
+      "again": [
+        200,
+        true
+      ],
+      "final": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 1,
+        "correctText": true
+      },
+      "simulatedCalls": 0,
+      "oldDraftsUnchanged": true,
+      "otherFile": "keep 3"
+    },
+    {
+      "scenario": "tone",
+      "before": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "first": [
+        400,
+        "当前助手需要具体的替换文字，请输入「改为『新内容』」。"
+      ],
+      "after": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "reopened": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "again": [
+        400,
+        "当前助手需要具体的替换文字，请输入「改为『新内容』」。"
+      ],
+      "final": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "simulatedCalls": 0,
+      "oldDraftsUnchanged": true,
+      "otherFile": "keep 5"
+    },
+    {
+      "scenario": "receipt",
+      "before": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "first": [
+        "threw",
+        "Error: test_receipt_failure"
+      ],
+      "after": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 0,
+        "correctText": true
+      },
+      "reopened": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 0,
+        "correctText": true
+      },
+      "again": [
+        409,
+        "稿件版本或选区已失效，请重新打开原稿并选中文字。"
+      ],
+      "final": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 0,
+        "correctText": true
+      },
+      "simulatedCalls": 0,
+      "oldDraftsUnchanged": true,
+      "otherFile": "keep 3"
+    },
+    {
+      "scenario": "cloudStub",
+      "before": {
+        "messages": 4,
+        "revision": 5,
+        "source": 4,
+        "receipts": 0,
+        "correctText": false
+      },
+      "first": [
+        200,
+        false
+      ],
+      "after": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 1,
+        "correctText": true
+      },
+      "reopened": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 1,
+        "correctText": true
+      },
+      "again": [
+        200,
+        true
+      ],
+      "final": {
+        "messages": 6,
+        "revision": 6,
+        "source": 3,
+        "receipts": 1,
+        "correctText": true
+      },
+      "simulatedCalls": 1,
+      "oldDraftsUnchanged": true,
+      "otherFile": "keep 3"
+    }
+  ]
+}

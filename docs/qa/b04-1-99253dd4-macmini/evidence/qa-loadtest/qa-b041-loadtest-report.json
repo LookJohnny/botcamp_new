@@ -1,0 +1,810 @@
+{
+  "generatedAt": "2026-12-21T16:48:34.268Z",
+  "commit": "99253dd46f845ede318ad71ec2e33a19adbd8ec7",
+  "seed": 20261222,
+  "baseline": {
+    "tasksPerOwner": 120,
+    "totalTasks": 240,
+    "hotspotTasks": 12,
+    "seedDurationMs": 824,
+    "preLoadGrantsIssued": 99,
+    "beforeCounts": {
+      "approvals": 0,
+      "assistants": 0,
+      "draft_actions": 0,
+      "grants": 0,
+      "identities": 5,
+      "messages": 960,
+      "progress": 960,
+      "receipts": 960,
+      "revision_jobs": 0,
+      "revisions": 0,
+      "sessions": 0,
+      "site": 1,
+      "tasks": 240,
+      "versions": 960
+    }
+  },
+  "connectionPool": {
+    "targetSockets": 1000,
+    "distinctSocketsEstablished": 1000,
+    "preConnectDurationMs": 394,
+    "preConnectErrors": 0,
+    "perStagePreConnect": [
+      {
+        "stage": "warmup",
+        "requested": 20,
+        "added": 20,
+        "ms": 17,
+        "errors": 0
+      },
+      {
+        "stage": "c50",
+        "requested": 30,
+        "added": 30,
+        "ms": 17,
+        "errors": 0
+      },
+      {
+        "stage": "c200",
+        "requested": 150,
+        "added": 150,
+        "ms": 57,
+        "errors": 0
+      },
+      {
+        "stage": "c500",
+        "requested": 300,
+        "added": 300,
+        "ms": 111,
+        "errors": 0
+      },
+      {
+        "stage": "c1000",
+        "requested": 500,
+        "added": 500,
+        "ms": 192,
+        "errors": 0
+      }
+    ]
+  },
+  "totals": {
+    "totalBusinessInitiated": 223459,
+    "totalBusinessCompleted": 223459,
+    "totalUnexpectedOrTimeouts": 0,
+    "committedActionsTotal": 38098,
+    "committedFinalizes": 31778,
+    "committedShortens": 6320
+  },
+  "stages": [
+    {
+      "stage": "c50",
+      "targetClients": 50,
+      "actualActiveClients": 50,
+      "durationSec": 15.02,
+      "peakActualInFlight": 50,
+      "peakClientQueued": 50,
+      "distinctSocketsUsed": 50,
+      "totalInitiated": 39992,
+      "totalCompleted": 39992,
+      "throughputRps": 2662.58,
+      "allP50Ms": 18.15,
+      "allP95Ms": 26.88,
+      "allP99Ms": 40.36,
+      "allMaxMs": 82.55,
+      "expectedRejects": 6879,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 96.2,
+      "peakServerRssMB": 251.17,
+      "byOperation": {
+        "download": {
+          "initiated": 12111,
+          "completed": 12111,
+          "ok": 12111,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.83,
+          "p95Ms": 26.44,
+          "p99Ms": 40.18,
+          "maxMs": 73.61
+        },
+        "read": {
+          "initiated": 7987,
+          "completed": 7987,
+          "ok": 7987,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 18.47,
+          "p95Ms": 27.26,
+          "p99Ms": 40.17,
+          "maxMs": 73.28
+        },
+        "finalize": {
+          "initiated": 8016,
+          "completed": 8016,
+          "ok": 7576,
+          "expectedRejects": 440,
+          "expectedRejectBreakdown": {
+            "finalize_generation_conflict": 440
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 18.34,
+          "p95Ms": 26.91,
+          "p99Ms": 38.81,
+          "maxMs": 58.32
+        },
+        "shorten": {
+          "initiated": 3938,
+          "completed": 3938,
+          "ok": 3457,
+          "expectedRejects": 481,
+          "expectedRejectBreakdown": {
+            "shorten_stale_race": 74,
+            "shorten_exhausted_clarify": 407
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 18.55,
+          "p95Ms": 27.3,
+          "p99Ms": 40.61,
+          "maxMs": 73.58
+        },
+        "replay": {
+          "initiated": 1982,
+          "completed": 1982,
+          "ok": 1982,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.76,
+          "p95Ms": 26.25,
+          "p99Ms": 41.19,
+          "maxMs": 50.27
+        },
+        "conflict": {
+          "initiated": 1944,
+          "completed": 1944,
+          "ok": 0,
+          "expectedRejects": 1944,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 1944
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 18.02,
+          "p95Ms": 27.26,
+          "p99Ms": 42.36,
+          "maxMs": 82.55
+        },
+        "negative": {
+          "initiated": 4014,
+          "completed": 4014,
+          "ok": 0,
+          "expectedRejects": 4014,
+          "expectedRejectBreakdown": {
+            "interrogative_clarify": 708,
+            "wrong_version_reselect": 675,
+            "reader_write_forbidden": 612,
+            "logged_out_unauthenticated": 702,
+            "revoked_grant_forbidden": 658,
+            "cross_owner_forbidden": 659
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.85,
+          "p95Ms": 26.84,
+          "p99Ms": 41.96,
+          "maxMs": 67.23
+        }
+      }
+    },
+    {
+      "stage": "c200",
+      "targetClients": 200,
+      "actualActiveClients": 200,
+      "durationSec": 15.09,
+      "peakActualInFlight": 200,
+      "peakClientQueued": 200,
+      "distinctSocketsUsed": 200,
+      "totalInitiated": 32828,
+      "totalCompleted": 32828,
+      "throughputRps": 2175.48,
+      "allP50Ms": 90.29,
+      "allP95Ms": 107.9,
+      "allP99Ms": 132.6,
+      "allMaxMs": 288.68,
+      "expectedRejects": 7865,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 92,
+      "peakServerRssMB": 261.14,
+      "byOperation": {
+        "download": {
+          "initiated": 9739,
+          "completed": 9739,
+          "ok": 9739,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 89.83,
+          "p95Ms": 107.4,
+          "p99Ms": 128.68,
+          "maxMs": 205.16
+        },
+        "read": {
+          "initiated": 6601,
+          "completed": 6601,
+          "ok": 6601,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 91.1,
+          "p95Ms": 108.66,
+          "p99Ms": 128.6,
+          "maxMs": 221.77
+        },
+        "finalize": {
+          "initiated": 6496,
+          "completed": 6496,
+          "ok": 5396,
+          "expectedRejects": 1100,
+          "expectedRejectBreakdown": {
+            "finalize_generation_conflict": 1100
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.41,
+          "p95Ms": 107.46,
+          "p99Ms": 129.22,
+          "maxMs": 288.68
+        },
+        "shorten": {
+          "initiated": 3347,
+          "completed": 3347,
+          "ok": 1578,
+          "expectedRejects": 1769,
+          "expectedRejectBreakdown": {
+            "shorten_exhausted_clarify": 1645,
+            "shorten_stale_race": 124
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.45,
+          "p95Ms": 108.36,
+          "p99Ms": 178.48,
+          "maxMs": 205.49
+        },
+        "replay": {
+          "initiated": 1649,
+          "completed": 1649,
+          "ok": 1649,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.52,
+          "p95Ms": 108.78,
+          "p99Ms": 132.49,
+          "maxMs": 219.67
+        },
+        "conflict": {
+          "initiated": 1701,
+          "completed": 1701,
+          "ok": 0,
+          "expectedRejects": 1701,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 1701
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.05,
+          "p95Ms": 107.22,
+          "p99Ms": 170.83,
+          "maxMs": 201.39
+        },
+        "negative": {
+          "initiated": 3295,
+          "completed": 3295,
+          "ok": 0,
+          "expectedRejects": 3295,
+          "expectedRejectBreakdown": {
+            "cross_owner_forbidden": 535,
+            "revoked_grant_forbidden": 535,
+            "logged_out_unauthenticated": 555,
+            "interrogative_clarify": 528,
+            "reader_write_forbidden": 561,
+            "wrong_version_reselect": 581
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 89.97,
+          "p95Ms": 107.93,
+          "p99Ms": 164.1,
+          "maxMs": 287.28
+        }
+      }
+    },
+    {
+      "stage": "c500",
+      "targetClients": 500,
+      "actualActiveClients": 500,
+      "durationSec": 15.54,
+      "peakActualInFlight": 500,
+      "peakClientQueued": 500,
+      "distinctSocketsUsed": 500,
+      "totalInitiated": 32305,
+      "totalCompleted": 32305,
+      "throughputRps": 2078.83,
+      "allP50Ms": 234.71,
+      "allP95Ms": 262.76,
+      "allP99Ms": 339.05,
+      "allMaxMs": 574.3,
+      "expectedRejects": 10068,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 96.2,
+      "peakServerRssMB": 263.72,
+      "byOperation": {
+        "download": {
+          "initiated": 9637,
+          "completed": 9637,
+          "ok": 9637,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 234.37,
+          "p95Ms": 262.94,
+          "p99Ms": 340.48,
+          "maxMs": 574.25
+        },
+        "read": {
+          "initiated": 6526,
+          "completed": 6526,
+          "ok": 6526,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 235.58,
+          "p95Ms": 263.33,
+          "p99Ms": 337.17,
+          "maxMs": 503.8
+        },
+        "finalize": {
+          "initiated": 6376,
+          "completed": 6376,
+          "ok": 4277,
+          "expectedRejects": 2099,
+          "expectedRejectBreakdown": {
+            "finalize_generation_conflict": 2099
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 234.74,
+          "p95Ms": 261.53,
+          "p99Ms": 338.35,
+          "maxMs": 463.43
+        },
+        "shorten": {
+          "initiated": 3309,
+          "completed": 3309,
+          "ok": 150,
+          "expectedRejects": 3159,
+          "expectedRejectBreakdown": {
+            "shorten_exhausted_clarify": 3125,
+            "shorten_stale_race": 34
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 235.19,
+          "p95Ms": 263.03,
+          "p99Ms": 342.8,
+          "maxMs": 574.3
+        },
+        "replay": {
+          "initiated": 1647,
+          "completed": 1647,
+          "ok": 1647,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 234.45,
+          "p95Ms": 261.25,
+          "p99Ms": 325.14,
+          "maxMs": 353.63
+        },
+        "conflict": {
+          "initiated": 1560,
+          "completed": 1560,
+          "ok": 0,
+          "expectedRejects": 1560,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 1560
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 234.34,
+          "p95Ms": 263.68,
+          "p99Ms": 338.02,
+          "maxMs": 463.42
+        },
+        "negative": {
+          "initiated": 3250,
+          "completed": 3250,
+          "ok": 0,
+          "expectedRejects": 3250,
+          "expectedRejectBreakdown": {
+            "revoked_grant_forbidden": 526,
+            "logged_out_unauthenticated": 596,
+            "interrogative_clarify": 520,
+            "reader_write_forbidden": 538,
+            "cross_owner_forbidden": 527,
+            "wrong_version_reselect": 543
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 233.71,
+          "p95Ms": 262.75,
+          "p99Ms": 340.89,
+          "maxMs": 574.25
+        }
+      }
+    },
+    {
+      "stage": "c1000",
+      "targetClients": 1000,
+      "actualActiveClients": 1000,
+      "durationSec": 60.56,
+      "peakActualInFlight": 1000,
+      "peakClientQueued": 1000,
+      "distinctSocketsUsed": 1000,
+      "totalInitiated": 118334,
+      "totalCompleted": 118334,
+      "throughputRps": 1954,
+      "allP50Ms": 513.81,
+      "allP95Ms": 575.07,
+      "allP99Ms": 602.18,
+      "allMaxMs": 1136.34,
+      "expectedRejects": 41010,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 100.5,
+      "peakServerRssMB": 275.13,
+      "byOperation": {
+        "download": {
+          "initiated": 35729,
+          "completed": 35729,
+          "ok": 35729,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 513.46,
+          "p95Ms": 575.11,
+          "p99Ms": 601.18,
+          "maxMs": 1090.05
+        },
+        "read": {
+          "initiated": 23400,
+          "completed": 23400,
+          "ok": 23400,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 515.16,
+          "p95Ms": 575.68,
+          "p99Ms": 602.92,
+          "maxMs": 1118.6
+        },
+        "finalize": {
+          "initiated": 23801,
+          "completed": 23801,
+          "ok": 12155,
+          "expectedRejects": 11646,
+          "expectedRejectBreakdown": {
+            "finalize_generation_conflict": 11646
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 513.67,
+          "p95Ms": 574.59,
+          "p99Ms": 602.13,
+          "maxMs": 1038.72
+        },
+        "shorten": {
+          "initiated": 11804,
+          "completed": 11804,
+          "ok": 5,
+          "expectedRejects": 11799,
+          "expectedRejectBreakdown": {
+            "shorten_exhausted_clarify": 11798,
+            "shorten_stale_race": 1
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 513.77,
+          "p95Ms": 575.73,
+          "p99Ms": 603.11,
+          "maxMs": 1058.53
+        },
+        "replay": {
+          "initiated": 6035,
+          "completed": 6035,
+          "ok": 6035,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 512.51,
+          "p95Ms": 575.37,
+          "p99Ms": 606.48,
+          "maxMs": 878.27
+        },
+        "conflict": {
+          "initiated": 5852,
+          "completed": 5852,
+          "ok": 0,
+          "expectedRejects": 5852,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 5852
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 514.07,
+          "p95Ms": 574.6,
+          "p99Ms": 602.05,
+          "maxMs": 1136.34
+        },
+        "negative": {
+          "initiated": 11713,
+          "completed": 11713,
+          "ok": 0,
+          "expectedRejects": 11713,
+          "expectedRejectBreakdown": {
+            "logged_out_unauthenticated": 1879,
+            "reader_write_forbidden": 1908,
+            "revoked_grant_forbidden": 2018,
+            "cross_owner_forbidden": 1987,
+            "interrogative_clarify": 1994,
+            "wrong_version_reselect": 1927
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 513.46,
+          "p95Ms": 573.99,
+          "p99Ms": 601.12,
+          "maxMs": 937.84
+        }
+      }
+    }
+  ],
+  "crossChannelInterleave": [
+    {
+      "stage": "c500",
+      "checks": [
+        {
+          "channel": "cli",
+          "ok": true,
+          "bytes": 454
+        },
+        {
+          "channel": "cli",
+          "ok": true
+        },
+        {
+          "channel": "mcp",
+          "ok": true,
+          "matchedReceipt": true
+        },
+        {
+          "channel": "mcp",
+          "ok": true,
+          "number": 6
+        },
+        {
+          "channel": "cli",
+          "ok": true,
+          "matchedReceipt": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        }
+      ]
+    },
+    {
+      "stage": "c1000",
+      "checks": [
+        {
+          "channel": "cli",
+          "ok": true,
+          "bytes": 454
+        },
+        {
+          "channel": "cli",
+          "ok": true
+        },
+        {
+          "channel": "mcp",
+          "ok": true,
+          "matchedReceipt": true
+        },
+        {
+          "channel": "mcp",
+          "ok": true,
+          "number": 4
+        },
+        {
+          "channel": "cli",
+          "ok": true,
+          "matchedReceipt": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "dualProcessBurst": {
+    "pids": [
+      7350,
+      7352
+    ],
+    "sameKeyFinalize": {
+      "ok": true
+    },
+    "sameKeyDiffTarget": {
+      "ok": true,
+      "winnerNumber": 2,
+      "loserError": "conflict"
+    },
+    "competingFinalize": {
+      "ok": true,
+      "winnerNumber": 1,
+      "loserError": "conflict"
+    },
+    "interleavedFinalizeAndShorten": {
+      "ok": true,
+      "finalizedNumber": 3,
+      "shortenedNumber": 6
+    },
+    "interruptedDownloadRetryAcrossProcesses": {
+      "ok": true
+    }
+  },
+  "recovery": {
+    "drainMs": 0,
+    "postLoadOpsMs": 4.16,
+    "coldChecks": [
+      {
+        "versionsCount": 6,
+        "personalFinal": {
+          "number": 3,
+          "generation": 1
+        },
+        "threeChannelMatch": true,
+        "latestDownloadVerified": true
+      },
+      {
+        "versionsCount": 6,
+        "personalFinal": {
+          "number": 3,
+          "generation": 1
+        },
+        "threeChannelMatch": true,
+        "latestDownloadVerified": true
+      },
+      {
+        "versionsCount": 4,
+        "personalFinal": {
+          "number": 3,
+          "generation": 1
+        },
+        "threeChannelMatch": true,
+        "latestDownloadVerified": true
+      },
+      {
+        "versionsCount": 6,
+        "personalFinal": {
+          "number": 3,
+          "generation": 1
+        },
+        "threeChannelMatch": true,
+        "latestDownloadVerified": true
+      },
+      {
+        "versionsCount": 29,
+        "personalFinal": {
+          "number": 5,
+          "generation": 357
+        },
+        "threeChannelMatch": true,
+        "latestDownloadVerified": true
+      }
+    ]
+  },
+  "reconciliation": {
+    "integrity": "ok",
+    "afterCounts": {
+      "approvals": 51,
+      "assistants": 0,
+      "draft_actions": 38098,
+      "grants": 99,
+      "identities": 5,
+      "messages": 77156,
+      "progress": 7280,
+      "receipts": 39058,
+      "revision_jobs": 0,
+      "revisions": 0,
+      "sessions": 2,
+      "site": 1,
+      "tasks": 240,
+      "versions": 7280
+    },
+    "clientLedgerRows": 38098,
+    "dbActionRows": 38098,
+    "missingInDb": 0,
+    "extraInDb": 0,
+    "fieldMismatches": 0,
+    "versionHashMismatches": 0,
+    "choiceMismatches": 0,
+    "reconciledVersionsCount": 7280,
+    "reconciledChoicesCount": 240,
+    "serverOutboundEvents": 0
+  }
+}

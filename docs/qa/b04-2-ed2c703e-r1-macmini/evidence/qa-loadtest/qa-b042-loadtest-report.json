@@ -1,0 +1,726 @@
+{
+  "generatedAt": "2026-12-21T18:21:03.431Z",
+  "commit": "ed2c703e0c77c6e55f036d225349065657870b11",
+  "seed": 2026122243,
+  "baseline": {
+    "tasksPerOwner": 220,
+    "totalTasks": 440,
+    "scatteredTasks": 384,
+    "hotspotTasks": 12,
+    "warmupIsolatedTasks": 20,
+    "seedDurationMs": 5737,
+    "beforeCounts": {
+      "approvals": 1320,
+      "assistants": 0,
+      "draft_actions": 440,
+      "grants": 1760,
+      "identities": 5,
+      "messages": 2640,
+      "progress": 440,
+      "receipts": 440,
+      "revision_jobs": 0,
+      "revisions": 0,
+      "sessions": 0,
+      "site": 1,
+      "tasks": 440,
+      "versions": 2200
+    }
+  },
+  "connectionPool": {
+    "targetSockets": 1000,
+    "distinctSocketsEstablished": 1000,
+    "preConnectDurationMs": 393,
+    "preConnectErrors": 0,
+    "perStagePreConnect": [
+      {
+        "stage": "warmup",
+        "requested": 20,
+        "added": 20,
+        "ms": 17,
+        "errors": 0
+      },
+      {
+        "stage": "c50",
+        "requested": 30,
+        "added": 30,
+        "ms": 18,
+        "errors": 0
+      },
+      {
+        "stage": "c200",
+        "requested": 150,
+        "added": 150,
+        "ms": 57,
+        "errors": 0
+      },
+      {
+        "stage": "c500",
+        "requested": 300,
+        "added": 300,
+        "ms": 115,
+        "errors": 0
+      },
+      {
+        "stage": "c1000",
+        "requested": 500,
+        "added": 500,
+        "ms": 186,
+        "errors": 0
+      }
+    ]
+  },
+  "totals": {
+    "totalBusinessInitiated": 186965,
+    "totalBusinessCompleted": 186965,
+    "totalUnexpectedOrTimeouts": 0,
+    "committedContinuesTotal": 37882,
+    "defaultCompareVerifiedCount": 34848,
+    "manualCompareVerifiedCount": 28554,
+    "delegatedCompareVerifiedCount": 11358
+  },
+  "stages": [
+    {
+      "stage": "c50",
+      "targetClients": 50,
+      "actualActiveClients": 50,
+      "durationSec": 15.02,
+      "peakActualInFlight": 50,
+      "peakSocketWaitQueue": 0,
+      "distinctSocketsUsed": 50,
+      "totalInitiated": 41284,
+      "totalCompleted": 41284,
+      "throughputRps": 2748.6,
+      "allP50Ms": 17.74,
+      "allP95Ms": 24.75,
+      "allP99Ms": 37.78,
+      "allMaxMs": 82.79,
+      "expectedRejects": 6225,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 89,
+      "peakServerRssMB": 192.77,
+      "byOperation": {
+        "compare": {
+          "initiated": 16521,
+          "completed": 16521,
+          "ok": 16521,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.49,
+          "p95Ms": 24.52,
+          "p99Ms": 37.76,
+          "maxMs": 79.77
+        },
+        "read_choose": {
+          "initiated": 8212,
+          "completed": 8212,
+          "ok": 8212,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.85,
+          "p95Ms": 24.64,
+          "p99Ms": 37.17,
+          "maxMs": 64.91
+        },
+        "continue": {
+          "initiated": 8252,
+          "completed": 8252,
+          "ok": 8210,
+          "expectedRejects": 42,
+          "expectedRejectBreakdown": {
+            "continue_stale_race": 42
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 18.38,
+          "p95Ms": 25.43,
+          "p99Ms": 38.32,
+          "maxMs": 82.79
+        },
+        "replay_conflict": {
+          "initiated": 4128,
+          "completed": 4128,
+          "ok": 2116,
+          "expectedRejects": 2012,
+          "expectedRejectBreakdown": {
+            "explicit_stale_head": 791,
+            "same_key_conflict": 1221
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.45,
+          "p95Ms": 24.53,
+          "p99Ms": 38.22,
+          "maxMs": 61.51
+        },
+        "negative": {
+          "initiated": 4171,
+          "completed": 4171,
+          "ok": 0,
+          "expectedRejects": 4171,
+          "expectedRejectBreakdown": {
+            "single_side_missing_forbidden": 696,
+            "reader_compare_forbidden": 683,
+            "logged_out_unauthenticated": 715,
+            "mismatched_file_reselect": 643,
+            "cross_owner_forbidden": 705,
+            "revoked_left_side_forbidden": 729
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 17.43,
+          "p95Ms": 24.52,
+          "p99Ms": 37.29,
+          "maxMs": 63.56
+        }
+      }
+    },
+    {
+      "stage": "c200",
+      "targetClients": 200,
+      "actualActiveClients": 200,
+      "durationSec": 15.1,
+      "peakActualInFlight": 200,
+      "peakSocketWaitQueue": 0,
+      "distinctSocketsUsed": 200,
+      "totalInitiated": 32830,
+      "totalCompleted": 32830,
+      "throughputRps": 2174.17,
+      "allP50Ms": 90.6,
+      "allP95Ms": 108.45,
+      "allP99Ms": 117.4,
+      "allMaxMs": 230.93,
+      "expectedRejects": 4938,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 85.3,
+      "peakServerRssMB": 201.44,
+      "byOperation": {
+        "compare": {
+          "initiated": 13193,
+          "completed": 13193,
+          "ok": 13193,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.35,
+          "p95Ms": 108.21,
+          "p99Ms": 117.11,
+          "maxMs": 217.89
+        },
+        "read_choose": {
+          "initiated": 6484,
+          "completed": 6484,
+          "ok": 6484,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.84,
+          "p95Ms": 108.87,
+          "p99Ms": 117.43,
+          "maxMs": 230.93
+        },
+        "continue": {
+          "initiated": 6722,
+          "completed": 6722,
+          "ok": 6628,
+          "expectedRejects": 94,
+          "expectedRejectBreakdown": {
+            "continue_stale_race": 94
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 91.21,
+          "p95Ms": 108.78,
+          "p99Ms": 117.49,
+          "maxMs": 217.55
+        },
+        "replay_conflict": {
+          "initiated": 3177,
+          "completed": 3177,
+          "ok": 1587,
+          "expectedRejects": 1590,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 942,
+            "explicit_stale_head": 648
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.37,
+          "p95Ms": 107.94,
+          "p99Ms": 117.46,
+          "maxMs": 208.51
+        },
+        "negative": {
+          "initiated": 3254,
+          "completed": 3254,
+          "ok": 0,
+          "expectedRejects": 3254,
+          "expectedRejectBreakdown": {
+            "revoked_left_side_forbidden": 536,
+            "single_side_missing_forbidden": 517,
+            "reader_compare_forbidden": 567,
+            "mismatched_file_reselect": 543,
+            "logged_out_unauthenticated": 517,
+            "cross_owner_forbidden": 574
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 90.33,
+          "p95Ms": 107.86,
+          "p99Ms": 117.67,
+          "maxMs": 202.57
+        }
+      }
+    },
+    {
+      "stage": "c500",
+      "targetClients": 500,
+      "actualActiveClients": 500,
+      "durationSec": 15.79,
+      "peakActualInFlight": 500,
+      "peakSocketWaitQueue": 0,
+      "distinctSocketsUsed": 500,
+      "totalInitiated": 27185,
+      "totalCompleted": 27185,
+      "throughputRps": 1721.66,
+      "allP50Ms": 273.71,
+      "allP95Ms": 339.64,
+      "allP99Ms": 422.08,
+      "allMaxMs": 840.74,
+      "expectedRejects": 4277,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 87.6,
+      "peakServerRssMB": 267.36,
+      "byOperation": {
+        "compare": {
+          "initiated": 10844,
+          "completed": 10844,
+          "ok": 10844,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 272.66,
+          "p95Ms": 338.06,
+          "p99Ms": 422.1,
+          "maxMs": 711.81
+        },
+        "read_choose": {
+          "initiated": 5468,
+          "completed": 5468,
+          "ok": 5468,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 274.73,
+          "p95Ms": 340.7,
+          "p99Ms": 422.42,
+          "maxMs": 840.74
+        },
+        "continue": {
+          "initiated": 5380,
+          "completed": 5380,
+          "ok": 5224,
+          "expectedRejects": 156,
+          "expectedRejectBreakdown": {
+            "continue_stale_race": 156
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 274.85,
+          "p95Ms": 340.06,
+          "p99Ms": 421.9,
+          "maxMs": 524.46
+        },
+        "replay_conflict": {
+          "initiated": 2736,
+          "completed": 2736,
+          "ok": 1372,
+          "expectedRejects": 1364,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 822,
+            "explicit_stale_head": 542
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 273.47,
+          "p95Ms": 341.04,
+          "p99Ms": 423.15,
+          "maxMs": 504.45
+        },
+        "negative": {
+          "initiated": 2757,
+          "completed": 2757,
+          "ok": 0,
+          "expectedRejects": 2757,
+          "expectedRejectBreakdown": {
+            "cross_owner_forbidden": 447,
+            "reader_compare_forbidden": 504,
+            "mismatched_file_reselect": 432,
+            "single_side_missing_forbidden": 442,
+            "revoked_left_side_forbidden": 476,
+            "logged_out_unauthenticated": 456
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 273.8,
+          "p95Ms": 339.46,
+          "p99Ms": 418.93,
+          "maxMs": 581.14
+        }
+      }
+    },
+    {
+      "stage": "c1000",
+      "targetClients": 1000,
+      "actualActiveClients": 1000,
+      "durationSec": 61.32,
+      "peakActualInFlight": 1000,
+      "peakSocketWaitQueue": 0,
+      "distinctSocketsUsed": 1000,
+      "totalInitiated": 85666,
+      "totalCompleted": 85666,
+      "throughputRps": 1397.03,
+      "allP50Ms": 705.33,
+      "allP95Ms": 850.12,
+      "allP99Ms": 892.43,
+      "allMaxMs": 2023.84,
+      "expectedRejects": 13592,
+      "timeouts": 0,
+      "connectErrors": 0,
+      "unexpectedErrors": 0,
+      "peakServerCpuPct": 92.9,
+      "peakServerRssMB": 283.77,
+      "byOperation": {
+        "compare": {
+          "initiated": 34202,
+          "completed": 34202,
+          "ok": 34202,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 704.8,
+          "p95Ms": 850.42,
+          "p99Ms": 892.18,
+          "maxMs": 1679.63
+        },
+        "read_choose": {
+          "initiated": 17287,
+          "completed": 17287,
+          "ok": 17287,
+          "expectedRejects": 0,
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 707.31,
+          "p95Ms": 852.16,
+          "p99Ms": 896.81,
+          "maxMs": 2023.84
+        },
+        "continue": {
+          "initiated": 17161,
+          "completed": 17161,
+          "ok": 16374,
+          "expectedRejects": 787,
+          "expectedRejectBreakdown": {
+            "continue_stale_race": 787
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 706.73,
+          "p95Ms": 850.25,
+          "p99Ms": 891.53,
+          "maxMs": 1680.4
+        },
+        "replay_conflict": {
+          "initiated": 8481,
+          "completed": 8481,
+          "ok": 4211,
+          "expectedRejects": 4270,
+          "expectedRejectBreakdown": {
+            "same_key_conflict": 2562,
+            "explicit_stale_head": 1708
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 703.5,
+          "p95Ms": 846.8,
+          "p99Ms": 890.18,
+          "maxMs": 1527.97
+        },
+        "negative": {
+          "initiated": 8535,
+          "completed": 8535,
+          "ok": 0,
+          "expectedRejects": 8535,
+          "expectedRejectBreakdown": {
+            "cross_owner_forbidden": 1425,
+            "reader_compare_forbidden": 1399,
+            "revoked_left_side_forbidden": 1403,
+            "logged_out_unauthenticated": 1474,
+            "mismatched_file_reselect": 1410,
+            "single_side_missing_forbidden": 1424
+          },
+          "timeouts": 0,
+          "connectErrors": 0,
+          "unexpectedErrors": 0,
+          "p50Ms": 702.59,
+          "p95Ms": 848.76,
+          "p99Ms": 891.37,
+          "maxMs": 1629.56
+        }
+      }
+    }
+  ],
+  "peakC1000TimeSlices": {
+    "firstCompareRelMs": 36.69,
+    "lastCompareRelMs": 60789.25,
+    "firstCompareIso": "2026-12-21T18:19:56.652Z",
+    "lastCompareIso": "2026-12-21T18:20:57.404Z",
+    "compareActiveSpanSec": 60.753,
+    "firstContinueRelMs": 38.22,
+    "lastContinueRelMs": 60792.52,
+    "firstContinueIso": "2026-12-21T18:19:56.653Z",
+    "lastContinueIso": "2026-12-21T18:20:57.408Z",
+    "continueActiveSpanSec": 60.754,
+    "per10sSlices": [
+      {
+        "compareAttempted": 6960,
+        "compareSucceeded": 6960,
+        "compareErrors": 0,
+        "continueAttempted": 3443,
+        "continueSucceeded": 3298,
+        "continueStaleConflict": 145,
+        "continueOtherErrors": 0
+      },
+      {
+        "compareAttempted": 6140,
+        "compareSucceeded": 6140,
+        "compareErrors": 0,
+        "continueAttempted": 3131,
+        "continueSucceeded": 2991,
+        "continueStaleConflict": 140,
+        "continueOtherErrors": 0
+      },
+      {
+        "compareAttempted": 5687,
+        "compareSucceeded": 5687,
+        "compareErrors": 0,
+        "continueAttempted": 2855,
+        "continueSucceeded": 2730,
+        "continueStaleConflict": 125,
+        "continueOtherErrors": 0
+      },
+      {
+        "compareAttempted": 5388,
+        "compareSucceeded": 5388,
+        "compareErrors": 0,
+        "continueAttempted": 2682,
+        "continueSucceeded": 2546,
+        "continueStaleConflict": 136,
+        "continueOtherErrors": 0
+      },
+      {
+        "compareAttempted": 5086,
+        "compareSucceeded": 5086,
+        "compareErrors": 0,
+        "continueAttempted": 2569,
+        "continueSucceeded": 2438,
+        "continueStaleConflict": 131,
+        "continueOtherErrors": 0
+      },
+      {
+        "compareAttempted": 4941,
+        "compareSucceeded": 4941,
+        "compareErrors": 0,
+        "continueAttempted": 2481,
+        "continueSucceeded": 2371,
+        "continueStaleConflict": 110,
+        "continueOtherErrors": 0
+      }
+    ]
+  },
+  "crossChannelInterleave": [
+    {
+      "stage": "c500",
+      "checks": [
+        {
+          "channel": "cli",
+          "ok": true,
+          "resultRevision": 6
+        },
+        {
+          "channel": "mcp",
+          "ok": true
+        },
+        {
+          "channel": "mcp",
+          "ok": true,
+          "lossless": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        }
+      ]
+    },
+    {
+      "stage": "c1000",
+      "checks": [
+        {
+          "channel": "cli",
+          "ok": true,
+          "resultRevision": 6
+        },
+        {
+          "channel": "mcp",
+          "ok": true
+        },
+        {
+          "channel": "mcp",
+          "ok": true,
+          "lossless": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        },
+        {
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "dualProcessBurst": {
+    "pids": [
+      48079,
+      48081
+    ],
+    "sameKeyContinue": {
+      "ok": true
+    },
+    "sameKeyDiffInstruction": {
+      "ok": true,
+      "loserError": "conflict"
+    },
+    "competingContinue": {
+      "ok": true,
+      "loserError": "stale"
+    },
+    "interleavedContinueAndCompare": {
+      "ok": true,
+      "newRevision": 6,
+      "compareLossless": true
+    }
+  },
+  "recovery": {
+    "drainMs": 0,
+    "postLoadOpsMs": 8.97,
+    "coldChecks": [
+      {
+        "pool": "recovery",
+        "versionsCount": 6,
+        "personalFinalNumber": 3,
+        "threeChannelMatch": true,
+        "defaultCompareFromV3Verified": true
+      },
+      {
+        "pool": "scattered",
+        "versionsCount": 95,
+        "personalFinalNumber": 3,
+        "threeChannelMatch": true,
+        "defaultCompareFromV3Verified": true
+      },
+      {
+        "pool": "hotspot",
+        "versionsCount": 165,
+        "personalFinalNumber": 3,
+        "threeChannelMatch": true,
+        "defaultCompareFromV3Verified": true
+      },
+      {
+        "pool": "cross_channel",
+        "versionsCount": 6,
+        "personalFinalNumber": 3,
+        "threeChannelMatch": true,
+        "defaultCompareFromV3Verified": true
+      },
+      {
+        "pool": "cross_channel",
+        "versionsCount": 6,
+        "personalFinalNumber": 3,
+        "threeChannelMatch": true,
+        "defaultCompareFromV3Verified": true
+      }
+    ]
+  },
+  "reconciliation": {
+    "integrity": "ok",
+    "afterCounts": {
+      "approvals": 1320,
+      "assistants": 0,
+      "draft_actions": 38322,
+      "grants": 1760,
+      "identities": 5,
+      "messages": 78404,
+      "progress": 38322,
+      "receipts": 38322,
+      "revision_jobs": 0,
+      "revisions": 0,
+      "sessions": 2,
+      "site": 1,
+      "tasks": 440,
+      "versions": 40082
+    },
+    "clientLedgerRows": 37882,
+    "dbContinueWrites": 37882,
+    "missingInDb": 0,
+    "extraInDb": 0,
+    "fieldAndHashMismatches": 0,
+    "b042AuditCliPassed": true,
+    "serverOutboundEvents": 0
+  }
+}

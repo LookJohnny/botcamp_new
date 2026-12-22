@@ -1,0 +1,10 @@
+claude---version.txt $HOME/.local/bin/claude exit=0 22 bytes 2.1.319 (Claude Code)
+claude---help.txt $HOME/.local/bin/claude exit=0 22344 bytes Usage: claude [options] [command] [prompt]
+codex---version.txt $HOME/.local/bin/codex exit=0 338 bytes WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/privat
+codex---help.txt $HOME/.local/bin/codex exit=0 6418 bytes WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/privat
+agy---version.txt $HOME/.local/bin/agy exit=0 6 bytes 1.6.1
+agy---help.txt $HOME/.local/bin/agy exit=0 4247 bytes Usage of agy:
+gemini---version.txt $HOMEBREW_PREFIX/bin/gemini exit=0 7 bytes 0.31.0
+gemini---help.txt $HOMEBREW_PREFIX/bin/gemini exit=0 3263 bytes Usage: gemini [options] [command]
+codex-exec---help.txt $HOME/.local/bin/codex exit=0 5228 bytes WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/privat
+codex-debug---help.txt $HOME/.local/bin/codex exit=0 1394 bytes WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/privat

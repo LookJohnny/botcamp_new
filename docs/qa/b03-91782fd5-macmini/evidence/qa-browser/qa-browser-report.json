@@ -1,0 +1,342 @@
+{
+  "startedAt": "2026-12-21T15:53:45.065Z",
+  "modes": {
+    "desktop": {
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "isTouchEmulated": false,
+      "shots": [
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 1440,
+            "docScrollWidth": 1440,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        }
+      ],
+      "gestures": [
+        {
+          "gesture": "mouse_drag",
+          "from": {
+            "x": 536,
+            "y": 512.375
+          },
+          "to": {
+            "x": 864.875,
+            "y": 512.375
+          },
+          "actual": [
+            35,
+            59
+          ]
+        },
+        {
+          "gesture": "mouse_drag",
+          "from": {
+            "x": 536,
+            "y": 512.375
+          },
+          "to": {
+            "x": 864.875,
+            "y": 512.375
+          },
+          "actual": [
+            35,
+            59
+          ]
+        },
+        {
+          "gesture": "mouse_drag",
+          "from": {
+            "x": 536,
+            "y": 445.1875
+          },
+          "to": {
+            "x": 790,
+            "y": 512.375
+          },
+          "actual": [
+            16,
+            50
+          ]
+        },
+        {
+          "gesture": "mouse_drag",
+          "from": {
+            "x": 536,
+            "y": 445.1875
+          },
+          "to": {
+            "x": 790,
+            "y": 512.375
+          },
+          "actual": [
+            16,
+            50
+          ]
+        }
+      ],
+      "status": "PASS"
+    },
+    "narrow_touch_emulated": {
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "isTouchEmulated": true,
+      "shots": [
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        },
+        {
+          "layout": {
+            "innerWidth": 375,
+            "docScrollWidth": 375,
+            "docOverflow": false,
+            "roomOverflow": false
+          }
+        }
+      ],
+      "gestures": [
+        {
+          "gesture": "cdp_touch_longpress_drag",
+          "from": {
+            "x": 36,
+            "y": 437.25
+          },
+          "to": {
+            "x": 64,
+            "y": 468.75
+          },
+          "actual": [
+            35,
+            59
+          ]
+        },
+        {
+          "gesture": "cdp_touch_longpress_drag",
+          "from": {
+            "x": 36,
+            "y": 437.25
+          },
+          "to": {
+            "x": 64,
+            "y": 468.75
+          },
+          "actual": [
+            35,
+            59
+          ]
+        },
+        {
+          "gesture": "cdp_touch_longpress_drag",
+          "from": {
+            "x": 36,
+            "y": 373.75
+          },
+          "to": {
+            "x": 274,
+            "y": 436.75
+          },
+          "actual": [
+            16,
+            50
+          ]
+        },
+        {
+          "gesture": "cdp_touch_longpress_drag",
+          "from": {
+            "x": 36,
+            "y": 373.75
+          },
+          "to": {
+            "x": 274,
+            "y": 436.75
+          },
+          "actual": [
+            16,
+            50
+          ]
+        }
+      ],
+      "status": "PASS"
+    }
+  },
+  "fridayEmptyAccountFlow": {
+    "status": "PASS"
+  },
+  "expectedConsoleNotices": [
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "desktop"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    },
+    {
+      "mode": "narrow_touch_emulated"
+    }
+  ],
+  "finishedAt": "2026-12-21T15:54:00.648Z",
+  "overall": "PASS"
+}

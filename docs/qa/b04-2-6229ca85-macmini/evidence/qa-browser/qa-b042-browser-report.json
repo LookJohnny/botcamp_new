@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-12-21T17:31:36.891Z",
+  "commit": "6229ca853283db442dacc4eb7e17c3c6f0cc041c",
+  "profiles": [
+    {
+      "profile": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "touchSimulated": false
+      },
+      "savedFiles": [
+        {
+          "stage": "cold-v6",
+          "version": 6,
+          "bytes": 240
+        },
+        {
+          "stage": "cold-v3",
+          "version": 3,
+          "bytes": 231
+        }
+      ],
+      "noHorizontalOverflow": true,
+      "escapeCloseVerified": true,
+      "offlineCompareRetryVerified": true,
+      "threeChannelColdParity": true,
+      "externalOriginsCount": 0,
+      "pageErrorsCount": 0,
+      "serverOutboundEvents": 0,
+      "apiRequestCount": 57
+    },
+    {
+      "profile": "narrow-touch-375",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "touchSimulated": true
+      },
+      "savedFiles": [
+        {
+          "stage": "cold-v6",
+          "version": 6,
+          "bytes": 240
+        },
+        {
+          "stage": "cold-v3",
+          "version": 3,
+          "bytes": 231
+        }
+      ],
+      "noHorizontalOverflow": true,
+      "escapeCloseVerified": true,
+      "offlineCompareRetryVerified": true,
+      "threeChannelColdParity": true,
+      "externalOriginsCount": 0,
+      "pageErrorsCount": 0,
+      "serverOutboundEvents": 0,
+      "apiRequestCount": 57
+    }
+  ]
+}

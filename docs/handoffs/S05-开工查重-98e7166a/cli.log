@@ -1,0 +1,19 @@
+claude $HOME/.local/bin/claude --version 0 22 2.1.319 (Claude Code)
+
+claude $HOME/.local/bin/claude --help 0 22336 Usage: claude [options] [command] [prompt]
+
+Claude Code - starts an 
+codex $HOME/.local/bin/codex --version 0 314 codex-cli 0.174.0
+WARNING: proceeding, even though we could not crea
+codex $HOME/.local/bin/codex --help 0 6392 Codex CLI
+
+If no subcommand is specified, options will be forwarded 
+agy $HOME/.local/bin/agy --version 0 6 1.6.1
+
+agy $HOME/.local/bin/agy --help 0 4247 Usage of agy:
+  --add-dir                       Add a directory to t
+gemini $HOMEBREW_PREFIX/bin/gemini --version 0 7 0.31.0
+
+gemini $HOMEBREW_PREFIX/bin/gemini --help 0 3263 Usage: gemini [options] [command]
+
+Gemini CLI - Defaults to interact

@@ -1,0 +1,50 @@
+{
+  "startedAt": "2026-12-21T15:09:33.525Z",
+  "runs": [
+    {
+      "profile": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "PASS",
+      "durationMs": 5077.03,
+      "scrollPosPreserved": 52,
+      "appendAttempts": 4,
+      "uniqueAppendKeys": 2,
+      "listPayloadsVerifiedNoBody": 13,
+      "pageErrors": 0,
+      "finalCounts": {
+        "tasks": 4,
+        "messages": 7,
+        "versions": 6,
+        "receipts": 8,
+        "progress": 9,
+        "grants": 1
+      }
+    },
+    {
+      "profile": "narrow",
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "status": "PASS",
+      "durationMs": 4445.44,
+      "scrollPosPreserved": 52,
+      "appendAttempts": 4,
+      "uniqueAppendKeys": 2,
+      "listPayloadsVerifiedNoBody": 13,
+      "pageErrors": 0,
+      "finalCounts": {
+        "tasks": 4,
+        "messages": 7,
+        "versions": 6,
+        "receipts": 8,
+        "progress": 9,
+        "grants": 1
+      }
+    }
+  ],
+  "finishedAt": "2026-12-21T15:09:43.121Z"
+}

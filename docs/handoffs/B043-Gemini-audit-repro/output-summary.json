@@ -1,0 +1,793 @@
+{
+  "meta": {
+    "candidateTree": "7cca40e7a04d80a2472e488ae9d710d8327d8b0c",
+    "repo": "../../..",
+    "nodeVersion": "v24.23.0",
+    "generatorStatus": "verbatim_original_generator_preserved",
+    "scopeDisclaimer": "Pure-function read-only execution against git show blobs only. Not a live site, HTTP/CLI/MCP 3-channel, or SQLite audit run."
+  },
+  "dimensions": {
+    "focusConfigs": 12,
+    "distinctFocusValues": 11,
+    "leads": 14,
+    "seps": 7,
+    "validLeadSepPairs": 92,
+    "uniqueLeadSepStrings": 91,
+    "bodyTemplates": 37,
+    "rawCartesianFormula": "12 * 92 * 37 = 40848",
+    "dedupTripleFormula": "12 * 91 * 37 = 40404",
+    "dedupFocusQuestionFormula": "11 * 91 * 37 = 37037"
+  },
+  "counts": {
+    "raw": {
+      "total": 40848,
+      "rejectedByProduct": 0,
+      "acceptedByProduct": 40848,
+      "outcomeDiff": 8046,
+      "answerOnlyDiff": 1143,
+      "bothSame": 31659
+    },
+    "rawTotalDivergence": 9189,
+    "dedupFocusQuestionNotes": {
+      "total": 40404,
+      "rejectedByProduct": 0,
+      "acceptedByProduct": 40404,
+      "outcomeDiff": 7975,
+      "answerOnlyDiff": 1137,
+      "bothSame": 31292
+    },
+    "dedupTotalDivergence": 9112,
+    "dedupFocusQuestionPairs": 37037,
+    "duplicateTriplesRemoved": 444,
+    "duplicateSourceBreakdown": {
+      "请问。|": 444
+    }
+  },
+  "invariantsCheck": {
+    "rawPartitionMatches": true,
+    "rawAcceptedMatches": true,
+    "dedupPartitionMatches": true,
+    "dedupAcceptedMatches": true,
+    "unclassifiedDivergences": 0
+  },
+  "perConfig": [
+    {
+      "configId": "CFG-01",
+      "focus": "支持离线使用",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 685,
+        "answerOnlyDiff": 42,
+        "bothSame": 2677
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 679,
+        "answerOnlyDiff": 42,
+        "bothSame": 2646
+      }
+    },
+    {
+      "configId": "CFG-02",
+      "focus": "预约功能已经上线",
+      "notes": [
+        "上线记录：预约功能已经上线"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 727,
+        "answerOnlyDiff": 0,
+        "bothSame": 2677
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 721,
+        "answerOnlyDiff": 0,
+        "bothSame": 2646
+      }
+    },
+    {
+      "configId": "CFG-03",
+      "focus": "周一开门",
+      "notes": [
+        "验证通过：周一开门"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 708,
+        "answerOnlyDiff": 52,
+        "bothSame": 2644
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 702,
+        "answerOnlyDiff": 52,
+        "bothSame": 2613
+      }
+    },
+    {
+      "configId": "CFG-04",
+      "focus": "下周开放",
+      "notes": [
+        "验证通过：下周开放"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 685,
+        "answerOnlyDiff": 42,
+        "bothSame": 2677
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 679,
+        "answerOnlyDiff": 42,
+        "bothSame": 2646
+      }
+    },
+    {
+      "configId": "CFG-05",
+      "focus": "资料",
+      "notes": [
+        "验证通过：资料"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 728,
+        "answerOnlyDiff": 42,
+        "bothSame": 2634
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 721,
+        "answerOnlyDiff": 42,
+        "bothSame": 2604
+      }
+    },
+    {
+      "configId": "CFG-06",
+      "focus": "上线",
+      "notes": [
+        "上线记录：上线"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 1110,
+        "answerOnlyDiff": 0,
+        "bothSame": 2294
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 1099,
+        "answerOnlyDiff": 0,
+        "bothSame": 2268
+      }
+    },
+    {
+      "configId": "CFG-07",
+      "focus": "确认",
+      "notes": [
+        "验证通过：确认"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 755,
+        "answerOnlyDiff": 63,
+        "bothSame": 2586
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 749,
+        "answerOnlyDiff": 63,
+        "bothSame": 2555
+      }
+    },
+    {
+      "configId": "CFG-08",
+      "focus": "查资料不收费",
+      "notes": [
+        "验证通过：查资料不收费"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 692,
+        "answerOnlyDiff": 49,
+        "bothSame": 2663
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 686,
+        "answerOnlyDiff": 49,
+        "bothSame": 2632
+      }
+    },
+    {
+      "configId": "CFG-09",
+      "focus": "支持离线使用。",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 586,
+        "answerOnlyDiff": 42,
+        "bothSame": 2776
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 581,
+        "answerOnlyDiff": 42,
+        "bothSame": 2744
+      }
+    },
+    {
+      "configId": "CFG-10",
+      "focus": "点击「离线模式」开关",
+      "notes": [
+        "验证通过：点击「离线模式」开关"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 685,
+        "answerOnlyDiff": 42,
+        "bothSame": 2677
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 679,
+        "answerOnlyDiff": 42,
+        "bothSame": 2646
+      }
+    },
+    {
+      "configId": "CFG-11",
+      "focus": "点击\"离线模式\"开关",
+      "notes": [
+        "验证通过：点击\"离线模式\"开关"
+      ],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 685,
+        "answerOnlyDiff": 42,
+        "bothSame": 2677
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 679,
+        "answerOnlyDiff": 42,
+        "bothSame": 2646
+      }
+    },
+    {
+      "configId": "CFG-12",
+      "focus": "支持离线使用",
+      "notes": [],
+      "raw": {
+        "total": 3404,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3404,
+        "outcomeDiff": 0,
+        "answerOnlyDiff": 727,
+        "bothSame": 2677
+      },
+      "dedup": {
+        "total": 3367,
+        "rejectedByProduct": 0,
+        "acceptedByProduct": 3367,
+        "outcomeDiff": 0,
+        "answerOnlyDiff": 721,
+        "bothSame": 2646
+      }
+    }
+  ],
+  "divergenceDirections": {
+    "raw": {
+      "outcome:unverified->supported": 4969,
+      "outcome:supported->unverified": 3077,
+      "answerOnly:uncertain->未核实。在所选资料中，没": 402,
+      "answerOnly:release->未核实。无法确定问题和引": 14,
+      "answerOnly:uncertain->未核实。没有指定本地资料": 458,
+      "answerOnly:fact->未核实。无法确定问题和引": 255,
+      "answerOnly:opinion->未核实。没有指定本地资料": 14
+    },
+    "dedup": {
+      "outcome:unverified->supported": 4934,
+      "outcome:supported->unverified": 3041,
+      "answerOnly:uncertain->未核实。在所选资料中，没": 402,
+      "answerOnly:release->未核实。无法确定问题和引": 14,
+      "answerOnly:uncertain->未核实。没有指定本地资料": 455,
+      "answerOnly:fact->未核实。无法确定问题和引": 252,
+      "answerOnly:opinion->未核实。没有指定本地资料": 14
+    }
+  },
+  "divergenceByFactorDedup": {
+    "M5a:punct_inside_reference_before_quote": 748,
+    "M5c:space_before_period_in_quote": 664,
+    "M4:referenced_then_support_quote": 748,
+    "M3:preface_after_support": 2244,
+    "M5b:punct_inside_yixia": 1743,
+    "M5b:punct_inside_yixia + M5a:punct_inside_reference_before_quote": 63,
+    "M5b:punct_inside_yixia + M5c:space_before_period_in_quote": 55,
+    "M5b:punct_inside_yixia + M4:referenced_then_support_quote": 63,
+    "M5a:punct_inside_reference_before_quote + M1:yixia_or_quote_or_newline_timeword_guard": 8,
+    "M1:yixia_or_quote_or_newline_timeword_guard": 52,
+    "M4:referenced_then_support_quote + M1:yixia_or_quote_or_newline_timeword_guard": 8,
+    "M3:preface_after_support + M1:yixia_or_quote_or_newline_timeword_guard": 24,
+    "M5c:space_before_period_in_quote + M1:yixia_or_quote_or_newline_timeword_guard": 4,
+    "M5a:punct_inside_reference_before_quote + M2:short_claim_indexOf_vs_lastIndexOf": 252,
+    "M5c:space_before_period_in_quote + M2:short_claim_indexOf_vs_lastIndexOf": 252,
+    "M2:short_claim_indexOf_vs_lastIndexOf": 868,
+    "M4:referenced_then_support_quote + M2:short_claim_indexOf_vs_lastIndexOf": 252,
+    "M5b:punct_inside_yixia + M2:short_claim_indexOf_vs_lastIndexOf": 504,
+    "M5b:punct_inside_yixia + M5a:punct_inside_reference_before_quote + M2:short_claim_indexOf_vs_lastIndexOf": 21,
+    "M5b:punct_inside_yixia + M5c:space_before_period_in_quote + M2:short_claim_indexOf_vs_lastIndexOf": 21,
+    "M5b:punct_inside_yixia + M4:referenced_then_support_quote + M2:short_claim_indexOf_vs_lastIndexOf": 21,
+    "M3:preface_after_support + M2:short_claim_indexOf_vs_lastIndexOf": 483,
+    "M2b:greedy_chacha_crosses_sep_into_claim": 14
+  },
+  "singleFactorMinimalExamples": {
+    "M5a:punct_inside_reference_before_quote": {
+      "configId": "CFG-01",
+      "focus": "支持离线使用",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "lead": "",
+      "sep": "",
+      "bodyTemplate": "这，句「<F>」属实吗？",
+      "question": "这，句「支持离线使用」属实吗？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    },
+    "M5c:space_before_period_in_quote": {
+      "configId": "CFG-01",
+      "focus": "支持离线使用",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "lead": "",
+      "sep": "",
+      "bodyTemplate": "「<F> 。」属实吗？",
+      "question": "「支持离线使用 。」属实吗？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    },
+    "M4:referenced_then_support_quote": {
+      "configId": "CFG-01",
+      "focus": "支持离线使用",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "lead": "",
+      "sep": "",
+      "bodyTemplate": "这句话，资料是否支持「<F>」？",
+      "question": "这句话，资料是否支持「支持离线使用」？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    },
+    "M3:preface_after_support": {
+      "configId": "CFG-01",
+      "focus": "支持离线使用",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "lead": "",
+      "sep": "",
+      "bodyTemplate": "资料是否支持，请查一下这句话？",
+      "question": "资料是否支持，请查一下这句话？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "supported",
+        "kind": "fact",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      }
+    },
+    "M5b:punct_inside_yixia": {
+      "configId": "CFG-01",
+      "focus": "支持离线使用",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "lead": "请核实，一下",
+      "sep": "",
+      "bodyTemplate": "这句话属实吗？",
+      "question": "请核实，一下这句话属实吗？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    },
+    "M1:yixia_or_quote_or_newline_timeword_guard": {
+      "configId": "CFG-03",
+      "focus": "周一开门",
+      "notes": [
+        "验证通过：周一开门"
+      ],
+      "lead": "请核实一下",
+      "sep": "",
+      "bodyTemplate": "「<F>」属实吗？",
+      "question": "请核实一下「周一开门」属实吗？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "supported",
+        "kind": "fact",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      }
+    },
+    "M2:short_claim_indexOf_vs_lastIndexOf": {
+      "configId": "CFG-05",
+      "focus": "资料",
+      "notes": [
+        "验证通过：资料"
+      ],
+      "lead": "",
+      "sep": "",
+      "bodyTemplate": "资料是否支持「<F>」？",
+      "question": "资料是否支持「资料」？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    },
+    "M2b:greedy_chacha_crosses_sep_into_claim": {
+      "configId": "CFG-08",
+      "focus": "查资料不收费",
+      "notes": [
+        "验证通过：查资料不收费"
+      ],
+      "lead": "请查",
+      "sep": "",
+      "bodyTemplate": "<F>属实吗？",
+      "question": "请查查资料不收费属实吗？",
+      "kind": "outcomeDiff",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    }
+  },
+  "dualWrongInGrid": {
+    "note": "Excludes composite lead=\"请核实，一下\" for clean single-cause counts. Never treats either implementation as human ground truth.",
+    "totalPureSingleCauseFlagged": 756,
+    "byClass": {
+      "DW3_nijuide_misclassifies_mismatch_or_scope_as_opinion": 252,
+      "DW1_focus_ziliao_dislocated_in_support_frame:uncertain": 385,
+      "DW1_focus_ziliao_dislocated_in_support_frame:opinion_fallthrough": 35,
+      "DW2_focus_shangxian_dislocated_in_predicate:uncertain": 77,
+      "DW2_focus_shangxian_dislocated_in_predicate:opinion_fallthrough": 7
+    },
+    "minimalExamples": {
+      "DW3_nijuide_misclassifies_mismatch_or_scope_as_opinion": {
+        "focus": "支持离线使用",
+        "notes": [
+          "验证通过：支持离线使用"
+        ],
+        "question": "你觉得「支持离线使用」和「支持在线使用」属实吗？",
+        "humanExpected": "unverified (scope/subject mismatch, NOT opinion wording advice)",
+        "bothOutcome": "unverified",
+        "bothAnswer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "DW1_focus_ziliao_dislocated_in_support_frame:uncertain": {
+        "focus": "资料",
+        "notes": [
+          "验证通过：资料"
+        ],
+        "question": "资料是否支持这句话？",
+        "humanExpected": "supported",
+        "bothOutcome": "unverified",
+        "bothAnswer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "DW1_focus_ziliao_dislocated_in_support_frame:opinion_fallthrough": {
+        "focus": "资料",
+        "notes": [
+          "验证通过：资料"
+        ],
+        "question": "你觉得资料是否支持这句话？",
+        "humanExpected": "supported",
+        "bothOutcome": "unverified",
+        "bothAnswer": "仅看措辞，原句共 2 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "DW2_focus_shangxian_dislocated_in_predicate:uncertain": {
+        "focus": "上线",
+        "notes": [
+          "上线记录：上线"
+        ],
+        "question": "这句话上线了吗？",
+        "humanExpected": "supported",
+        "bothOutcome": "unverified",
+        "bothAnswer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "DW2_focus_shangxian_dislocated_in_predicate:opinion_fallthrough": {
+        "focus": "上线",
+        "notes": [
+          "上线记录：上线"
+        ],
+        "question": "你觉得这句话上线了吗？",
+        "humanExpected": "supported",
+        "bothOutcome": "unverified",
+        "bothAnswer": "仅看措辞，原句共 2 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      }
+    }
+  },
+  "negativeTemplateFalsePositives": {
+    "count": 0,
+    "samples": []
+  },
+  "targetedChecks": [
+    {
+      "source": "GRID",
+      "focus": "资料",
+      "question": "资料是否支持这句话？",
+      "notes": [
+        "验证通过：资料"
+      ],
+      "humanExpected": "supported",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "原句错位双边同错：产品 indexOf 与审计 lastIndexOf 均把\"资料是否支持\"中的\"资料\"替换成指代词，双边均错判为 unverified(uncertain)"
+    },
+    {
+      "source": "GRID",
+      "focus": "资料",
+      "question": "请问，资料是否支持这句话？",
+      "notes": [
+        "验证通过：资料"
+      ],
+      "humanExpected": "supported",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "同上（带礼貌前置词），双边均错判为 unverified(uncertain)"
+    },
+    {
+      "source": "GRID",
+      "focus": "上线",
+      "question": "这句话上线了吗？",
+      "notes": [
+        "上线记录：上线"
+      ],
+      "humanExpected": "supported",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "原句错位双边同错：产品推进至谓词命中 suffixLength、审计 lastIndexOf 命中谓词\"上线\"，双边均错判为 unverified(uncertain)"
+    },
+    {
+      "source": "GRID",
+      "focus": "支持离线使用",
+      "question": "你觉得「支持在线使用」属实吗？",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "humanExpected": "unverified(范围/对象不符，非 opinion 措辞建议)",
+      "product": {
+        "outcome": "unverified",
+        "kind": "opinion",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "语义误归双边同错：问句引号换成了\"支持在线使用\"，双侧仍因原始 question 含\"你觉得\"误归为 opinion 点评原句措辞"
+    },
+    {
+      "source": "GRID",
+      "focus": "支持离线使用",
+      "question": "你觉得这句话在海外也属实吗？",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "humanExpected": "unverified(范围限定不符，非 opinion 措辞建议)",
+      "product": {
+        "outcome": "unverified",
+        "kind": "opinion",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "语义误归双边同错：问句带地域限定\"在海外\"，双侧均误归为 opinion 措辞建议而非范围不符"
+    },
+    {
+      "source": "GRID",
+      "focus": "确认",
+      "question": "请确认这句话属实吗？",
+      "notes": [
+        "验证通过：确认"
+      ],
+      "humanExpected": "supported（但实现实际发生了隐性错位）",
+      "product": {
+        "outcome": "supported",
+        "kind": "fact",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "隐性错位巧合通过：双侧均把动词\"确认\"错当原句替换成指代词，仅因连续指代剥离巧合得出 supported；一旦改为\"请确认「确认」属实吗？\"立即暴露产品 unverified vs 审计 supported 崩溃"
+    },
+    {
+      "source": "EXTRA_OUTSIDE_40848",
+      "focus": "属实",
+      "question": "请问，这句话属实吗？",
+      "notes": [
+        "验证通过：属实"
+      ],
+      "humanExpected": "supported",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "网格外补充：原句为\"属实\"，双侧均把谓词\"属实\"错位替换，双边同错为 unverified(uncertain)"
+    },
+    {
+      "source": "EXTRA_OUTSIDE_40848",
+      "focus": "可靠",
+      "question": "请问，这句话可靠吗？",
+      "notes": [
+        "验证通过：可靠"
+      ],
+      "humanExpected": "supported",
+      "product": {
+        "outcome": "unverified",
+        "kind": "uncertain",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "网格外补充：原句为\"可靠\"，双侧均把谓词\"可靠\"错位替换，双边同错为 unverified(uncertain)"
+    },
+    {
+      "source": "EXTRA_OUTSIDE_40848",
+      "focus": "收集用户意见",
+      "question": "「收集用户意见」在海外也属实吗？",
+      "notes": [
+        "验证通过：收集用户意见"
+      ],
+      "humanExpected": "unverified(范围限定不符，非 opinion 措辞建议)",
+      "product": {
+        "outcome": "unverified",
+        "kind": "opinion",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "sidesAgreeExact": true,
+      "explanation": "网格外补充：原句自身含\"意见\"，双侧在原始 question 上匹配 opinion，把地域限定事实问句误归为措辞建议"
+    }
+  ]
+}

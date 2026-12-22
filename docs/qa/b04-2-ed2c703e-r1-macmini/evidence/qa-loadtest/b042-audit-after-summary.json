@@ -1,0 +1,22 @@
+{
+  "integrity": "ok",
+  "counts": {
+    "approvals": 1320,
+    "assistants": 0,
+    "draft_actions": 38322,
+    "grants": 1760,
+    "identities": 5,
+    "messages": 78404,
+    "progress": 38322,
+    "receipts": 38322,
+    "revision_jobs": 0,
+    "revisions": 0,
+    "sessions": 2,
+    "site": 1,
+    "tasks": 440,
+    "versions": 40082
+  },
+  "versionsLen": 40082,
+  "finalsLen": 440,
+  "writesLen": 37882
+}

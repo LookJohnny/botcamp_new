@@ -1,5 +1,9 @@
 # BotCamp 本机开发站
 
+**项目导航**　[完整施工包](BotCamp-整合施工包/) · [开发顺序](docs/handoffs/开发顺序/BotCamp-开发顺序.md) · [当前任务](team/当前任务.md) · [验收和压测](docs/qa/README.md) · [全部资料](docs/README.md)
+
+当前应用版本为 S05 [1e6cc801](https://github.com/LookJohnny/botcamp_new/commit/1e6cc8016600d233459b68fcaac7034bc1840cad)。[S07 在研快照](https://github.com/LookJohnny/botcamp_new/tree/work/s07-20261222) 单独存放，尚未完成独立验收。
+
 这是仅供本机合成数据使用的开发站。服务只监听 `127.0.0.1`，同一进程提供 React 页面和业务 API。不要把站点、目录或登录码发布到公网。设置 `NODE_ENV=production` 会拒绝建站和启动。
 
 ## 从空站开始

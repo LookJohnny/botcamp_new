@@ -1,0 +1,3 @@
+claude-gateway---help.txt $HOME/.local/bin/claude exit=0 176 bytes Usage: claude gateway [options]
+claude-doctor---help.txt $HOME/.local/bin/claude exit=0 273 bytes Usage: claude doctor [options]
+codex-doctor---help.txt $HOME/.local/bin/codex exit=0 1648 bytes WARNING: proceeding, even though we could not create PATH aliases: Refusing to create helper binaries under temporary dir "/privat

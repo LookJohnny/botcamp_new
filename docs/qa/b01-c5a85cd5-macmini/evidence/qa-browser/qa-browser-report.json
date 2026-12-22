@@ -1,0 +1,46 @@
+{
+  "startedAt": "2026-12-21T14:15:28.979Z",
+  "browserChannel": "chrome",
+  "profiles": {
+    "desktop": {
+      "passed": true,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "requestKeyReusedCount": 3,
+      "uniqueRequestKeysUsed": 1,
+      "v1ByteLength": 43,
+      "dbCounts": {
+        "tasks": 1,
+        "messages": 1,
+        "versions": 1,
+        "receipts": 1,
+        "grants": 0
+      }
+    },
+    "narrow": {
+      "passed": true,
+      "viewport": {
+        "width": 375,
+        "height": 812
+      },
+      "requestKeyReusedCount": 3,
+      "uniqueRequestKeysUsed": 1,
+      "v1ByteLength": 43,
+      "dbCounts": {
+        "tasks": 1,
+        "messages": 1,
+        "versions": 1,
+        "receipts": 1,
+        "grants": 0
+      },
+      "narrowEscObservation": {
+        "stillOpenBeforeFocus": true,
+        "closedAfterFocusEsc": true
+      }
+    }
+  },
+  "finishedAt": "2026-12-21T14:15:32.910Z",
+  "allPassed": true
+}

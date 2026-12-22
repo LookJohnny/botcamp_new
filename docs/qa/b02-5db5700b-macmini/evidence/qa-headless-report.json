@@ -1,0 +1,116 @@
+{
+  "startedAt": "2026-12-21T15:07:38.548Z",
+  "repoSha": "5db5700b3db89a3ae59fd34f6652e25d76e52d03",
+  "b01ParentSha": "c5a85cd5eebd387dbf2b30f52b6179f09afa1116",
+  "sections": [
+    {
+      "id": "B00-B01-REG",
+      "status": "PASS",
+      "durationMs": 271.95,
+      "details": {
+        "prodInitExit": 1,
+        "failClosedCases": [
+          "uv99",
+          "trunc",
+          "missing",
+          "swapped"
+        ]
+      }
+    },
+    {
+      "id": "B02-01-02",
+      "status": "PASS",
+      "durationMs": 184.39,
+      "details": {
+        "snapshotTotal": 12,
+        "freshTop": [
+          {
+            "number": 1
+          },
+          {
+            "number": 2
+          },
+          {
+            "number": 1
+          }
+        ],
+        "chatPages": [
+          12,
+          2
+        ],
+        "longExcerptCodePoints": 120
+      }
+    },
+    {
+      "id": "B02-03",
+      "status": "PASS",
+      "durationMs": 798.27,
+      "details": {
+        "fixtureTasks": 38,
+        "fixtureV3Repeat": 2
+      }
+    },
+    {
+      "id": "B02-04",
+      "status": "PASS",
+      "durationMs": 826.49,
+      "details": {
+        "movedKindsChecked": [
+          "note",
+          "append",
+          "organize"
+        ],
+        "targetReaderLeakCount": 0,
+        "multiHopOriginPreserved": true
+      }
+    },
+    {
+      "id": "B02-05",
+      "status": "PASS",
+      "durationMs": 3609.46,
+      "details": {
+        "parityChannels": [
+          "http",
+          "cli",
+          "mcp"
+        ],
+        "parityIdentical": true,
+        "realClockTtlMs": 280,
+        "b01GrantMisuseRejected": true
+      }
+    },
+    {
+      "id": "B02-06",
+      "status": "PASS",
+      "durationMs": 674.8,
+      "details": {
+        "lostResponseRecoveredAfterV6": true
+      }
+    },
+    {
+      "id": "B02-07",
+      "status": "PASS",
+      "durationMs": 588.48,
+      "details": {
+        "emptyV2UpgradedToV3": true,
+        "failureModesVerified": [
+          "ddl-collision",
+          "incomplete-b01",
+          "readonly-backup-fail"
+        ],
+        "oldB01RefusedV3": true,
+        "bothRestorePathsVerifiedByRealB01Server": true,
+        "coldRestartSignals": [
+          "SIGTERM",
+          "SIGINT"
+        ]
+      }
+    }
+  ],
+  "finishedAt": "2026-12-21T15:07:45.544Z",
+  "summary": {
+    "total": 7,
+    "passed": 7,
+    "failed": 0
+  }
+}

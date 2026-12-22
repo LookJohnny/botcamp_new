@@ -1,0 +1,759 @@
+{
+  "startedAt": "2026-12-21T14:17:52.375Z",
+  "gitSha": "c5a85cd5eebd387dbf2b30f52b6179f09afa1116",
+  "parentSha": "0b7db0b2a23dc216b483f52a2ae51573d4cab41a",
+  "seed": 20261221,
+  "seedCounts": {
+    "initialTasks": 32,
+    "initialOwnerATasks": 20,
+    "initialOwnerBTasks": 12,
+    "initialGrantsIssued": 1028,
+    "preIssuedWriterPool": 1000
+  },
+  "warmup": {
+    "tier": "warmup-20",
+    "targetClients": 20,
+    "activeClientsPeak": 20,
+    "targetSustainSeconds": 3,
+    "actualWallSeconds": 3,
+    "initiatedRequests": 21881,
+    "completedRequests": 21881,
+    "throughputReqPerSec": 7285.3,
+    "inFlightPeak": 20,
+    "inFlightP50": 20,
+    "inFlightP95": 20,
+    "distinctOpenTcpSocketsPeak": 20,
+    "clientAgentQueuePeak": 0,
+    "timeouts": 0,
+    "socketErrors": 0,
+    "unexpectedFailures": 0,
+    "unexpectedFailureRatePct": 0,
+    "overallLatency": {
+      "count": 21881,
+      "minMs": 0.65,
+      "p50Ms": 2.47,
+      "p95Ms": 5,
+      "p99Ms": 7.26,
+      "maxMs": 15.67,
+      "avgMs": 2.74
+    },
+    "taskListLatency": {
+      "count": 149,
+      "minMs": 1.65,
+      "p50Ms": 4.19,
+      "p95Ms": 7.79,
+      "p99Ms": 8.91,
+      "maxMs": 13.52,
+      "avgMs": 4.32
+    },
+    "byCategory": {
+      "auth_read": {
+        "initiated": 13235,
+        "completed": 13235,
+        "ok200": 13235,
+        "expectedRefusals": 0,
+        "timeouts": 0,
+        "socketErrors": 0,
+        "unexpectedHttp": 0,
+        "latency": {
+          "count": 13235,
+          "minMs": 0.65,
+          "p50Ms": 2.41,
+          "p95Ms": 4.91,
+          "p99Ms": 7.11,
+          "maxMs": 15.67,
+          "avgMs": 2.68
+        }
+      },
+      "new_submit": {
+        "initiated": 4278,
+        "completed": 4278,
+        "ok200": 4278,
+        "expectedRefusals": 0,
+        "timeouts": 0,
+        "socketErrors": 0,
+        "unexpectedHttp": 0,
+        "latency": {
+          "count": 4278,
+          "minMs": 0.9,
+          "p50Ms": 2.74,
+          "p95Ms": 5.3,
+          "p99Ms": 7.39,
+          "maxMs": 11.52,
+          "avgMs": 3.02
+        }
+      },
+      "same_key_retry": {
+        "initiated": 2174,
+        "completed": 2174,
+        "ok200": 2174,
+        "expectedRefusals": 0,
+        "timeouts": 0,
+        "socketErrors": 0,
+        "unexpectedHttp": 0,
+        "latency": {
+          "count": 2174,
+          "minMs": 0.65,
+          "p50Ms": 2.39,
+          "p95Ms": 4.77,
+          "p99Ms": 6.86,
+          "maxMs": 13.39,
+          "avgMs": 2.63
+        }
+      },
+      "expected_refusal": {
+        "initiated": 2194,
+        "completed": 2194,
+        "ok200": 0,
+        "expectedRefusals": 2194,
+        "timeouts": 0,
+        "socketErrors": 0,
+        "unexpectedHttp": 0,
+        "latency": {
+          "count": 2194,
+          "minMs": 0.9,
+          "p50Ms": 2.4,
+          "p95Ms": 5.02,
+          "p99Ms": 7.47,
+          "maxMs": 13.44,
+          "avgMs": 2.67
+        }
+      }
+    },
+    "refusalBreakdown": {
+      "cross_owner_read_403": 375,
+      "unauth_helper_403": 351,
+      "revoked_read_403": 379,
+      "revoked_replay_403": 357,
+      "revoked_late_submit_403": 374,
+      "same_key_conflict_409": 358
+    },
+    "resources": {
+      "serverCpuMaxPct": 100.1,
+      "serverCpuAvgPct": 95.1,
+      "serverRssMaxMb": 151.9,
+      "clientRssPeakMb": 152.7
+    }
+  },
+  "tiers": [
+    {
+      "tier": "tier1-50",
+      "targetClients": 50,
+      "activeClientsPeak": 50,
+      "targetSustainSeconds": 15.2,
+      "actualWallSeconds": 15.21,
+      "initiatedRequests": 84691,
+      "completedRequests": 84691,
+      "throughputReqPerSec": 5568.8,
+      "inFlightPeak": 50,
+      "inFlightP50": 50,
+      "inFlightP95": 50,
+      "distinctOpenTcpSocketsPeak": 50,
+      "clientAgentQueuePeak": 0,
+      "timeouts": 0,
+      "socketErrors": 0,
+      "unexpectedFailures": 0,
+      "unexpectedFailureRatePct": 0,
+      "overallLatency": {
+        "count": 84691,
+        "minMs": 0.2,
+        "p50Ms": 6.88,
+        "p95Ms": 19.21,
+        "p99Ms": 28.71,
+        "maxMs": 57.98,
+        "avgMs": 8.97
+      },
+      "taskListLatency": {
+        "count": 507,
+        "minMs": 7.61,
+        "p50Ms": 16.31,
+        "p95Ms": 31.36,
+        "p99Ms": 41.69,
+        "maxMs": 50.33,
+        "avgMs": 17.57
+      },
+      "byCategory": {
+        "auth_read": {
+          "initiated": 50613,
+          "completed": 50613,
+          "ok200": 50613,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 50613,
+            "minMs": 0.2,
+            "p50Ms": 6.83,
+            "p95Ms": 19.26,
+            "p99Ms": 28.91,
+            "maxMs": 57.49,
+            "avgMs": 8.96
+          }
+        },
+        "new_submit": {
+          "initiated": 17064,
+          "completed": 17064,
+          "ok200": 17064,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 17064,
+            "minMs": 1.04,
+            "p50Ms": 7.16,
+            "p95Ms": 19.33,
+            "p99Ms": 28.56,
+            "maxMs": 57.98,
+            "avgMs": 9.18
+          }
+        },
+        "same_key_retry": {
+          "initiated": 8443,
+          "completed": 8443,
+          "ok200": 8443,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 8443,
+            "minMs": 1.45,
+            "p50Ms": 6.78,
+            "p95Ms": 19.03,
+            "p99Ms": 28.83,
+            "maxMs": 45.85,
+            "avgMs": 8.88
+          }
+        },
+        "expected_refusal": {
+          "initiated": 8571,
+          "completed": 8571,
+          "ok200": 0,
+          "expectedRefusals": 8571,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 8571,
+            "minMs": 0.56,
+            "p50Ms": 6.72,
+            "p95Ms": 18.85,
+            "p99Ms": 27.44,
+            "maxMs": 55.57,
+            "avgMs": 8.74
+          }
+        }
+      },
+      "refusalBreakdown": {
+        "cross_owner_read_403": 1446,
+        "unauth_helper_403": 1367,
+        "revoked_read_403": 1436,
+        "revoked_replay_403": 1440,
+        "revoked_late_submit_403": 1483,
+        "same_key_conflict_409": 1399
+      },
+      "resources": {
+        "serverCpuMaxPct": 97.3,
+        "serverCpuAvgPct": 94.7,
+        "serverRssMaxMb": 302.5,
+        "clientRssPeakMb": 284.9
+      }
+    },
+    {
+      "tier": "tier2-200",
+      "targetClients": 200,
+      "activeClientsPeak": 200,
+      "targetSustainSeconds": 15.2,
+      "actualWallSeconds": 15.26,
+      "initiatedRequests": 63405,
+      "completedRequests": 63405,
+      "throughputReqPerSec": 4155.7,
+      "inFlightPeak": 200,
+      "inFlightP50": 200,
+      "inFlightP95": 200,
+      "distinctOpenTcpSocketsPeak": 200,
+      "clientAgentQueuePeak": 0,
+      "timeouts": 0,
+      "socketErrors": 0,
+      "unexpectedFailures": 0,
+      "unexpectedFailureRatePct": 0,
+      "overallLatency": {
+        "count": 63405,
+        "minMs": 2.26,
+        "p50Ms": 44.28,
+        "p95Ms": 90.48,
+        "p99Ms": 122,
+        "maxMs": 279.6,
+        "avgMs": 48.03
+      },
+      "taskListLatency": {
+        "count": 363,
+        "minMs": 39.91,
+        "p50Ms": 91.6,
+        "p95Ms": 210.78,
+        "p99Ms": 249.87,
+        "maxMs": 279.6,
+        "avgMs": 106.04
+      },
+      "byCategory": {
+        "auth_read": {
+          "initiated": 37975,
+          "completed": 37975,
+          "ok200": 37975,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 37975,
+            "minMs": 2.36,
+            "p50Ms": 44.28,
+            "p95Ms": 90.48,
+            "p99Ms": 123.03,
+            "maxMs": 279.6,
+            "avgMs": 48.07
+          }
+        },
+        "new_submit": {
+          "initiated": 12770,
+          "completed": 12770,
+          "ok200": 12770,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 12770,
+            "minMs": 2.82,
+            "p50Ms": 44.49,
+            "p95Ms": 91.33,
+            "p99Ms": 121.31,
+            "maxMs": 165.84,
+            "avgMs": 48.23
+          }
+        },
+        "same_key_retry": {
+          "initiated": 6380,
+          "completed": 6380,
+          "ok200": 6380,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 6380,
+            "minMs": 2.26,
+            "p50Ms": 44.3,
+            "p95Ms": 89.91,
+            "p99Ms": 117.79,
+            "maxMs": 158.23,
+            "avgMs": 47.78
+          }
+        },
+        "expected_refusal": {
+          "initiated": 6280,
+          "completed": 6280,
+          "ok200": 0,
+          "expectedRefusals": 6280,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 6280,
+            "minMs": 2.29,
+            "p50Ms": 43.83,
+            "p95Ms": 89.47,
+            "p99Ms": 120.42,
+            "maxMs": 157.64,
+            "avgMs": 47.64
+          }
+        }
+      },
+      "refusalBreakdown": {
+        "cross_owner_read_403": 1047,
+        "unauth_helper_403": 1043,
+        "revoked_read_403": 1016,
+        "revoked_replay_403": 1123,
+        "revoked_late_submit_403": 1028,
+        "same_key_conflict_409": 1023
+      },
+      "resources": {
+        "serverCpuMaxPct": 99.6,
+        "serverCpuAvgPct": 93.3,
+        "serverRssMaxMb": 463.5,
+        "clientRssPeakMb": 562.6
+      }
+    },
+    {
+      "tier": "tier3-500",
+      "targetClients": 500,
+      "activeClientsPeak": 500,
+      "targetSustainSeconds": 15.2,
+      "actualWallSeconds": 15.43,
+      "initiatedRequests": 49945,
+      "completedRequests": 49945,
+      "throughputReqPerSec": 3237.1,
+      "inFlightPeak": 500,
+      "inFlightP50": 500,
+      "inFlightP95": 500,
+      "distinctOpenTcpSocketsPeak": 500,
+      "clientAgentQueuePeak": 0,
+      "timeouts": 0,
+      "socketErrors": 0,
+      "unexpectedFailures": 0,
+      "unexpectedFailureRatePct": 0,
+      "overallLatency": {
+        "count": 49945,
+        "minMs": 5.65,
+        "p50Ms": 146.99,
+        "p95Ms": 240.79,
+        "p99Ms": 311.53,
+        "maxMs": 880.17,
+        "avgMs": 153.04
+      },
+      "taskListLatency": {
+        "count": 312,
+        "minMs": 44.5,
+        "p50Ms": 383.33,
+        "p95Ms": 692.67,
+        "p99Ms": 779.09,
+        "maxMs": 880.17,
+        "avgMs": 376.4
+      },
+      "byCategory": {
+        "auth_read": {
+          "initiated": 29860,
+          "completed": 29860,
+          "ok200": 29860,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 29860,
+            "minMs": 5.65,
+            "p50Ms": 147.11,
+            "p95Ms": 242.03,
+            "p99Ms": 332.67,
+            "maxMs": 880.17,
+            "avgMs": 154.06
+          }
+        },
+        "new_submit": {
+          "initiated": 10020,
+          "completed": 10020,
+          "ok200": 10020,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 10020,
+            "minMs": 5.79,
+            "p50Ms": 146.51,
+            "p95Ms": 239.79,
+            "p99Ms": 292.96,
+            "maxMs": 449.76,
+            "avgMs": 151.67
+          }
+        },
+        "same_key_retry": {
+          "initiated": 5031,
+          "completed": 5031,
+          "ok200": 5031,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 5031,
+            "minMs": 6.31,
+            "p50Ms": 147.59,
+            "p95Ms": 235.91,
+            "p99Ms": 292.88,
+            "maxMs": 436.42,
+            "avgMs": 151.8
+          }
+        },
+        "expected_refusal": {
+          "initiated": 5034,
+          "completed": 5034,
+          "ok200": 0,
+          "expectedRefusals": 5034,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 5034,
+            "minMs": 5.69,
+            "p50Ms": 146.05,
+            "p95Ms": 234.75,
+            "p99Ms": 292.55,
+            "maxMs": 449.68,
+            "avgMs": 150.97
+          }
+        }
+      },
+      "refusalBreakdown": {
+        "cross_owner_read_403": 852,
+        "unauth_helper_403": 810,
+        "revoked_read_403": 796,
+        "revoked_replay_403": 856,
+        "revoked_late_submit_403": 879,
+        "same_key_conflict_409": 841
+      },
+      "resources": {
+        "serverCpuMaxPct": 103.3,
+        "serverCpuAvgPct": 95.5,
+        "serverRssMaxMb": 536.2,
+        "clientRssPeakMb": 701.5
+      }
+    },
+    {
+      "tier": "tier4-1000",
+      "targetClients": 1000,
+      "activeClientsPeak": 1000,
+      "targetSustainSeconds": 60.5,
+      "actualWallSeconds": 61.03,
+      "initiatedRequests": 153369,
+      "completedRequests": 153369,
+      "throughputReqPerSec": 2512.9,
+      "inFlightPeak": 1000,
+      "inFlightP50": 1000,
+      "inFlightP95": 1000,
+      "distinctOpenTcpSocketsPeak": 1000,
+      "clientAgentQueuePeak": 0,
+      "timeouts": 0,
+      "socketErrors": 0,
+      "unexpectedFailures": 0,
+      "unexpectedFailureRatePct": 0,
+      "overallLatency": {
+        "count": 153369,
+        "minMs": 12.12,
+        "p50Ms": 379.19,
+        "p95Ms": 585.46,
+        "p99Ms": 795.26,
+        "maxMs": 2783.76,
+        "avgMs": 396.03
+      },
+      "taskListLatency": {
+        "count": 944,
+        "minMs": 71.37,
+        "p50Ms": 984.46,
+        "p95Ms": 1997.86,
+        "p99Ms": 2312.95,
+        "maxMs": 2783.76,
+        "avgMs": 1011.12
+      },
+      "byCategory": {
+        "auth_read": {
+          "initiated": 91803,
+          "completed": 91803,
+          "ok200": 91803,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 91803,
+            "minMs": 12.12,
+            "p50Ms": 379.55,
+            "p95Ms": 589.56,
+            "p99Ms": 834.16,
+            "maxMs": 2783.76,
+            "avgMs": 398.61
+          }
+        },
+        "new_submit": {
+          "initiated": 30759,
+          "completed": 30759,
+          "ok200": 30759,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 30759,
+            "minMs": 12.15,
+            "p50Ms": 377.54,
+            "p95Ms": 573.57,
+            "p99Ms": 749.66,
+            "maxMs": 1171.74,
+            "avgMs": 391.61
+          }
+        },
+        "same_key_retry": {
+          "initiated": 15484,
+          "completed": 15484,
+          "ok200": 15484,
+          "expectedRefusals": 0,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 15484,
+            "minMs": 12.19,
+            "p50Ms": 379.6,
+            "p95Ms": 580.54,
+            "p99Ms": 763.6,
+            "maxMs": 1171.53,
+            "avgMs": 393.1
+          }
+        },
+        "expected_refusal": {
+          "initiated": 15323,
+          "completed": 15323,
+          "ok200": 0,
+          "expectedRefusals": 15323,
+          "timeouts": 0,
+          "socketErrors": 0,
+          "unexpectedHttp": 0,
+          "latency": {
+            "count": 15323,
+            "minMs": 13.1,
+            "p50Ms": 378.91,
+            "p95Ms": 578.45,
+            "p99Ms": 753.52,
+            "maxMs": 1171.65,
+            "avgMs": 392.39
+          }
+        }
+      },
+      "refusalBreakdown": {
+        "cross_owner_read_403": 2564,
+        "unauth_helper_403": 2601,
+        "revoked_read_403": 2461,
+        "revoked_replay_403": 2593,
+        "revoked_late_submit_403": 2555,
+        "same_key_conflict_409": 2549
+      },
+      "resources": {
+        "serverCpuMaxPct": 105.6,
+        "serverCpuAvgPct": 96.6,
+        "serverRssMaxMb": 998.7,
+        "clientRssPeakMb": 956.5
+      }
+    }
+  ],
+  "liveCrossChannelChecks": [
+    {
+      "tier": "tier3-500",
+      "passed": true,
+      "cliSubmitLatencyMs": 606.33,
+      "mcpReadLatencyMs": 333.96,
+      "mcpWriterSubmitLatencyMs": 396.14
+    },
+    {
+      "tier": "tier4-1000",
+      "passed": true,
+      "cliSubmitLatencyMs": 1177.35,
+      "mcpReadLatencyMs": 1178.72,
+      "mcpWriterSubmitLatencyMs": 1105.03
+    }
+  ],
+  "synchronousBursts": {
+    "sameKeyContention": {
+      "concurrentCallers": 120,
+      "durationMs": 7.88,
+      "exactSameReceiptCount": 120,
+      "unexpectedCount": 0,
+      "latency": {
+        "count": 120,
+        "minMs": 1.96,
+        "p50Ms": 4.39,
+        "p95Ms": 6.75,
+        "p99Ms": 6.97,
+        "maxMs": 7.02,
+        "avgMs": 4.41
+      }
+    },
+    "conflictingContentContention": {
+      "concurrentCallers": 120,
+      "durationMs": 6.92,
+      "winningVariant": "A",
+      "winner200IdenticalCount": 60,
+      "loser409ConflictCount": 60,
+      "latency": {
+        "count": 120,
+        "minMs": 1.69,
+        "p50Ms": 3.74,
+        "p95Ms": 5.96,
+        "p99Ms": 6.18,
+        "maxMs": 6.22,
+        "avgMs": 3.81
+      }
+    }
+  },
+  "recovery": {
+    "backlogDrainMs": 0,
+    "postLoadNormalSubmitAndReadMs": 1.09,
+    "gracefulStopInfo": {
+      "code": 0,
+      "closeMs": 28.91
+    },
+    "coldRestartReadyMs": 140.28,
+    "postRestartHttpCliMcpVerified": true
+  },
+  "reconciliation": {
+    "sqliteIntegrityCheck": "ok",
+    "sqliteQuickCheck": "ok",
+    "tableCounts": {
+      "tasks": 74930,
+      "messages": 74930,
+      "versions": 74930,
+      "receipts": 74930,
+      "grants": 1034
+    },
+    "ownerBreakdown": [
+      {
+        "owner": "a",
+        "n": 37601
+      },
+      {
+        "owner": "b",
+        "n": 37329
+      }
+    ],
+    "atomicJoinCount": 74930,
+    "ledgerCommittedCount": 74930,
+    "exactParityMatched": true,
+    "duplicateKeysFound": 0,
+    "lostCommittedWrites": 0,
+    "orphanOrHalfRecords": 0,
+    "revokedLateLeaks": 0,
+    "uncertainRequestsCount": 0
+  },
+  "coldSynBacklogProbe": {
+    "simultaneousColdSyns": 400,
+    "somaxconn": 128,
+    "wallDurationMs": 184.82,
+    "ok200Count": 400,
+    "timeoutCount": 0,
+    "otherSocketErrors": 0,
+    "timeoutRatePct": 0,
+    "latency": {
+      "count": 400,
+      "minMs": 19,
+      "p50Ms": 97.87,
+      "p95Ms": 174.58,
+      "p99Ms": 180.95,
+      "maxMs": 182.5,
+      "avgMs": 100.23
+    },
+    "sqliteCountsAfterStop": {
+      "tasks": 400,
+      "messages": 400,
+      "versions": 400,
+      "receipts": 400
+    },
+    "sqliteIntegrity": "ok"
+  },
+  "totalBusinessRequestsCompleted": 373533,
+  "globalInFlightPeak": 1000,
+  "totalUnexpectedAcrossTiers": 0,
+  "allCrossChannelChecksPassed": true,
+  "correctnessViolationsCount": 0,
+  "verdict": "PASS"
+}

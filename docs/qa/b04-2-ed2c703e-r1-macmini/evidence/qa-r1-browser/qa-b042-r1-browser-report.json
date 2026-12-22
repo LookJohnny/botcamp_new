@@ -1,0 +1,80 @@
+{
+  "generatedAt": "2026-12-21T18:14:56.562Z",
+  "commit": "ed2c703e0c77c6e55f036d225349065657870b11",
+  "profiles": [
+    {
+      "profile": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "touchSimulated": false
+      },
+      "sameVersionSwapV2V2Passed": true,
+      "sameVersionSwapV3V3Passed": true,
+      "reversedSwapVerified": true,
+      "reopenCompareVerified": true,
+      "lateResponseIsolated": true,
+      "forbidden403NoLogout": true,
+      "realSession401LoggedOutZeroLeak": true,
+      "zeroDbWritesInCompare": true,
+      "savedFiles": [
+        {
+          "stage": "cold-v6",
+          "version": 6,
+          "bytes": 241
+        },
+        {
+          "stage": "cold-v3",
+          "version": 3,
+          "bytes": 232
+        }
+      ],
+      "threeChannelColdParity": true,
+      "externalOriginsCount": 0,
+      "pageErrorsCount": 0
+    },
+    {
+      "profile": "narrow-touch-375",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "touchSimulated": true
+      },
+      "sameVersionSwapV2V2Passed": true,
+      "sameVersionSwapV3V3Passed": true,
+      "reversedSwapVerified": true,
+      "reopenCompareVerified": true,
+      "lateResponseIsolated": true,
+      "forbidden403NoLogout": true,
+      "realSession401LoggedOutZeroLeak": true,
+      "zeroDbWritesInCompare": true,
+      "savedFiles": [
+        {
+          "stage": "cold-v6",
+          "version": 6,
+          "bytes": 241
+        },
+        {
+          "stage": "cold-v3",
+          "version": 3,
+          "bytes": 232
+        }
+      ],
+      "threeChannelColdParity": true,
+      "externalOriginsCount": 0,
+      "pageErrorsCount": 0
+    }
+  ],
+  "readonlyPausedCheck": {
+    "ok": true,
+    "appendCalls": 3,
+    "continueCalls": 0,
+    "v4DerivedFromV1": true
+  },
+  "editDialogSessionChecks": {
+    "chooseReal401LoggedOutZeroLeak": true,
+    "selectReal401LoggedOutZeroLeak": true,
+    "choose403NoLogoutAndRecoverable": true,
+    "select403NoLogoutAndRecoverable": true
+  }
+}

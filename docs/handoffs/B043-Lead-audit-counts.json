@@ -1,0 +1,123 @@
+{
+  "tree": "7cca40e7a04d80a2472e488ae9d710d8327d8b0c",
+  "node": "v24.23.0",
+  "scope": "pure functions only",
+  "caseDefinitionSHA256": "8bee911b8acabd7ba2a55a14fe2d9722a5cc63250c3d06340067542d5e1af841",
+  "raw": {
+    "total": 40848,
+    "rejectedByProduct": 0,
+    "acceptedByProduct": 40848,
+    "outcomeDiff": 8046,
+    "answerOnlyDiff": 1143,
+    "bothSame": 31659
+  },
+  "unique": {
+    "total": 40404,
+    "rejectedByProduct": 0,
+    "acceptedByProduct": 40404,
+    "outcomeDiff": 7975,
+    "answerOnlyDiff": 1137,
+    "bothSame": 31292
+  },
+  "distinctPairs": 37037,
+  "contrasts": [
+    {
+      "focus": "周一开门",
+      "question": "请查一下「周一开门」属实吗？",
+      "notes": [
+        "验证通过：周一开门"
+      ],
+      "group": "outcomeDiff",
+      "kind": "fact",
+      "product": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      }
+    },
+    {
+      "focus": "周一开门",
+      "question": "请查一下「周一开门」属实吗？",
+      "notes": [],
+      "group": "answerOnlyDiff",
+      "kind": "fact",
+      "product": {
+        "outcome": "unverified",
+        "answer": "未核实。没有指定本地资料。没有找到与原句对应的“验证通过”记录。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      }
+    },
+    {
+      "focus": "周一开门",
+      "question": "请核实下周一开门属实吗？",
+      "notes": [
+        "验证通过：周一开门"
+      ],
+      "group": "bothSame",
+      "kind": "uncertain",
+      "product": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      }
+    },
+    {
+      "focus": "收集用户意见",
+      "question": "「收集用户意见」在海外也属实吗？",
+      "notes": [
+        "验证通过：收集用户意见"
+      ],
+      "group": "bothSame",
+      "kind": "opinion",
+      "product": {
+        "outcome": "unverified",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "仅看措辞，原句共 6 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      }
+    },
+    {
+      "focus": "。",
+      "question": "这句通顺吗？",
+      "notes": [],
+      "group": "answerOnlyDiff",
+      "kind": "opinion",
+      "product": {
+        "outcome": "unverified",
+        "answer": "仅看措辞，原句共 1 个字符。朗读时可结合上下文检查主语和停顿。事实未核实，原稿未改。"
+      },
+      "audit": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      }
+    },
+    {
+      "focus": "支持离线使用",
+      "question": "这句话，资料是否支持「支持离线使用」？",
+      "notes": [
+        "验证通过：支持离线使用"
+      ],
+      "group": "outcomeDiff",
+      "kind": "uncertain",
+      "product": {
+        "outcome": "unverified",
+        "answer": "未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。"
+      },
+      "audit": {
+        "outcome": "supported",
+        "answer": "所选本地资料有对应的“验证通过”记录。仅核对记录，未独立实测或联网。"
+      }
+    }
+  ]
+}

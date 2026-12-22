@@ -1,0 +1,747 @@
+{
+  "auditor": "r4-rev6-ledger-audit",
+  "model": "gemini-4-neon",
+  "effort": "xhigh",
+  "auditedAt": "2026-12-22T10:14:28.241Z",
+  "durationMs": 4999.5,
+  "frozenCommit": "dd954b9c35d72544563328d7d019c53a86775b08",
+  "frozenTree": "1921e4d0b1dea46073bcf82791e8f6e00a3329e8",
+  "zeroAppImport": true,
+  "readOnlyMode": true,
+  "suiteCSeal": [
+    {
+      "ok": true
+    },
+    {
+      "ok": true
+    }
+  ],
+  "dualReadOnlyWalCheck": {
+    "nodeReadOnly": {
+      "journalMode": "wal",
+      "userVersion": 9,
+      "integrity": "ok",
+      "foreignKeyErrors": 0,
+      "tableCount": 22,
+      "allStrict": true,
+      "tables": [
+        "agent_approvals",
+        "agent_calls",
+        "agent_consent",
+        "agent_grants",
+        "agent_history",
+        "approvals",
+        "assistants",
+        "draft_actions",
+        "files",
+        "grants",
+        "identities",
+        "messages",
+        "progress",
+        "receipts",
+        "reviews",
+        "revision_jobs",
+        "revision_previews",
+        "revisions",
+        "sessions",
+        "site",
+        "tasks",
+        "versions"
+      ]
+    },
+    "sqlite3CliReadOnly": {
+      "journalMode": "wal",
+      "userVersion": 9,
+      "integrity": "ok",
+      "foreignKeyErrors": 0,
+      "tableCount": 22,
+      "tables": [
+        "agent_approvals",
+        "agent_calls",
+        "agent_consent",
+        "agent_grants",
+        "agent_history",
+        "approvals",
+        "assistants",
+        "draft_actions",
+        "files",
+        "grants",
+        "identities",
+        "messages",
+        "progress",
+        "receipts",
+        "reviews",
+        "revision_jobs",
+        "revision_previews",
+        "revisions",
+        "sessions",
+        "site",
+        "tasks",
+        "versions"
+      ]
+    },
+    "tableColumns": {
+      "agent_approvals": [
+        "preview_id",
+        "call_id",
+        "base",
+        "expected",
+        "instruction",
+        "start",
+        "end",
+        "expires",
+        "candidate_digest",
+        "decision",
+        "decided"
+      ],
+      "agent_calls": [
+        "call_id",
+        "owner",
+        "actor",
+        "request_key",
+        "operation",
+        "grant_id",
+        "request_digest",
+        "authority_digest",
+        "session_digest",
+        "epoch",
+        "agent_id",
+        "generation",
+        "created",
+        "context_digest",
+        "output_digest",
+        "citations",
+        "receipt",
+        "state",
+        "preview_id",
+        "expires",
+        "proposal"
+      ],
+      "agent_consent": [
+        "owner",
+        "agent_id",
+        "generation"
+      ],
+      "agent_grants": [
+        "grant_id",
+        "operation"
+      ],
+      "agent_history": [
+        "kind",
+        "id"
+      ],
+      "approvals": [
+        "grant_id",
+        "epoch",
+        "state"
+      ],
+      "assistants": [
+        "task",
+        "helper",
+        "epoch"
+      ],
+      "draft_actions": [
+        "receipt",
+        "task",
+        "version",
+        "reply",
+        "generation",
+        "expected"
+      ],
+      "grants": [
+        "id",
+        "owner",
+        "helper",
+        "permission",
+        "task",
+        "expires",
+        "request_key",
+        "source_digest",
+        "revoked"
+      ],
+      "identities": [
+        "actor",
+        "digest"
+      ],
+      "messages": [
+        "id",
+        "task",
+        "assigned",
+        "owner",
+        "author",
+        "created",
+        "kind",
+        "text",
+        "addition"
+      ],
+      "progress": [
+        "seq",
+        "owner",
+        "task",
+        "updated",
+        "version"
+      ],
+      "receipts": [
+        "id",
+        "actor",
+        "request_key",
+        "grant_id",
+        "task",
+        "operation",
+        "message",
+        "version",
+        "request_digest"
+      ],
+      "reviews": [
+        "seq",
+        "id",
+        "task",
+        "version",
+        "file_id",
+        "scope",
+        "question",
+        "focus",
+        "materials",
+        "authority",
+        "outcome",
+        "answer",
+        "receipt",
+        "reply"
+      ],
+      "revision_jobs": [
+        "call_id",
+        "actor",
+        "request_key",
+        "task",
+        "grant_id",
+        "request_digest",
+        "epoch",
+        "created",
+        "engine",
+        "state",
+        "replacement",
+        "expected"
+      ],
+      "revision_previews": [
+        "id",
+        "actor",
+        "request_key",
+        "task",
+        "grant_id",
+        "request_digest",
+        "epoch",
+        "mode",
+        "session_digest",
+        "expires",
+        "value_digest"
+      ],
+      "revisions": [
+        "version",
+        "expected",
+        "start",
+        "end",
+        "excerpt",
+        "reply",
+        "engine",
+        "call_id"
+      ],
+      "sessions": [
+        "digest",
+        "actor",
+        "expires"
+      ],
+      "site": [
+        "id"
+      ],
+      "tasks": [
+        "id",
+        "owner",
+        "title",
+        "created"
+      ],
+      "versions": [
+        "id",
+        "task",
+        "number",
+        "message",
+        "base",
+        "body"
+      ]
+    }
+  },
+  "ledgerCrossCheck": {
+    "clientUniqueLedgerRows": 57084,
+    "clientEditsLedgerRows": 11,
+    "b043SuccessTotalRows": 57103,
+    "b043SuccessReviews": 57084,
+    "b043SuccessEdits": 11,
+    "b043SuccessRevoked": 8,
+    "duplicateReviewIds": 0,
+    "duplicateReceiptIds": 0,
+    "duplicateActorKeys": 0,
+    "expectedVsActualOutcomeMismatches": 0,
+    "clientRequestKeyHashMismatches": 0,
+    "successReviewMismatch": 0,
+    "successEditMismatch": 0,
+    "successOtherRows": 0
+  },
+  "reviewsReconciliation": {
+    "dbReviewsTotal": 57344,
+    "dbBaselineReviewsMatched": 260,
+    "dbNewReviewsMatched": 57084,
+    "missingReviewsInDb": 0,
+    "extraReviewsInDb": 0,
+    "reviewFieldMismatches": 0,
+    "ownerReviewsChecked": 57218,
+    "delegatedReviewsChecked": 126,
+    "agentCallsMatched": 57344,
+    "agentGrantsTotal": 136,
+    "agentGrantsUsedByDelegatedReviews": 126,
+    "agentGrantsUnused": 10,
+    "protocolStubOutcomeMismatches": 0,
+    "realLlmRubricLayerBoundary": {
+      "alignedWithRealLlmRubric": 43085,
+      "divergedDueToStubNoSemantics": 14259
+    }
+  },
+  "explicitEditsReconciliation": {
+    "clientEditsRows": 11,
+    "dbRevisionsTotal": 11,
+    "matchedEditReceipts": 11,
+    "ownerEdits": 9,
+    "delegatedEdits": 2,
+    "editShaMismatches": 0,
+    "editFieldMismatches": 0,
+    "directEditsBoundToAgentCalls": 0
+  },
+  "antiDriftAndIntegrity": {
+    "seededHistoricalVersionsChecked": 960,
+    "historicalByteTamper": 0,
+    "uneditedTasksStrictly3Versions": 309,
+    "editedTasksStrictly4Versions": 11,
+    "pureReviewVersionDrift": 0,
+    "badProgressTasks": 0,
+    "finalsTotal": 320,
+    "finalsNotV3": 0,
+    "reviewReceiptsWithVersion": 0,
+    "orphanCounts": {
+      "reviewReceipts": 0,
+      "reviseReceipts": 0,
+      "reviewMessages": 0,
+      "reviewReplies": 0,
+      "reviseMessages": 0,
+      "reviseReplies": 0,
+      "agentCalls": 0,
+      "duplicateReceiptKeys": 0
+    }
+  },
+  "tableConservation22": {
+    "agent_approvals": {
+      "before": 0,
+      "after": 0,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "agent_calls": {
+      "before": 260,
+      "after": 57344,
+      "delta": 57084,
+      "expectedDelta": 57084,
+      "ok": true
+    },
+    "agent_consent": {
+      "before": 2,
+      "after": 2,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "agent_grants": {
+      "before": 136,
+      "after": 136,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "agent_history": {
+      "before": 0,
+      "after": 0,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "approvals": {
+      "before": 2610,
+      "after": 2610,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "assistants": {
+      "before": 0,
+      "after": 0,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "draft_actions": {
+      "before": 320,
+      "after": 320,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "grants": {
+      "before": 2610,
+      "after": 2610,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "identities": {
+      "before": 5,
+      "after": 5,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "messages": {
+      "before": 4040,
+      "after": 118230,
+      "delta": 114190,
+      "expectedDelta": 114190,
+      "ok": true
+    },
+    "progress": {
+      "before": 2880,
+      "after": 2891,
+      "delta": 11,
+      "expectedDelta": 11,
+      "ok": true
+    },
+    "receipts": {
+      "before": 3460,
+      "after": 60555,
+      "delta": 57095,
+      "expectedDelta": 57095,
+      "ok": true
+    },
+    "reviews": {
+      "before": 260,
+      "after": 57344,
+      "delta": 57084,
+      "expectedDelta": 57084,
+      "ok": true
+    },
+    "revision_jobs": {
+      "before": 0,
+      "after": 0,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "revision_previews": {
+      "before": 0,
+      "after": 5025,
+      "delta": 5025,
+      "expectedDelta": 5025,
+      "ok": true
+    },
+    "revisions": {
+      "before": 0,
+      "after": 11,
+      "delta": 11,
+      "expectedDelta": 11,
+      "ok": true
+    },
+    "sessions": {
+      "before": 2,
+      "after": 2,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "site": {
+      "before": 1,
+      "after": 1,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "tasks": {
+      "before": 320,
+      "after": 320,
+      "delta": 0,
+      "expectedDelta": 0,
+      "ok": true
+    },
+    "versions": {
+      "before": 960,
+      "after": 971,
+      "delta": 11,
+      "expectedDelta": 11,
+      "ok": true
+    }
+  },
+  "prefixImmutabilityCoreTables": {
+    "approvals": true,
+    "assistants": true,
+    "draft_actions": true,
+    "identities": true,
+    "messages": true,
+    "progress": true,
+    "receipts": true,
+    "reviews": true,
+    "revision_jobs": true,
+    "revisions": true,
+    "sessions": true,
+    "site": true,
+    "tasks": true,
+    "versions": true
+  },
+  "grantsAndSentinels": {
+    "totalGrants": 2610,
+    "selfGrantViolations": 0,
+    "baselineRevokedGrants": 2,
+    "newlyRevokedGrants": 8,
+    "totalRevokedGrantsAfter": 10,
+    "newlyRevokedBreakdown": {
+      "review_source": 6,
+      "revise": 2
+    },
+    "revisionPreviews": {
+      "total": 5025,
+      "cancelledPostPreview": 4909,
+      "cancelledPrePreview": 0,
+      "cancelledConsentRevokedMaxMinus2": 0,
+      "superseded": 114,
+      "pending": 2,
+      "invalidSentinels": 0,
+      "businessReceiptCollisions": 0,
+      "revokedSessionBindings": 0,
+      "pendingOnRevokedReviseGrant": 2
+    },
+    "strayAgentCallSentinels": 0,
+    "strayAgentApprovalSentinels": 0
+  },
+  "stageChannelSliceCrossCheck": {
+    "deviations": 0,
+    "warmupIsolatedReviews": 1823,
+    "formal4StageHttpReviews": 55248,
+    "crossChannelReviews": 8,
+    "burstReviews": 4,
+    "postLoadReviews": 1,
+    "globalNewReviewsSum": 57084,
+    "stageCounts": {
+      "warmup": 1823,
+      "c50": 8481,
+      "c200": 8530,
+      "c500": 8453,
+      "c1000": 29792,
+      "burst": 4,
+      "post-load": 1
+    },
+    "channelCounts": {
+      "http": 56952,
+      "http-delegated": 120,
+      "cli": 2,
+      "cli-delegated": 6,
+      "dual-proc": 4
+    },
+    "stageOutcomeCounts": {
+      "warmup": {
+        "supported": 1215,
+        "unverified": 608
+      },
+      "c50": {
+        "supported": 5655,
+        "unverified": 2826
+      },
+      "c200": {
+        "unverified": 2844,
+        "supported": 5686
+      },
+      "c500": {
+        "supported": 5636,
+        "unverified": 2817
+      },
+      "c1000": {
+        "unverified": 9931,
+        "supported": 19861
+      },
+      "burst": {
+        "supported": 4
+      },
+      "post-load": {
+        "unverified": 1
+      }
+    },
+    "stageHttpOutcomeCounts": {
+      "warmup": {
+        "supported": 1215,
+        "unverified": 608
+      },
+      "c50": {
+        "supported": 5655,
+        "unverified": 2826
+      },
+      "c200": {
+        "unverified": 2844,
+        "supported": 5686
+      },
+      "c500": {
+        "supported": 5633,
+        "unverified": 2816
+      },
+      "c1000": {
+        "unverified": 9930,
+        "supported": 19858
+      },
+      "post-load": {
+        "unverified": 1
+      }
+    },
+    "stageCrossChannelOutcomeCounts": {
+      "c500": {
+        "unverified": 1,
+        "supported": 3
+      },
+      "c1000": {
+        "unverified": 1,
+        "supported": 3
+      }
+    },
+    "c1000PeakPersistence": {
+      "httpReviewCount": 29788,
+      "firstCommitIso": "2026-12-22T10:05:00.180Z",
+      "lastCommitIso": "2026-12-22T10:06:00.464Z",
+      "dbActiveSpanSec": 60.284,
+      "reportActiveSpanSec": 60.284,
+      "dbCommit10sSlices": [
+        4838,
+        5337,
+        4704,
+        4838,
+        4911,
+        5160
+      ],
+      "reportClientStart10sSlices": [
+        5659,
+        5265,
+        4757,
+        4792,
+        4981,
+        4334
+      ]
+    }
+  },
+  "suiteCInvariants": {
+    "INV-01": {
+      "status": "PASS"
+    },
+    "INV-02": {
+      "status": "PASS"
+    },
+    "INV-03": {
+      "status": "PASS"
+    },
+    "INV-04": {
+      "status": "PASS"
+    },
+    "INV-05": {
+      "status": "PASS"
+    },
+    "INV-06": {
+      "status": "PASS"
+    },
+    "INV-07": {
+      "status": "PASS"
+    },
+    "INV-08": {
+      "status": "PASS_PROTOCOL_LAYER"
+    },
+    "INV-09": {
+      "status": "PASS"
+    },
+    "INV-10": {
+      "status": "PASS"
+    },
+    "INV-11": {
+      "status": "PASS"
+    },
+    "INV-12": {
+      "status": "PASS"
+    },
+    "INV-13": {
+      "status": "PASS_CLASS_C"
+    },
+    "INV-14": {
+      "status": "PASS"
+    }
+  },
+  "siteFileHashLock": {
+    "allByteIdentical": true
+  },
+  "verdict": "PASS",
+  "strictCliRerun": {
+    "strictModeNoLegacyJournal": true,
+    "exitCode": 0,
+    "durationMs": 4768.9,
+    "stdoutBytes": 113847704,
+    "schemaVersion": 9,
+    "journalMode": "wal",
+    "integrity": "ok",
+    "matchesAfterSummary": true,
+    "legacyJournalProvenanceCount": 0,
+    "projected": {
+      "integrity": "ok",
+      "counts": {
+        "approvals": 2610,
+        "draft_actions": 320,
+        "grants": 2610,
+        "identities": 5,
+        "progress": 2891,
+        "receipts": 60555,
+        "reviews": 57344,
+        "revision_jobs": 0,
+        "revisions": 11,
+        "sessions": 2,
+        "site": 1,
+        "tasks": 320,
+        "versions": 971,
+        "messages": 118230,
+        "assistants": 0
+      },
+      "reviewsLen": 57344,
+      "editsLen": 11,
+      "versionsLen": 971
+    },
+    "agentNetworkSummary": {
+      "history": {
+        "receiptCount": 0,
+        "jobCount": 0
+      },
+      "consentCount": 2,
+      "grantCount": 136,
+      "calls": {
+        "processing": 0,
+        "unknown": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "ready": 0,
+        "completed": 57344
+      },
+      "approvalsCount": 0
+    },
+    "previewsSummary": {
+      "pending": 2,
+      "generating": 0,
+      "unknown": 0,
+      "unchanged": 0,
+      "failed": 0,
+      "cancelled": 4909,
+      "superseded": 114
+    }
+  }
+}

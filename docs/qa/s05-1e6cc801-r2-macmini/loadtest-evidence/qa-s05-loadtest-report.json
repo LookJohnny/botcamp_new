@@ -1,0 +1,2091 @@
+{
+  "walChecks": {
+    "hot": {
+      "pre": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "a",
+          "generation": 1,
+          "state": "active",
+          "accepted": 1797947661636
+        },
+        "counts": {
+          "tasks": 0,
+          "versions": 0,
+          "messages": 0,
+          "receipts": 0,
+          "reviews": 0,
+          "agent_calls": 0,
+          "device_leases": 0,
+          "device_events": 0
+        },
+        "mainBytes": 24576,
+        "walBytes": 341992
+      },
+      "post": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "a",
+          "generation": 54,
+          "state": "active",
+          "accepted": 1797947805067,
+          "confirmed": 1797947805728
+        },
+        "counts": {
+          "tasks": 21323,
+          "versions": 21323,
+          "messages": 38369,
+          "receipts": 29846,
+          "reviews": 8523,
+          "agent_calls": 16486,
+          "device_leases": 16486,
+          "device_events": 49569
+        },
+        "mainBytes": 84664320,
+        "walBytes": 5665032
+      },
+      "coldRestart": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "a",
+          "generation": 54,
+          "state": "active",
+          "accepted": 1797947805067,
+          "confirmed": 1797947805728
+        },
+        "counts": {
+          "tasks": 21323,
+          "versions": 21323,
+          "messages": 38369,
+          "receipts": 29846,
+          "reviews": 8523,
+          "agent_calls": 16486,
+          "device_leases": 16486,
+          "device_events": 49569
+        },
+        "mainBytes": 84680704,
+        "walBytes": 0
+      },
+      "final": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "a",
+          "generation": 54,
+          "state": "active",
+          "accepted": 1797947805067,
+          "confirmed": 1797947805728
+        },
+        "counts": {
+          "tasks": 21323,
+          "versions": 21323,
+          "messages": 38369,
+          "receipts": 29846,
+          "reviews": 8523,
+          "agent_calls": 16486,
+          "device_leases": 16486,
+          "device_events": 49569
+        },
+        "mainBytes": 84680704,
+        "walBytes": 0
+      }
+    },
+    "cold": {
+      "pre": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "b",
+          "generation": 1,
+          "state": "active",
+          "accepted": 1797947661830
+        },
+        "counts": {
+          "tasks": 0,
+          "versions": 0,
+          "messages": 0,
+          "receipts": 0,
+          "reviews": 0,
+          "agent_calls": 0,
+          "device_leases": 0,
+          "device_events": 0
+        },
+        "mainBytes": 24576,
+        "walBytes": 341992
+      },
+      "post": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "b",
+          "generation": 3,
+          "state": "active",
+          "accepted": 1797947694655,
+          "confirmed": 1797947695155
+        },
+        "counts": {
+          "tasks": 17746,
+          "versions": 17746,
+          "messages": 39236,
+          "receipts": 28491,
+          "reviews": 10745,
+          "agent_calls": 19526,
+          "device_leases": 19526,
+          "device_events": 58576
+        },
+        "mainBytes": 87425024,
+        "walBytes": 5479632
+      },
+      "coldRestart": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "b",
+          "generation": 3,
+          "state": "active",
+          "accepted": 1797947694655,
+          "confirmed": 1797947695155
+        },
+        "counts": {
+          "tasks": 17746,
+          "versions": 17746,
+          "messages": 39236,
+          "receipts": 28491,
+          "reviews": 10745,
+          "agent_calls": 19526,
+          "device_leases": 19526,
+          "device_events": 58576
+        },
+        "mainBytes": 87445504,
+        "walBytes": 0
+      },
+      "final": {
+        "journalMode": "wal",
+        "integrity": "ok",
+        "fkErrors": 0,
+        "userVersion": 10,
+        "device": {
+          "owner": "b",
+          "generation": 3,
+          "state": "active",
+          "accepted": 1797947694655,
+          "confirmed": 1797947695155
+        },
+        "counts": {
+          "tasks": 17746,
+          "versions": 17746,
+          "messages": 39236,
+          "receipts": 28491,
+          "reviews": 10745,
+          "agent_calls": 19526,
+          "device_leases": 19526,
+          "device_events": 58576
+        },
+        "mainBytes": 87445504,
+        "walBytes": 0
+      }
+    }
+  },
+  "cumulativeRequests": 374674,
+  "stages": [
+    {
+      "name": "warmup",
+      "targetClients": 100,
+      "durationSec": 10.001,
+      "peakInFlight": 100,
+      "meanInFlight": 100,
+      "p50InFlight": 100,
+      "p95InFlight": 100,
+      "totalRequests": 26640,
+      "throughputRps": 2663.7,
+      "okCount": 23221,
+      "expectedRejectCount": 3419,
+      "unexpectedErrorCount": 0,
+      "timeoutCount": 0,
+      "p50Ms": 14.97,
+      "p95Ms": 141.3,
+      "p99Ms": 341.61,
+      "maxMs": 897.1,
+      "queueP95Ms": 0.06,
+      "rejectByCode": {
+        "conflict": 1167,
+        "stale": 915,
+        "forbidden": 1337
+      },
+      "byOp": {
+        "dispatch_hot": {
+          "count": 1279,
+          "ok": 1279,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 82.27,
+          "p95Ms": 322.62,
+          "p99Ms": 706.45
+        },
+        "dispatch_cold": {
+          "count": 1298,
+          "ok": 1298,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 77.73,
+          "p95Ms": 313.89,
+          "p99Ms": 583.49
+        },
+        "read_hot": {
+          "count": 2797,
+          "ok": 2797,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 14.01,
+          "p95Ms": 87.03,
+          "p99Ms": 178.65
+        },
+        "status_hot": {
+          "count": 4778,
+          "ok": 4778,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 13.92,
+          "p95Ms": 85.15,
+          "p99Ms": 222.65
+        },
+        "read_cold": {
+          "count": 2626,
+          "ok": 2626,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 13.63,
+          "p95Ms": 87.4,
+          "p99Ms": 254.02
+        },
+        "replay_hot": {
+          "count": 1617,
+          "ok": 1617,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 14.02,
+          "p95Ms": 101.63,
+          "p99Ms": 210.98
+        },
+        "status_cold": {
+          "count": 4672,
+          "ok": 4672,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 13.6,
+          "p95Ms": 95.2,
+          "p99Ms": 246.52
+        },
+        "local_save_hot": {
+          "count": 1129,
+          "ok": 1129,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 14.44,
+          "p95Ms": 83.01,
+          "p99Ms": 175.84
+        },
+        "reject_key_conflict": {
+          "count": 1167,
+          "ok": 0,
+          "expectedReject": 1167,
+          "unexpected": 0,
+          "p50Ms": 13.64,
+          "p95Ms": 80.64,
+          "p99Ms": 183.19
+        },
+        "replay_cold": {
+          "count": 1559,
+          "ok": 1559,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 13.58,
+          "p95Ms": 99.98,
+          "p99Ms": 216.45
+        },
+        "reject_stale_control": {
+          "count": 650,
+          "ok": 0,
+          "expectedReject": 650,
+          "unexpected": 0,
+          "p50Ms": 13.53,
+          "p95Ms": 78.4,
+          "p99Ms": 246.76
+        },
+        "local_save_cold": {
+          "count": 1082,
+          "ok": 1082,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 14.09,
+          "p95Ms": 108.21,
+          "p99Ms": 285.7
+        },
+        "dispatch_revise_hot": {
+          "count": 310,
+          "ok": 192,
+          "expectedReject": 118,
+          "unexpected": 0,
+          "p50Ms": 78.7,
+          "p95Ms": 294.04,
+          "p99Ms": 408.21
+        },
+        "reject_nonowner_control": {
+          "count": 604,
+          "ok": 0,
+          "expectedReject": 604,
+          "unexpected": 0,
+          "p50Ms": 13.53,
+          "p95Ms": 81.64,
+          "p99Ms": 178.3
+        },
+        "reject_assistant_control": {
+          "count": 539,
+          "ok": 0,
+          "expectedReject": 539,
+          "unexpected": 0,
+          "p50Ms": 14.47,
+          "p95Ms": 101.76,
+          "p99Ms": 217.91
+        },
+        "dispatch_revise_cold": {
+          "count": 339,
+          "ok": 192,
+          "expectedReject": 147,
+          "unexpected": 0,
+          "p50Ms": 77.14,
+          "p95Ms": 278.88,
+          "p99Ms": 519.52
+        },
+        "reject_cross_read": {
+          "count": 194,
+          "ok": 0,
+          "expectedReject": 194,
+          "unexpected": 0,
+          "p50Ms": 13.26,
+          "p95Ms": 105.47,
+          "p99Ms": 209.14
+        }
+      },
+      "tenSecBuckets": [
+        {
+          "index": 0,
+          "startMs": 1797947665507,
+          "total": 13506,
+          "okReads": 7512,
+          "okWrites": 2607,
+          "okReplays": 1630,
+          "expectedRejects": 1757,
+          "unexpectedErrors": 0,
+          "maxInFlight": 99
+        },
+        {
+          "index": 1,
+          "startMs": 1797947670508,
+          "total": 13134,
+          "okReads": 7361,
+          "okWrites": 2565,
+          "okReplays": 1546,
+          "expectedRejects": 1662,
+          "unexpectedErrors": 0,
+          "maxInFlight": 99
+        }
+      ],
+      "resources": [
+        {
+          "tsMs": 1797947670200,
+          "inFlight": 100,
+          "procs": {
+            "18400": {
+              "cpuPct": 41.7,
+              "rssMB": 142.9
+            },
+            "18404": {
+              "cpuPct": 10.4,
+              "rssMB": 163.9
+            },
+            "18405": {
+              "cpuPct": 82.8,
+              "rssMB": 171.8
+            },
+            "18406": {
+              "cpuPct": 71.2,
+              "rssMB": 167.6
+            },
+            "18407": {
+              "cpuPct": 24.1,
+              "rssMB": 164.1
+            }
+          }
+        },
+        {
+          "tsMs": 1797947675203,
+          "inFlight": 100,
+          "procs": {
+            "18400": {
+              "cpuPct": 37.6,
+              "rssMB": 150.6
+            },
+            "18404": {
+              "cpuPct": 30.4,
+              "rssMB": 172.3
+            },
+            "18405": {
+              "cpuPct": 70.9,
+              "rssMB": 170.3
+            },
+            "18406": {
+              "cpuPct": 63.1,
+              "rssMB": 194.5
+            },
+            "18407": {
+              "cpuPct": 35.5,
+              "rssMB": 167
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "c50",
+      "targetClients": 50,
+      "durationSec": 16,
+      "peakInFlight": 50,
+      "meanInFlight": 50,
+      "p50InFlight": 50,
+      "p95InFlight": 50,
+      "totalRequests": 48159,
+      "throughputRps": 3009.9,
+      "okCount": 41489,
+      "expectedRejectCount": 6670,
+      "unexpectedErrorCount": 0,
+      "timeoutCount": 0,
+      "p50Ms": 5.52,
+      "p95Ms": 64.68,
+      "p99Ms": 171.03,
+      "maxMs": 1109.41,
+      "queueP95Ms": 0.06,
+      "rejectByCode": {
+        "forbidden": 2399,
+        "conflict": 2211,
+        "stale": 1433,
+        "paused": 627
+      },
+      "byOp": {
+        "reject_assistant_control": {
+          "count": 994,
+          "ok": 0,
+          "expectedReject": 994,
+          "unexpected": 0,
+          "p50Ms": 4.57,
+          "p95Ms": 31.24,
+          "p99Ms": 115.43
+        },
+        "read_hot": {
+          "count": 5276,
+          "ok": 5276,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 4.66,
+          "p95Ms": 29.56,
+          "p99Ms": 126.76
+        },
+        "status_hot": {
+          "count": 9339,
+          "ok": 9339,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 4.49,
+          "p95Ms": 27.88,
+          "p99Ms": 118.96
+        },
+        "status_cold": {
+          "count": 8042,
+          "ok": 8042,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 5.19,
+          "p95Ms": 34.87,
+          "p99Ms": 107.5
+        },
+        "dispatch_hot": {
+          "count": 2466,
+          "ok": 1966,
+          "expectedReject": 500,
+          "unexpected": 0,
+          "p50Ms": 39.86,
+          "p95Ms": 172.49,
+          "p99Ms": 321.03
+        },
+        "read_cold": {
+          "count": 4390,
+          "ok": 4390,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 5.25,
+          "p95Ms": 32.61,
+          "p99Ms": 103.31
+        },
+        "replay_cold": {
+          "count": 2630,
+          "ok": 2630,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 5.52,
+          "p95Ms": 44.58,
+          "p99Ms": 103.74
+        },
+        "replay_hot": {
+          "count": 2388,
+          "ok": 2388,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 4.75,
+          "p95Ms": 34.66,
+          "p99Ms": 135.31
+        },
+        "reject_nonowner_control": {
+          "count": 1035,
+          "ok": 0,
+          "expectedReject": 1035,
+          "unexpected": 0,
+          "p50Ms": 4.82,
+          "p95Ms": 39.46,
+          "p99Ms": 136.56
+        },
+        "local_save_cold": {
+          "count": 1741,
+          "ok": 1741,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 5.84,
+          "p95Ms": 46.31,
+          "p99Ms": 108.84
+        },
+        "reject_key_conflict": {
+          "count": 2211,
+          "ok": 0,
+          "expectedReject": 2211,
+          "unexpected": 0,
+          "p50Ms": 5.09,
+          "p95Ms": 41.43,
+          "p99Ms": 128.82
+        },
+        "dispatch_revise_cold": {
+          "count": 551,
+          "ok": 372,
+          "expectedReject": 179,
+          "unexpected": 0,
+          "p50Ms": 45.81,
+          "p95Ms": 187.97,
+          "p99Ms": 314.95
+        },
+        "dispatch_cold": {
+          "count": 2139,
+          "ok": 2139,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 44.84,
+          "p95Ms": 180.07,
+          "p99Ms": 333.64
+        },
+        "dispatch_revise_hot": {
+          "count": 602,
+          "ok": 335,
+          "expectedReject": 267,
+          "unexpected": 0,
+          "p50Ms": 40,
+          "p95Ms": 170.53,
+          "p99Ms": 307.55
+        },
+        "local_save_hot": {
+          "count": 2067,
+          "ok": 2067,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 5.02,
+          "p95Ms": 29.7,
+          "p99Ms": 125.54
+        },
+        "reject_cross_read": {
+          "count": 368,
+          "ok": 0,
+          "expectedReject": 368,
+          "unexpected": 0,
+          "p50Ms": 4.7,
+          "p95Ms": 26.22,
+          "p99Ms": 130.32
+        },
+        "reject_stale_control": {
+          "count": 1116,
+          "ok": 0,
+          "expectedReject": 1116,
+          "unexpected": 0,
+          "p50Ms": 4.97,
+          "p95Ms": 32.37,
+          "p99Ms": 113.06
+        },
+        "control_hot": {
+          "count": 2,
+          "ok": 2,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 8.01,
+          "p95Ms": 8.01,
+          "p99Ms": 8.01
+        },
+        "replay_control_hot": {
+          "count": 802,
+          "ok": 802,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 4.21,
+          "p95Ms": 32.21,
+          "p99Ms": 106.54
+        }
+      },
+      "tenSecBuckets": [
+        {
+          "index": 0,
+          "startMs": 1797947675911,
+          "total": 13502,
+          "okReads": 7589,
+          "okWrites": 2592,
+          "okReplays": 1591,
+          "expectedRejects": 1730,
+          "unexpectedErrors": 0,
+          "maxInFlight": 49
+        },
+        {
+          "index": 1,
+          "startMs": 1797947680911,
+          "total": 16394,
+          "okReads": 9191,
+          "okWrites": 2739,
+          "okReplays": 2046,
+          "expectedRejects": 2418,
+          "unexpectedErrors": 0,
+          "maxInFlight": 49
+        },
+        {
+          "index": 2,
+          "startMs": 1797947685911,
+          "total": 15484,
+          "okReads": 8708,
+          "okWrites": 2771,
+          "okReplays": 1857,
+          "expectedRejects": 2148,
+          "unexpectedErrors": 0,
+          "maxInFlight": 49
+        },
+        {
+          "index": 3,
+          "startMs": 1797947690911,
+          "total": 2779,
+          "okReads": 1559,
+          "okWrites": 520,
+          "okReplays": 326,
+          "expectedRejects": 374,
+          "unexpectedErrors": 0,
+          "maxInFlight": 49
+        }
+      ],
+      "resources": [
+        {
+          "tsMs": 1797947680616,
+          "inFlight": 50,
+          "procs": {
+            "18400": {
+              "cpuPct": 37.1,
+              "rssMB": 157.5
+            },
+            "18404": {
+              "cpuPct": 48.3,
+              "rssMB": 209.6
+            },
+            "18405": {
+              "cpuPct": 48.8,
+              "rssMB": 206.8
+            },
+            "18406": {
+              "cpuPct": 54.8,
+              "rssMB": 212.3
+            },
+            "18407": {
+              "cpuPct": 39.7,
+              "rssMB": 208.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947685629,
+          "inFlight": 50,
+          "procs": {
+            "18400": {
+              "cpuPct": 32.4,
+              "rssMB": 160.8
+            },
+            "18404": {
+              "cpuPct": 59.4,
+              "rssMB": 208.2
+            },
+            "18405": {
+              "cpuPct": 34.6,
+              "rssMB": 208.6
+            },
+            "18406": {
+              "cpuPct": 11.8,
+              "rssMB": 213.2
+            },
+            "18407": {
+              "cpuPct": 76.2,
+              "rssMB": 211.5
+            }
+          }
+        },
+        {
+          "tsMs": 1797947690619,
+          "inFlight": 50,
+          "procs": {
+            "18400": {
+              "cpuPct": 37.6,
+              "rssMB": 165.9
+            },
+            "18404": {
+              "cpuPct": 66,
+              "rssMB": 208.2
+            },
+            "18405": {
+              "cpuPct": 26.7,
+              "rssMB": 210
+            },
+            "18406": {
+              "cpuPct": 37.3,
+              "rssMB": 209.8
+            },
+            "18407": {
+              "cpuPct": 58.3,
+              "rssMB": 209.2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "c200",
+      "targetClients": 200,
+      "durationSec": 16.002,
+      "peakInFlight": 200,
+      "meanInFlight": 200,
+      "p50InFlight": 200,
+      "p95InFlight": 200,
+      "totalRequests": 45831,
+      "throughputRps": 2864.1,
+      "okCount": 38836,
+      "expectedRejectCount": 6995,
+      "unexpectedErrorCount": 0,
+      "timeoutCount": 0,
+      "p50Ms": 35.29,
+      "p95Ms": 240.87,
+      "p99Ms": 475.23,
+      "maxMs": 1330.36,
+      "queueP95Ms": 0.06,
+      "rejectByCode": {
+        "forbidden": 2316,
+        "conflict": 2071,
+        "stale": 1814,
+        "paused": 794
+      },
+      "byOp": {
+        "status_cold": {
+          "count": 7495,
+          "ok": 7495,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 32.84,
+          "p95Ms": 160.26,
+          "p99Ms": 400.08
+        },
+        "reject_nonowner_control": {
+          "count": 1050,
+          "ok": 0,
+          "expectedReject": 1050,
+          "unexpected": 0,
+          "p50Ms": 33.51,
+          "p95Ms": 158.09,
+          "p99Ms": 358.78
+        },
+        "status_hot": {
+          "count": 8933,
+          "ok": 8933,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 31.75,
+          "p95Ms": 133.21,
+          "p99Ms": 225.48
+        },
+        "read_cold": {
+          "count": 4220,
+          "ok": 4220,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 32.85,
+          "p95Ms": 163.47,
+          "p99Ms": 426.44
+        },
+        "read_hot": {
+          "count": 5038,
+          "ok": 5038,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 31.92,
+          "p95Ms": 134.19,
+          "p99Ms": 220.87
+        },
+        "reject_key_conflict": {
+          "count": 2071,
+          "ok": 0,
+          "expectedReject": 2071,
+          "unexpected": 0,
+          "p50Ms": 32.69,
+          "p95Ms": 165.91,
+          "p99Ms": 407.33
+        },
+        "replay_cold": {
+          "count": 2498,
+          "ok": 2498,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 34.55,
+          "p95Ms": 166.16,
+          "p99Ms": 443.57
+        },
+        "reject_assistant_control": {
+          "count": 924,
+          "ok": 0,
+          "expectedReject": 924,
+          "unexpected": 0,
+          "p50Ms": 33.94,
+          "p95Ms": 154.29,
+          "p99Ms": 245.95
+        },
+        "local_save_cold": {
+          "count": 1639,
+          "ok": 1639,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 33.53,
+          "p95Ms": 156.52,
+          "p99Ms": 436.18
+        },
+        "reject_stale_control": {
+          "count": 1148,
+          "ok": 0,
+          "expectedReject": 1148,
+          "unexpected": 0,
+          "p50Ms": 32.42,
+          "p95Ms": 152.53,
+          "p99Ms": 417.02
+        },
+        "dispatch_cold": {
+          "count": 2033,
+          "ok": 1983,
+          "expectedReject": 50,
+          "unexpected": 0,
+          "p50Ms": 177.47,
+          "p95Ms": 532.27,
+          "p99Ms": 937.31
+        },
+        "dispatch_hot": {
+          "count": 2461,
+          "ok": 1861,
+          "expectedReject": 600,
+          "unexpected": 0,
+          "p50Ms": 151.3,
+          "p95Ms": 443.52,
+          "p99Ms": 996.02
+        },
+        "dispatch_revise_hot": {
+          "count": 625,
+          "ok": 151,
+          "expectedReject": 474,
+          "unexpected": 0,
+          "p50Ms": 154.72,
+          "p95Ms": 429.1,
+          "p99Ms": 830.99
+        },
+        "replay_control_hot": {
+          "count": 1004,
+          "ok": 1004,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 31.71,
+          "p95Ms": 122.19,
+          "p99Ms": 220.3
+        },
+        "local_save_hot": {
+          "count": 1969,
+          "ok": 1969,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 32.46,
+          "p95Ms": 145.48,
+          "p99Ms": 273.65
+        },
+        "reject_cross_read": {
+          "count": 341,
+          "ok": 0,
+          "expectedReject": 341,
+          "unexpected": 0,
+          "p50Ms": 31.9,
+          "p95Ms": 145.43,
+          "p99Ms": 308.92
+        },
+        "replay_hot": {
+          "count": 1868,
+          "ok": 1868,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 32.42,
+          "p95Ms": 137.33,
+          "p99Ms": 235.45
+        },
+        "dispatch_revise_cold": {
+          "count": 512,
+          "ok": 175,
+          "expectedReject": 337,
+          "unexpected": 0,
+          "p50Ms": 181.49,
+          "p95Ms": 527.72,
+          "p99Ms": 701.46
+        },
+        "control_hot": {
+          "count": 2,
+          "ok": 2,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 24.28,
+          "p95Ms": 24.28,
+          "p99Ms": 24.28
+        }
+      },
+      "tenSecBuckets": [
+        {
+          "index": 0,
+          "startMs": 1797947692451,
+          "total": 13480,
+          "okReads": 7643,
+          "okWrites": 2343,
+          "okReplays": 1592,
+          "expectedRejects": 1902,
+          "unexpectedErrors": 0,
+          "maxInFlight": 199
+        },
+        {
+          "index": 1,
+          "startMs": 1797947697451,
+          "total": 14282,
+          "okReads": 8007,
+          "okWrites": 2451,
+          "okReplays": 1633,
+          "expectedRejects": 2191,
+          "unexpectedErrors": 0,
+          "maxInFlight": 199
+        },
+        {
+          "index": 2,
+          "startMs": 1797947702451,
+          "total": 15396,
+          "okReads": 8542,
+          "okWrites": 2507,
+          "okReplays": 1795,
+          "expectedRejects": 2552,
+          "unexpectedErrors": 0,
+          "maxInFlight": 199
+        },
+        {
+          "index": 3,
+          "startMs": 1797947707451,
+          "total": 2673,
+          "okReads": 1494,
+          "okWrites": 479,
+          "okReplays": 350,
+          "expectedRejects": 350,
+          "unexpectedErrors": 0,
+          "maxInFlight": 199
+        }
+      ],
+      "resources": [
+        {
+          "tsMs": 1797947697151,
+          "inFlight": 200,
+          "procs": {
+            "18400": {
+              "cpuPct": 39.2,
+              "rssMB": 219.9
+            },
+            "18404": {
+              "cpuPct": 65,
+              "rssMB": 215.9
+            },
+            "18405": {
+              "cpuPct": 28,
+              "rssMB": 288.2
+            },
+            "18406": {
+              "cpuPct": 32.4,
+              "rssMB": 290.7
+            },
+            "18407": {
+              "cpuPct": 56.5,
+              "rssMB": 216.5
+            }
+          }
+        },
+        {
+          "tsMs": 1797947702151,
+          "inFlight": 200,
+          "procs": {
+            "18400": {
+              "cpuPct": 33.2,
+              "rssMB": 225.4
+            },
+            "18404": {
+              "cpuPct": 53,
+              "rssMB": 272.1
+            },
+            "18405": {
+              "cpuPct": 32.2,
+              "rssMB": 293.6
+            },
+            "18406": {
+              "cpuPct": 54.9,
+              "rssMB": 295.3
+            },
+            "18407": {
+              "cpuPct": 30.9,
+              "rssMB": 279.7
+            }
+          }
+        },
+        {
+          "tsMs": 1797947707153,
+          "inFlight": 200,
+          "procs": {
+            "18400": {
+              "cpuPct": 38.1,
+              "rssMB": 229.8
+            },
+            "18404": {
+              "cpuPct": 21.7,
+              "rssMB": 301.6
+            },
+            "18405": {
+              "cpuPct": 67.8,
+              "rssMB": 296.5
+            },
+            "18406": {
+              "cpuPct": 49.6,
+              "rssMB": 297.7
+            },
+            "18407": {
+              "cpuPct": 42.2,
+              "rssMB": 292
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "c500",
+      "targetClients": 500,
+      "durationSec": 15.999,
+      "peakInFlight": 500,
+      "meanInFlight": 500,
+      "p50InFlight": 500,
+      "p95InFlight": 500,
+      "totalRequests": 49501,
+      "throughputRps": 3094,
+      "okCount": 41577,
+      "expectedRejectCount": 7924,
+      "unexpectedErrorCount": 0,
+      "timeoutCount": 0,
+      "p50Ms": 108.54,
+      "p95Ms": 498.99,
+      "p99Ms": 740.94,
+      "maxMs": 1276.06,
+      "queueP95Ms": 0.06,
+      "rejectByCode": {
+        "forbidden": 2443,
+        "stale": 2015,
+        "conflict": 2297,
+        "paused": 1169
+      },
+      "byOp": {
+        "status_cold": {
+          "count": 7799,
+          "ok": 7799,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 115.84,
+          "p95Ms": 313.69,
+          "p99Ms": 429.82
+        },
+        "replay_hot": {
+          "count": 2141,
+          "ok": 2141,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 88.59,
+          "p95Ms": 287.33,
+          "p99Ms": 420.8
+        },
+        "read_hot": {
+          "count": 5464,
+          "ok": 5464,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 87.14,
+          "p95Ms": 287.62,
+          "p99Ms": 407.21
+        },
+        "reject_nonowner_control": {
+          "count": 1102,
+          "ok": 0,
+          "expectedReject": 1102,
+          "unexpected": 0,
+          "p50Ms": 99.81,
+          "p95Ms": 289.21,
+          "p99Ms": 403.18
+        },
+        "replay_control_hot": {
+          "count": 1188,
+          "ok": 1188,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 85.91,
+          "p95Ms": 281.54,
+          "p99Ms": 392.38
+        },
+        "status_hot": {
+          "count": 10190,
+          "ok": 10190,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 87.82,
+          "p95Ms": 286.77,
+          "p99Ms": 411.03
+        },
+        "local_save_cold": {
+          "count": 1703,
+          "ok": 1703,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 118.58,
+          "p95Ms": 326.59,
+          "p99Ms": 455.04
+        },
+        "read_cold": {
+          "count": 4350,
+          "ok": 4350,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 115.67,
+          "p95Ms": 314.92,
+          "p99Ms": 429.31
+        },
+        "local_save_hot": {
+          "count": 2302,
+          "ok": 2302,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 90.24,
+          "p95Ms": 287.69,
+          "p99Ms": 406.71
+        },
+        "reject_stale_control": {
+          "count": 1153,
+          "ok": 0,
+          "expectedReject": 1153,
+          "unexpected": 0,
+          "p50Ms": 102.9,
+          "p95Ms": 288.22,
+          "p99Ms": 404.99
+        },
+        "replay_cold": {
+          "count": 2607,
+          "ok": 2607,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 116.99,
+          "p95Ms": 303.86,
+          "p99Ms": 411.23
+        },
+        "reject_key_conflict": {
+          "count": 2297,
+          "ok": 0,
+          "expectedReject": 2297,
+          "unexpected": 0,
+          "p50Ms": 102.45,
+          "p95Ms": 284.96,
+          "p99Ms": 454.2
+        },
+        "reject_assistant_control": {
+          "count": 973,
+          "ok": 0,
+          "expectedReject": 973,
+          "unexpected": 0,
+          "p50Ms": 100.75,
+          "p95Ms": 278.73,
+          "p99Ms": 383.22
+        },
+        "dispatch_hot": {
+          "count": 2605,
+          "ok": 1688,
+          "expectedReject": 917,
+          "unexpected": 0,
+          "p50Ms": 401.56,
+          "p95Ms": 784.78,
+          "p99Ms": 919.26
+        },
+        "dispatch_revise_hot": {
+          "count": 698,
+          "ok": 27,
+          "expectedReject": 671,
+          "unexpected": 0,
+          "p50Ms": 388.21,
+          "p95Ms": 760.28,
+          "p99Ms": 922.52
+        },
+        "reject_cross_read": {
+          "count": 365,
+          "ok": 0,
+          "expectedReject": 365,
+          "unexpected": 0,
+          "p50Ms": 106.52,
+          "p95Ms": 304.81,
+          "p99Ms": 474.61
+        },
+        "dispatch_cold": {
+          "count": 2065,
+          "ok": 2065,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 487.16,
+          "p95Ms": 835.84,
+          "p99Ms": 982.78
+        },
+        "dispatch_revise_cold": {
+          "count": 497,
+          "ok": 51,
+          "expectedReject": 446,
+          "unexpected": 0,
+          "p50Ms": 492.51,
+          "p95Ms": 850.49,
+          "p99Ms": 949.21
+        },
+        "control_hot": {
+          "count": 2,
+          "ok": 2,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 101.28,
+          "p95Ms": 101.28,
+          "p99Ms": 101.28
+        }
+      },
+      "tenSecBuckets": [
+        {
+          "index": 0,
+          "startMs": 1797947710554,
+          "total": 13417,
+          "okReads": 7531,
+          "okWrites": 2412,
+          "okReplays": 1597,
+          "expectedRejects": 1877,
+          "unexpectedErrors": 0,
+          "maxInFlight": 499
+        },
+        {
+          "index": 1,
+          "startMs": 1797947715553,
+          "total": 16993,
+          "okReads": 9469,
+          "okWrites": 2494,
+          "okReplays": 2111,
+          "expectedRejects": 2919,
+          "unexpectedErrors": 0,
+          "maxInFlight": 499
+        },
+        {
+          "index": 2,
+          "startMs": 1797947720556,
+          "total": 16693,
+          "okReads": 9475,
+          "okWrites": 2487,
+          "okReplays": 1946,
+          "expectedRejects": 2785,
+          "unexpectedErrors": 0,
+          "maxInFlight": 499
+        },
+        {
+          "index": 3,
+          "startMs": 1797947725556,
+          "total": 2398,
+          "okReads": 1328,
+          "okWrites": 445,
+          "okReplays": 282,
+          "expectedRejects": 343,
+          "unexpectedErrors": 0,
+          "maxInFlight": 499
+        }
+      ],
+      "resources": [
+        {
+          "tsMs": 1797947715223,
+          "inFlight": 500,
+          "procs": {
+            "18400": {
+              "cpuPct": 39.2,
+              "rssMB": 252.9
+            },
+            "18404": {
+              "cpuPct": 28.1,
+              "rssMB": 317.6
+            },
+            "18405": {
+              "cpuPct": 58.6,
+              "rssMB": 315.2
+            },
+            "18406": {
+              "cpuPct": 61.5,
+              "rssMB": 310
+            },
+            "18407": {
+              "cpuPct": 28.7,
+              "rssMB": 312.7
+            }
+          }
+        },
+        {
+          "tsMs": 1797947720225,
+          "inFlight": 500,
+          "procs": {
+            "18400": {
+              "cpuPct": 35.8,
+              "rssMB": 256.2
+            },
+            "18404": {
+              "cpuPct": 29.7,
+              "rssMB": 320.9
+            },
+            "18405": {
+              "cpuPct": 60,
+              "rssMB": 322.9
+            },
+            "18406": {
+              "cpuPct": 39,
+              "rssMB": 313.6
+            },
+            "18407": {
+              "cpuPct": 59,
+              "rssMB": 314.3
+            }
+          }
+        },
+        {
+          "tsMs": 1797947725221,
+          "inFlight": 500,
+          "procs": {
+            "18400": {
+              "cpuPct": 45.2,
+              "rssMB": 259.2
+            },
+            "18404": {
+              "cpuPct": 46.8,
+              "rssMB": 322.3
+            },
+            "18405": {
+              "cpuPct": 61.1,
+              "rssMB": 323.7
+            },
+            "18406": {
+              "cpuPct": 50.8,
+              "rssMB": 314.2
+            },
+            "18407": {
+              "cpuPct": 55.1,
+              "rssMB": 315.1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "c1000",
+      "targetClients": 1000,
+      "durationSec": 62,
+      "peakInFlight": 1000,
+      "meanInFlight": 1000,
+      "p50InFlight": 1000,
+      "p95InFlight": 1000,
+      "totalRequests": 204543,
+      "throughputRps": 3299.1,
+      "okCount": 168731,
+      "expectedRejectCount": 35812,
+      "unexpectedErrorCount": 0,
+      "timeoutCount": 0,
+      "p50Ms": 214.72,
+      "p95Ms": 974.22,
+      "p99Ms": 1488.28,
+      "maxMs": 2245.31,
+      "queueP95Ms": 0.06,
+      "rejectByCode": {
+        "stale": 8372,
+        "forbidden": 10255,
+        "conflict": 9270,
+        "paused": 3956,
+        "unbound": 3959
+      },
+      "byOp": {
+        "status_cold": {
+          "count": 29407,
+          "ok": 29407,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 257.67,
+          "p95Ms": 570.38,
+          "p99Ms": 768.08
+        },
+        "local_save_hot": {
+          "count": 9774,
+          "ok": 9774,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 162.77,
+          "p95Ms": 461.08,
+          "p99Ms": 745.32
+        },
+        "replay_cold": {
+          "count": 9749,
+          "ok": 9749,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 258.41,
+          "p95Ms": 574.77,
+          "p99Ms": 769.34
+        },
+        "reject_stale_control": {
+          "count": 5018,
+          "ok": 0,
+          "expectedReject": 5018,
+          "unexpected": 0,
+          "p50Ms": 202.34,
+          "p95Ms": 515.57,
+          "p99Ms": 768.43
+        },
+        "read_cold": {
+          "count": 16506,
+          "ok": 16506,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 258.1,
+          "p95Ms": 575.42,
+          "p99Ms": 772.39
+        },
+        "reject_assistant_control": {
+          "count": 4147,
+          "ok": 0,
+          "expectedReject": 4147,
+          "unexpected": 0,
+          "p50Ms": 202.52,
+          "p95Ms": 530.12,
+          "p99Ms": 763.26
+        },
+        "status_hot": {
+          "count": 44369,
+          "ok": 44369,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 175.07,
+          "p95Ms": 483.11,
+          "p99Ms": 741.86
+        },
+        "reject_nonowner_control": {
+          "count": 4616,
+          "ok": 0,
+          "expectedReject": 4616,
+          "unexpected": 0,
+          "p50Ms": 197.34,
+          "p95Ms": 508.94,
+          "p99Ms": 760.58
+        },
+        "reject_key_conflict": {
+          "count": 9270,
+          "ok": 0,
+          "expectedReject": 9270,
+          "unexpected": 0,
+          "p50Ms": 206.51,
+          "p95Ms": 514.92,
+          "p99Ms": 767.19
+        },
+        "replay_hot": {
+          "count": 9647,
+          "ok": 9647,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 164.39,
+          "p95Ms": 469.8,
+          "p99Ms": 796.67
+        },
+        "read_hot": {
+          "count": 24648,
+          "ok": 24648,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 163.82,
+          "p95Ms": 461.14,
+          "p99Ms": 721.19
+        },
+        "local_save_cold": {
+          "count": 6493,
+          "ok": 6493,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 259.65,
+          "p95Ms": 572.4,
+          "p99Ms": 770.16
+        },
+        "replay_control_hot": {
+          "count": 5133,
+          "ok": 5133,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 170.77,
+          "p95Ms": 465.61,
+          "p99Ms": 753.83
+        },
+        "reject_cross_read": {
+          "count": 1484,
+          "ok": 0,
+          "expectedReject": 1484,
+          "unexpected": 0,
+          "p50Ms": 197.54,
+          "p95Ms": 540.02,
+          "p99Ms": 835.91
+        },
+        "dispatch_hot": {
+          "count": 11615,
+          "ok": 5221,
+          "expectedReject": 6394,
+          "unexpected": 0,
+          "p50Ms": 463.57,
+          "p95Ms": 1578.42,
+          "p99Ms": 1933.97
+        },
+        "dispatch_cold": {
+          "count": 7755,
+          "ok": 7755,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 1028.15,
+          "p95Ms": 1593.88,
+          "p99Ms": 1809.04
+        },
+        "dispatch_revise_hot": {
+          "count": 2988,
+          "ok": 9,
+          "expectedReject": 2979,
+          "unexpected": 0,
+          "p50Ms": 427.15,
+          "p95Ms": 1571.29,
+          "p99Ms": 1928.19
+        },
+        "dispatch_revise_cold": {
+          "count": 1920,
+          "ok": 16,
+          "expectedReject": 1904,
+          "unexpected": 0,
+          "p50Ms": 1033.9,
+          "p95Ms": 1590.54,
+          "p99Ms": 1795.97
+        },
+        "control_hot": {
+          "count": 4,
+          "ok": 4,
+          "expectedReject": 0,
+          "unexpected": 0,
+          "p50Ms": 244.23,
+          "p95Ms": 264.57,
+          "p99Ms": 264.57
+        }
+      },
+      "tenSecBuckets": [
+        {
+          "index": 0,
+          "startMs": 1797947729094,
+          "total": 31678,
+          "okReads": 17849,
+          "okWrites": 4682,
+          "okReplays": 3902,
+          "expectedRejects": 5245,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        },
+        {
+          "index": 1,
+          "startMs": 1797947739096,
+          "total": 28828,
+          "okReads": 16168,
+          "okWrites": 4451,
+          "okReplays": 3438,
+          "expectedRejects": 4771,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        },
+        {
+          "index": 2,
+          "startMs": 1797947749095,
+          "total": 36107,
+          "okReads": 20117,
+          "okWrites": 4975,
+          "okReplays": 4395,
+          "expectedRejects": 6620,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        },
+        {
+          "index": 3,
+          "startMs": 1797947759096,
+          "total": 30738,
+          "okReads": 17165,
+          "okWrites": 4653,
+          "okReplays": 3678,
+          "expectedRejects": 5242,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        },
+        {
+          "index": 4,
+          "startMs": 1797947769095,
+          "total": 32839,
+          "okReads": 18754,
+          "okWrites": 4563,
+          "okReplays": 3816,
+          "expectedRejects": 5706,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        },
+        {
+          "index": 5,
+          "startMs": 1797947779095,
+          "total": 39182,
+          "okReads": 21993,
+          "okWrites": 5064,
+          "okReplays": 4662,
+          "expectedRejects": 7463,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        },
+        {
+          "index": 6,
+          "startMs": 1797947789096,
+          "total": 5171,
+          "okReads": 2884,
+          "okWrites": 884,
+          "okReplays": 638,
+          "expectedRejects": 765,
+          "unexpectedErrors": 0,
+          "maxInFlight": 999
+        }
+      ],
+      "resources": [
+        {
+          "tsMs": 1797947733735,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 39.9,
+              "rssMB": 293.1
+            },
+            "18404": {
+              "cpuPct": 35.3,
+              "rssMB": 324.4
+            },
+            "18405": {
+              "cpuPct": 63.2,
+              "rssMB": 326.2
+            },
+            "18406": {
+              "cpuPct": 57.2,
+              "rssMB": 316.6
+            },
+            "18407": {
+              "cpuPct": 39.9,
+              "rssMB": 319.1
+            }
+          }
+        },
+        {
+          "tsMs": 1797947738742,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 35.3,
+              "rssMB": 308
+            },
+            "18404": {
+              "cpuPct": 15.6,
+              "rssMB": 330.1
+            },
+            "18405": {
+              "cpuPct": 67.2,
+              "rssMB": 326.8
+            },
+            "18406": {
+              "cpuPct": 58.2,
+              "rssMB": 317.4
+            },
+            "18407": {
+              "cpuPct": 30.2,
+              "rssMB": 319.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947743729,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 43.3,
+              "rssMB": 315.3
+            },
+            "18404": {
+              "cpuPct": 43.5,
+              "rssMB": 330.1
+            },
+            "18405": {
+              "cpuPct": 49.4,
+              "rssMB": 327.6
+            },
+            "18406": {
+              "cpuPct": 40.1,
+              "rssMB": 317.7
+            },
+            "18407": {
+              "cpuPct": 50.5,
+              "rssMB": 319.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947748771,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 36.7,
+              "rssMB": 317.2
+            },
+            "18404": {
+              "cpuPct": 27.1,
+              "rssMB": 330.3
+            },
+            "18405": {
+              "cpuPct": 65.6,
+              "rssMB": 330.8
+            },
+            "18406": {
+              "cpuPct": 61,
+              "rssMB": 318
+            },
+            "18407": {
+              "cpuPct": 35.1,
+              "rssMB": 319.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947753728,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 63.4,
+              "rssMB": 321
+            },
+            "18404": {
+              "cpuPct": 49.8,
+              "rssMB": 330.3
+            },
+            "18405": {
+              "cpuPct": 55.7,
+              "rssMB": 331.2
+            },
+            "18406": {
+              "cpuPct": 63.2,
+              "rssMB": 318
+            },
+            "18407": {
+              "cpuPct": 40.3,
+              "rssMB": 319.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947758736,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 34,
+              "rssMB": 316.1
+            },
+            "18404": {
+              "cpuPct": 55.2,
+              "rssMB": 324.8
+            },
+            "18405": {
+              "cpuPct": 29.1,
+              "rssMB": 319.9
+            },
+            "18406": {
+              "cpuPct": 62.7,
+              "rssMB": 312.2
+            },
+            "18407": {
+              "cpuPct": 21.7,
+              "rssMB": 310.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947763730,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 43.4,
+              "rssMB": 306.8
+            },
+            "18404": {
+              "cpuPct": 47.4,
+              "rssMB": 314.3
+            },
+            "18405": {
+              "cpuPct": 51.6,
+              "rssMB": 316.8
+            },
+            "18406": {
+              "cpuPct": 60.9,
+              "rssMB": 302
+            },
+            "18407": {
+              "cpuPct": 22.4,
+              "rssMB": 307.1
+            }
+          }
+        },
+        {
+          "tsMs": 1797947768734,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 36.8,
+              "rssMB": 311.7
+            },
+            "18404": {
+              "cpuPct": 29.8,
+              "rssMB": 315.9
+            },
+            "18405": {
+              "cpuPct": 60,
+              "rssMB": 319.2
+            },
+            "18406": {
+              "cpuPct": 37.2,
+              "rssMB": 302.4
+            },
+            "18407": {
+              "cpuPct": 53.5,
+              "rssMB": 307.1
+            }
+          }
+        },
+        {
+          "tsMs": 1797947773726,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 56.2,
+              "rssMB": 313.3
+            },
+            "18404": {
+              "cpuPct": 56.3,
+              "rssMB": 317.1
+            },
+            "18405": {
+              "cpuPct": 38.8,
+              "rssMB": 319.2
+            },
+            "18406": {
+              "cpuPct": 16.8,
+              "rssMB": 302.8
+            },
+            "18407": {
+              "cpuPct": 71.2,
+              "rssMB": 307.3
+            }
+          }
+        },
+        {
+          "tsMs": 1797947778744,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 36.9,
+              "rssMB": 316.7
+            },
+            "18404": {
+              "cpuPct": 34.4,
+              "rssMB": 317.3
+            },
+            "18405": {
+              "cpuPct": 56,
+              "rssMB": 320.2
+            },
+            "18406": {
+              "cpuPct": 58.3,
+              "rssMB": 302.8
+            },
+            "18407": {
+              "cpuPct": 32.5,
+              "rssMB": 307.6
+            }
+          }
+        },
+        {
+          "tsMs": 1797947783739,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 62.1,
+              "rssMB": 321.3
+            },
+            "18404": {
+              "cpuPct": 52.3,
+              "rssMB": 317.4
+            },
+            "18405": {
+              "cpuPct": 52.2,
+              "rssMB": 320.3
+            },
+            "18406": {
+              "cpuPct": 20.6,
+              "rssMB": 302.8
+            },
+            "18407": {
+              "cpuPct": 65.3,
+              "rssMB": 307.8
+            }
+          }
+        },
+        {
+          "tsMs": 1797947788746,
+          "inFlight": 1000,
+          "procs": {
+            "18400": {
+              "cpuPct": 35.1,
+              "rssMB": 335
+            },
+            "18404": {
+              "cpuPct": 46.6,
+              "rssMB": 318.1
+            },
+            "18405": {
+              "cpuPct": 40,
+              "rssMB": 323.1
+            },
+            "18406": {
+              "cpuPct": 42.5,
+              "rssMB": 303.2
+            },
+            "18407": {
+              "cpuPct": 52.1,
+              "rssMB": 307.9
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "crossEntryStats": {
+    "cliTotal": 60,
+    "cliOk": 40,
+    "cliExpectedReject": 20,
+    "cliUnexpected": 0,
+    "mcpTotal": 60,
+    "mcpOk": 39,
+    "mcpExpectedReject": 21,
+    "mcpUnexpected": 0
+  },
+  "bursts": {
+    "sameKeyControl": {
+      "total": 32,
+      "ok": 32,
+      "uniqueReceipts": 1,
+      "uniqueGenerations": 1,
+      "pass": true
+    },
+    "sameKeyConflict": {
+      "total": 32,
+      "ok": 16,
+      "conflicts": 16,
+      "winActions": [
+        "resume"
+      ],
+      "uniqueReceipts": 1,
+      "pass": true
+    },
+    "r01DualProcessRace": {
+      "rounds": 10,
+      "totalClaims": 240,
+      "postPauseAcceptViolations": 0,
+      "unconfirmedBRejects": 10,
+      "guaranteedUnconfirmedAllBRejected": true,
+      "pass": true
+    },
+    "unbindInFlight": {
+      "heldCount": 6,
+      "leakedDeliveries": 0,
+      "errors": [
+        "unbound",
+        "unbound",
+        "unbound",
+        "unbound",
+        "unbound",
+        "unbound"
+      ],
+      "pass": true
+    }
+  },
+  "recovery": {
+    "recoveryMs": 68,
+    "hotInFlightAfterStop": 0,
+    "coldInFlightAfterStop": 0,
+    "coldRestart3EntryVerified": true
+  }
+}

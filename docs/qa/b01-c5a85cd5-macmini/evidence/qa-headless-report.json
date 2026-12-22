@@ -1,0 +1,152 @@
+{
+  "startedAt": "2026-12-21T14:15:23.157Z",
+  "gitHeadSha": "c5a85cd5eebd387dbf2b30f52b6179f09afa1116",
+  "gitParentSha": "0b7db0b2a23dc216b483f52a2ae51573d4cab41a",
+  "platform": "darwin",
+  "arch": "arm64",
+  "checks": [
+    {
+      "passed": true,
+      "details": {
+        "prodInitExitCode": 1,
+        "initExitCode": 0,
+        "repeatInitExitCode": 1,
+        "healthJson": {
+          "version": 1,
+          "ok": true
+        },
+        "badHostStatus": 403,
+        "badOriginStatus": 403,
+        "oversizedPayloadStatus": 400,
+        "failClosedCases": [
+          "before-init",
+          "repeat-init",
+          "swapped-sqlite",
+          "unknown-user_version-99",
+          "truncated-0B"
+        ]
+      }
+    },
+    {
+      "passed": true,
+      "details": {
+        "beforeCounts": {
+          "site": 1,
+          "identities": 5,
+          "grants": 0,
+          "tasks": 0,
+          "messages": 0,
+          "versions": 0,
+          "receipts": 0
+        },
+        "afterCounts": {
+          "site": 1,
+          "identities": 5,
+          "grants": 0,
+          "tasks": 1,
+          "messages": 1,
+          "versions": 1,
+          "receipts": 1
+        },
+        "v1ByteLength": 43,
+        "sigintExit": {
+          "signal": "SIGINT"
+        },
+        "sigtermExit": {
+          "code": 0
+        }
+      }
+    },
+    {
+      "passed": true,
+      "details": {
+        "http": {
+          "dbCounts": {
+            "site": 1,
+            "identities": 5,
+            "grants": 1,
+            "tasks": 1,
+            "messages": 1,
+            "versions": 1,
+            "receipts": 1
+          }
+        },
+        "cli": {
+          "dbCounts": {
+            "site": 1,
+            "identities": 5,
+            "grants": 1,
+            "tasks": 1,
+            "messages": 1,
+            "versions": 1,
+            "receipts": 1
+          }
+        },
+        "mcp": {
+          "dbCounts": {
+            "site": 1,
+            "identities": 5,
+            "grants": 1,
+            "tasks": 1,
+            "messages": 1,
+            "versions": 1,
+            "receipts": 1
+          }
+        }
+      }
+    },
+    {
+      "passed": true,
+      "details": {
+        "burstConcurrency": 18,
+        "adversarialConflictsChecked": [
+          "changed-line",
+          "trailing-newline",
+          "owner-with-grantId"
+        ],
+        "finalCounts": {
+          "site": 1,
+          "identities": 5,
+          "grants": 2,
+          "tasks": 3,
+          "messages": 3,
+          "versions": 3,
+          "receipts": 3
+        }
+      }
+    },
+    {
+      "passed": true,
+      "details": {
+        "finalCounts": {
+          "site": 1,
+          "identities": 5,
+          "grants": 5,
+          "tasks": 4,
+          "messages": 4,
+          "versions": 4,
+          "receipts": 4
+        }
+      }
+    },
+    {
+      "passed": true,
+      "details": {
+        "rollbackStatusOnFault": 503,
+        "sigkillSignal": "SIGKILL",
+        "postCrashIntegrity": "ok",
+        "finalCountsAfterRecovery": {
+          "site": 1,
+          "identities": 5,
+          "grants": 0,
+          "tasks": 1,
+          "messages": 1,
+          "versions": 1,
+          "receipts": 1
+        }
+      }
+    }
+  ],
+  "finishedAt": "2026-12-21T14:15:28.789Z",
+  "allPassed": true
+}

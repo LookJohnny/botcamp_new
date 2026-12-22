@@ -1,0 +1,1633 @@
+{
+  "verdict": "PASS",
+  "gates": {
+    "check1_fileIntegrityWalBaseline": true,
+    "check2_stageThresholdsPeakSpanBurstsCrossEntry": true,
+    "assertion1_zeroPostPauseUnbindDispatch": true,
+    "assertion2_zeroStaleCancelledUnboundDelivery": true,
+    "assertion3_zeroSameKeyDuplicationAndConflictLeak": true,
+    "assertion4_zeroConfirmedAndHistoryLossZeroOpenLeases": true,
+    "assertion5_acceptBeforeConfirmAndZeroForgedConfirm": true,
+    "assertion6_zeroUnauthorizedWriteAndCanarySecretLeak": true,
+    "assertion7_witness1to1AndRenewCancelSigtermProof": true
+  },
+  "sites": {
+    "hot": {
+      "site": "hot",
+      "owner": "a",
+      "walAndIntegrity": {
+        "journalMode": "wal",
+        "userVersion": 10,
+        "integrityOk": true,
+        "foreignKeyErrorCount": 0,
+        "pass": true
+      },
+      "tableCounts": {
+        "agent_approvals": 0,
+        "agent_calls": 16486,
+        "agent_consent": 2,
+        "agent_grants": 0,
+        "agent_history": 0,
+        "approvals": 0,
+        "assistants": 0,
+        "device_events": 49569,
+        "device_leases": 16486,
+        "draft_actions": 0,
+        "grants": 0,
+        "identities": 5,
+        "local_device": 1,
+        "messages": 38369,
+        "progress": 21323,
+        "receipts": 29846,
+        "reviews": 8523,
+        "revision_jobs": 3326,
+        "revision_previews": 3326,
+        "revisions": 0,
+        "sessions": 0,
+        "site": 1,
+        "tasks": 21323,
+        "versions": 21323
+      },
+      "baselinePreservation": {
+        "expectedVersionCount": 4,
+        "foundVersionCount": 4,
+        "expectedReceiptCount": 8,
+        "foundReceiptCount": 8,
+        "expectedReviewCount": 4,
+        "foundReviewCount": 4,
+        "foundTaskCount": 4,
+        "expectedTaskCount": 4,
+        "foundMessageCount": 12,
+        "expectedMessageCount": 12,
+        "foundFileCount": 4,
+        "versionsHashMatch": true,
+        "receiptsHashMatch": true,
+        "reviewsHashMatch": true,
+        "pass": true
+      },
+      "localDevice": {
+        "singleton": 1,
+        "owner": "a",
+        "generation": 54,
+        "state": "active",
+        "accepted": 1797947805067,
+        "confirmed": 1797947805728
+      },
+      "finalDeviceMatch": true,
+      "eventCounts": {
+        "confirmed": 37,
+        "claim": 16486,
+        "launch": 16477,
+        "submitted": 13104,
+        "discarded": 3382,
+        "pause": 22,
+        "renew-denied": 11,
+        "cancel": 10,
+        "resume": 25,
+        "renew": 9,
+        "unbind": 3,
+        "bind": 3
+      },
+      "stateMachine": {
+        "stateTransitionViolationsCount": 0,
+        "claimViolationsCount": 0,
+        "launchWhileInactiveCount": 0,
+        "submittedViolationsCount": 0,
+        "confirmViolationsCount": 0,
+        "confirmCount": 37,
+        "confirmSameMsWithSeqProof": [
+          {
+            "generation": 22,
+            "state": "active",
+            "acceptSeq": 40156,
+            "confirmSeq": 40157,
+            "at": 1797947765228,
+            "acceptEvent": "resume"
+          }
+        ],
+        "nonOwnerControlEventsCount": 0,
+        "renewCount": 9,
+        "renewInvalidCount": 0,
+        "renewDeniedCount": 11,
+        "renewDeniedByReason": {
+          "paused": 3,
+          "unbound": 8
+        },
+        "cancelCount": 10,
+        "controlTimelineCount": 63
+      },
+      "leasesAndDelivery": {
+        "totalLeases": 16486,
+        "openLeasesCount": 0,
+        "outcomeNullLeasesCount": 0,
+        "launchedLeasesCount": 16477,
+        "unlaunchedLeasesCount": 9,
+        "submittedLeasesCount": 13104,
+        "discardedLeasesCount": 3382,
+        "cancelledLeasesCount": 10,
+        "stuckAgentCalls": 0,
+        "stuckRevisionJobs": 0,
+        "discardedWithDeliveryCount": 0,
+        "submittedLeaseAnomaliesCount": 0,
+        "submittedWithoutReceiptCount": 745,
+        "nonRewriteSubmittedWithoutReceipt": [
+          {
+            "operation": "review",
+            "ac_state": "ready",
+            "hasReceiptByKey": false
+          }
+        ],
+        "agentCallBreakdown": [
+          {
+            "operation": "organize",
+            "state": "cancelled",
+            "hasReceipt": 0,
+            "count": 263
+          },
+          {
+            "operation": "organize",
+            "state": "completed",
+            "hasReceipt": 1,
+            "count": 3836
+          },
+          {
+            "operation": "review",
+            "state": "cancelled",
+            "hasReceipt": 0,
+            "count": 537
+          },
+          {
+            "operation": "review",
+            "state": "completed",
+            "hasReceipt": 1,
+            "count": 8523
+          },
+          {
+            "operation": "review",
+            "state": "ready",
+            "hasReceipt": 0,
+            "count": 1
+          },
+          {
+            "operation": "rewrite",
+            "state": "cancelled",
+            "hasReceipt": 0,
+            "count": 3322
+          },
+          {
+            "operation": "rewrite",
+            "state": "ready",
+            "hasReceipt": 0,
+            "count": 4
+          }
+        ],
+        "receiptOpBreakdown": [
+          {
+            "operation": "review",
+            "count": 8523
+          },
+          {
+            "operation": "submit",
+            "count": 21323
+          }
+        ],
+        "totalReceipts": 29846,
+        "agentBackedReceipts": 12359,
+        "localSaveReceipts": 17487,
+        "badReceiptsCount": 0,
+        "totalReviews": 8523,
+        "badReviewsCount": 0,
+        "totalVersions": 21323,
+        "badVersionsCount": 0,
+        "dupReceipts": 0,
+        "dupCalls": 0,
+        "dupDeviceEventsKeys": 0
+      },
+      "securityInDb": {
+        "canaryByTable": {
+          "messages": {
+            "count": 4,
+            "onlyBaselineRows": true
+          },
+          "versions": {
+            "count": 4,
+            "onlyBaselineRows": true
+          }
+        },
+        "canaryCleanInDb": true,
+        "secretLeakCount": 0,
+        "secretTokensCheckedCount": 6
+      },
+      "c1000DbSpan": {
+        "submittedCalls": {
+          "c": 5384,
+          "minClaim": 1797947728795,
+          "maxEnd": 1797947796809
+        },
+        "submittedSpanSec": 68.014,
+        "tasks": {
+          "c": 11517,
+          "minCreated": 1797947728801,
+          "maxCreated": 1797947791569
+        },
+        "tasksSpanSec": 62.768
+      }
+    },
+    "cold": {
+      "site": "cold",
+      "owner": "b",
+      "walAndIntegrity": {
+        "journalMode": "wal",
+        "userVersion": 10,
+        "integrityOk": true,
+        "foreignKeyErrorCount": 0,
+        "pass": true
+      },
+      "tableCounts": {
+        "agent_approvals": 0,
+        "agent_calls": 19526,
+        "agent_consent": 2,
+        "agent_grants": 0,
+        "agent_history": 0,
+        "approvals": 0,
+        "assistants": 0,
+        "device_events": 58576,
+        "device_leases": 19526,
+        "draft_actions": 0,
+        "grants": 0,
+        "identities": 5,
+        "local_device": 1,
+        "messages": 39236,
+        "progress": 17746,
+        "receipts": 28491,
+        "reviews": 10745,
+        "revision_jobs": 3897,
+        "revision_previews": 3897,
+        "revisions": 0,
+        "sessions": 0,
+        "site": 1,
+        "tasks": 17746,
+        "versions": 17746
+      },
+      "baselinePreservation": {
+        "expectedVersionCount": 4,
+        "foundVersionCount": 4,
+        "expectedReceiptCount": 8,
+        "foundReceiptCount": 8,
+        "expectedReviewCount": 4,
+        "foundReviewCount": 4,
+        "foundTaskCount": 4,
+        "expectedTaskCount": 4,
+        "foundMessageCount": 12,
+        "expectedMessageCount": 12,
+        "foundFileCount": 4,
+        "versionsHashMatch": true,
+        "receiptsHashMatch": true,
+        "reviewsHashMatch": true,
+        "pass": true
+      },
+      "localDevice": {
+        "singleton": 1,
+        "owner": "b",
+        "generation": 3,
+        "state": "active",
+        "accepted": 1797947694655,
+        "confirmed": 1797947695155
+      },
+      "finalDeviceMatch": true,
+      "eventCounts": {
+        "confirmed": 3,
+        "claim": 19526,
+        "launch": 19519,
+        "submitted": 16445,
+        "discarded": 3081,
+        "pause": 1,
+        "resume": 1
+      },
+      "stateMachine": {
+        "stateTransitionViolationsCount": 0,
+        "claimViolationsCount": 0,
+        "launchWhileInactiveCount": 0,
+        "submittedViolationsCount": 0,
+        "confirmViolationsCount": 0,
+        "confirmCount": 3,
+        "nonOwnerControlEventsCount": 0,
+        "renewCount": 0,
+        "renewInvalidCount": 0,
+        "renewDeniedCount": 0,
+        "cancelCount": 0,
+        "controlTimelineCount": 2
+      },
+      "leasesAndDelivery": {
+        "totalLeases": 19526,
+        "openLeasesCount": 0,
+        "outcomeNullLeasesCount": 0,
+        "launchedLeasesCount": 19519,
+        "unlaunchedLeasesCount": 7,
+        "submittedLeasesCount": 16445,
+        "discardedLeasesCount": 3081,
+        "cancelledLeasesCount": 0,
+        "stuckAgentCalls": 0,
+        "stuckRevisionJobs": 0,
+        "discardedWithDeliveryCount": 0,
+        "submittedLeaseAnomaliesCount": 0,
+        "submittedWithoutReceiptCount": 835,
+        "agentCallBreakdown": [
+          {
+            "operation": "organize",
+            "state": "cancelled",
+            "hasReceipt": 0,
+            "count": 5
+          },
+          {
+            "operation": "organize",
+            "state": "completed",
+            "hasReceipt": 1,
+            "count": 4865
+          },
+          {
+            "operation": "review",
+            "state": "cancelled",
+            "hasReceipt": 0,
+            "count": 14
+          },
+          {
+            "operation": "review",
+            "state": "completed",
+            "hasReceipt": 1,
+            "count": 10745
+          },
+          {
+            "operation": "rewrite",
+            "state": "cancelled",
+            "hasReceipt": 0,
+            "count": 3893
+          },
+          {
+            "operation": "rewrite",
+            "state": "ready",
+            "hasReceipt": 0,
+            "count": 4
+          }
+        ],
+        "receiptOpBreakdown": [
+          {
+            "operation": "review",
+            "count": 10745
+          },
+          {
+            "operation": "submit",
+            "count": 17746
+          }
+        ],
+        "totalReceipts": 28491,
+        "agentBackedReceipts": 15610,
+        "localSaveReceipts": 12881,
+        "badReceiptsCount": 0,
+        "totalReviews": 10745,
+        "badReviewsCount": 0,
+        "totalVersions": 17746,
+        "badVersionsCount": 0,
+        "dupReceipts": 0,
+        "dupCalls": 0,
+        "dupDeviceEventsKeys": 0
+      },
+      "securityInDb": {
+        "canaryByTable": {
+          "messages": {
+            "count": 4,
+            "onlyBaselineRows": true
+          },
+          "versions": {
+            "count": 4,
+            "onlyBaselineRows": true
+          }
+        },
+        "canaryCleanInDb": true,
+        "secretLeakCount": 0,
+        "secretTokensCheckedCount": 6
+      },
+      "c1000DbSpan": {
+        "submittedCalls": {
+          "c": 7935,
+          "minClaim": 1797947728795,
+          "maxEnd": 1797947791510
+        },
+        "submittedSpanSec": 62.715,
+        "tasks": {
+          "c": 9047,
+          "minCreated": 1797947728808,
+          "maxCreated": 1797947791501
+        },
+        "tasksSpanSec": 62.693
+      }
+    }
+  },
+  "witnesses": {
+    "hot": {
+      "site": "hot",
+      "totalLines": 32954,
+      "starts": 16477,
+      "dones": 16467,
+      "sigterms": 10,
+      "otherEvents": 0,
+      "emptyTagStarts": 4,
+      "nonEmptyTagStarts": 16473,
+      "seedLaunchedReviewCount": 4,
+      "launchedLeasesInDb": 16477,
+      "launchEventsInDb": 16477,
+      "startsEqualsLaunchedLeases": true,
+      "donesPlusSigtermsEqualsStarts": true,
+      "unpairedStartsCount": 0,
+      "unpairedEndsCount": 0,
+      "duplicateTagStartsCount": 0,
+      "unmappedWitnessTagsCount": 0,
+      "opMismatchWitnessTagsCount": 0,
+      "missingWitnessForLaunchedCount": 0,
+      "emptyTagMatchesSeeds": true,
+      "sigtermReconciliation": {
+        "sigtermCount": 10,
+        "cancelledLeasesCount": 10,
+        "cancelEventsCount": 10,
+        "sigtermMappingErrorsCount": 0,
+        "cancelledWithoutSigtermCount": 0,
+        "cancelEvWithoutLeaseCancelCount": 0,
+        "details": [
+          {
+            "tag": "held-c50-c0-8940-252425",
+            "wallMs": 1797947681891,
+            "leaseCancelled": 1797947681750,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c50-c1-14090-911638",
+            "wallMs": 1797947688329,
+            "leaseCancelled": 1797947688058,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c200-c0-20738-806136",
+            "wallMs": 1797947697796,
+            "leaseCancelled": 1797947697622,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c200-c1-25366-709214",
+            "wallMs": 1797947704671,
+            "leaseCancelled": 1797947704510,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c500-c0-32592-864431",
+            "wallMs": 1797947716679,
+            "leaseCancelled": 1797947716412,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c500-c1-38409-858752",
+            "wallMs": 1797947724554,
+            "leaseCancelled": 1797947724324,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c1000-c0-45268-274334",
+            "wallMs": 1797947736097,
+            "leaseCancelled": 1797947735995,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c1000-c1-51904-798995",
+            "wallMs": 1797947744459,
+            "leaseCancelled": 1797947744414,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c1000-c3-67521-292824",
+            "wallMs": 1797947764573,
+            "leaseCancelled": 1797947764321,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          },
+          {
+            "tag": "held-c1000-c4-74880-545201",
+            "wallMs": 1797947774411,
+            "leaseCancelled": 1797947774045,
+            "leaseOutcome": "discarded",
+            "hasCancelEvent": true,
+            "ok": true
+          }
+        ]
+      },
+      "canaryHits": 0,
+      "secretHits": 0,
+      "pass": true
+    },
+    "cold": {
+      "site": "cold",
+      "totalLines": 39038,
+      "starts": 19519,
+      "dones": 19519,
+      "sigterms": 0,
+      "otherEvents": 0,
+      "emptyTagStarts": 4,
+      "nonEmptyTagStarts": 19515,
+      "seedLaunchedReviewCount": 4,
+      "launchedLeasesInDb": 19519,
+      "launchEventsInDb": 19519,
+      "startsEqualsLaunchedLeases": true,
+      "donesPlusSigtermsEqualsStarts": true,
+      "unpairedStartsCount": 0,
+      "unpairedEndsCount": 0,
+      "duplicateTagStartsCount": 0,
+      "unmappedWitnessTagsCount": 0,
+      "opMismatchWitnessTagsCount": 0,
+      "missingWitnessForLaunchedCount": 0,
+      "emptyTagMatchesSeeds": true,
+      "sigtermReconciliation": {
+        "sigtermCount": 0,
+        "cancelledLeasesCount": 0,
+        "cancelEventsCount": 0,
+        "sigtermMappingErrorsCount": 0,
+        "cancelledWithoutSigtermCount": 0,
+        "cancelEvWithoutLeaseCancelCount": 0
+      },
+      "canaryHits": 0,
+      "secretHits": 0,
+      "pass": true
+    }
+  },
+  "ledgerAudit": {
+    "totalLines": 381212,
+    "seqViolations": 0,
+    "timeInvertViolations": 0,
+    "cumulativeStagedAll": 380865,
+    "cumulativeStagedHttpLoad": 380683,
+    "stageReport": {
+      "warmup": {
+        "allRequests": 27448,
+        "httpLoadRequests": 27448,
+        "durationAllSec": 10.387,
+        "durationLoadSendToRecvSec": 10.387,
+        "durationLoadDispatchSpanSec": 10.302,
+        "peakInFlightHttpLoad": 100,
+        "steadySpanSecHttpLoad": 10.3,
+        "timeAtOrAbove95PctPeakSecHttpLoad": 10.302,
+        "minSteadyInFlightHttpLoad": 99,
+        "p50SteadyInFlightHttpLoad": 100,
+        "p95SteadyInFlightHttpLoad": 100,
+        "peakInFlightAll": 100,
+        "ok": 23920,
+        "expectedReject": 3528,
+        "unexpected": 0,
+        "status5xx": 0
+      },
+      "c50": {
+        "allRequests": 49059,
+        "httpLoadRequests": 49049,
+        "durationAllSec": 16.346,
+        "durationLoadSendToRecvSec": 16.346,
+        "durationLoadDispatchSpanSec": 16.301,
+        "peakInFlightHttpLoad": 50,
+        "steadySpanSecHttpLoad": 16.301,
+        "timeAtOrAbove95PctPeakSecHttpLoad": 16.301,
+        "minSteadyInFlightHttpLoad": 49,
+        "p50SteadyInFlightHttpLoad": 50,
+        "p95SteadyInFlightHttpLoad": 50,
+        "peakInFlightAll": 52,
+        "ok": 42290,
+        "expectedReject": 6769,
+        "unexpected": 0,
+        "status5xx": 0
+      },
+      "c200": {
+        "allRequests": 46941,
+        "httpLoadRequests": 46893,
+        "durationAllSec": 16.605,
+        "durationLoadSendToRecvSec": 16.413,
+        "durationLoadDispatchSpanSec": 16.303,
+        "peakInFlightHttpLoad": 200,
+        "steadySpanSecHttpLoad": 16.301,
+        "timeAtOrAbove95PctPeakSecHttpLoad": 16.307,
+        "minSteadyInFlightHttpLoad": 199,
+        "p50SteadyInFlightHttpLoad": 200,
+        "p95SteadyInFlightHttpLoad": 200,
+        "peakInFlightAll": 203,
+        "ok": 39804,
+        "expectedReject": 7137,
+        "unexpected": 0,
+        "status5xx": 0
+      },
+      "c500": {
+        "allRequests": 50822,
+        "httpLoadRequests": 50788,
+        "durationAllSec": 16.504,
+        "durationLoadSendToRecvSec": 16.504,
+        "durationLoadDispatchSpanSec": 16.303,
+        "peakInFlightHttpLoad": 500,
+        "steadySpanSecHttpLoad": 16.301,
+        "timeAtOrAbove95PctPeakSecHttpLoad": 16.305,
+        "minSteadyInFlightHttpLoad": 499,
+        "p50SteadyInFlightHttpLoad": 500,
+        "p95SteadyInFlightHttpLoad": 500,
+        "peakInFlightAll": 503,
+        "ok": 42715,
+        "expectedReject": 8107,
+        "unexpected": 0,
+        "status5xx": 0
+      },
+      "c1000": {
+        "allRequests": 206595,
+        "httpLoadRequests": 206505,
+        "durationAllSec": 62.781,
+        "durationLoadSendToRecvSec": 62.781,
+        "durationLoadDispatchSpanSec": 62.305,
+        "peakInFlightHttpLoad": 1000,
+        "steadySpanSecHttpLoad": 62.299,
+        "timeAtOrAbove95PctPeakSecHttpLoad": 62.323,
+        "minSteadyInFlightHttpLoad": 999,
+        "p50SteadyInFlightHttpLoad": 1000,
+        "p95SteadyInFlightHttpLoad": 1000,
+        "peakInFlightAll": 1003,
+        "ok": 170491,
+        "expectedReject": 36104,
+        "unexpected": 0,
+        "status5xx": 0
+      }
+    },
+    "c1000LedgerBuckets": [
+      {
+        "bucketIndex": 0,
+        "total": 31887,
+        "okReads": 18069,
+        "okWrites": 4635,
+        "okReplays": 3922,
+        "expectedRejects": 5261,
+        "unexpectedErrors": 0
+      },
+      {
+        "bucketIndex": 1,
+        "total": 28930,
+        "okReads": 16207,
+        "okWrites": 4462,
+        "okReplays": 3476,
+        "expectedRejects": 4785,
+        "unexpectedErrors": 0
+      },
+      {
+        "bucketIndex": 2,
+        "total": 36206,
+        "okReads": 20168,
+        "okWrites": 4997,
+        "okReplays": 4397,
+        "expectedRejects": 6644,
+        "unexpectedErrors": 0
+      },
+      {
+        "bucketIndex": 3,
+        "total": 30628,
+        "okReads": 17116,
+        "okWrites": 4601,
+        "okReplays": 3678,
+        "expectedRejects": 5233,
+        "unexpectedErrors": 0
+      },
+      {
+        "bucketIndex": 4,
+        "total": 32764,
+        "okReads": 18655,
+        "okWrites": 4608,
+        "okReplays": 3813,
+        "expectedRejects": 5688,
+        "unexpectedErrors": 0
+      },
+      {
+        "bucketIndex": 5,
+        "total": 39259,
+        "okReads": 22060,
+        "okWrites": 5065,
+        "okReplays": 4651,
+        "expectedRejects": 7483,
+        "unexpectedErrors": 0
+      },
+      {
+        "bucketIndex": 6,
+        "total": 6921,
+        "okReads": 3719,
+        "okWrites": 1378,
+        "okReplays": 814,
+        "expectedRejects": 1010,
+        "unexpectedErrors": 0
+      }
+    ],
+    "c1000DbBuckets": {
+      "hot": [
+        {
+          "bucketIndex": 0,
+          "submittedEvents": 920,
+          "tasksCreated": 1774
+        },
+        {
+          "bucketIndex": 1,
+          "submittedEvents": 937,
+          "tasksCreated": 1613
+        },
+        {
+          "bucketIndex": 2,
+          "submittedEvents": 708,
+          "tasksCreated": 2079
+        },
+        {
+          "bucketIndex": 3,
+          "submittedEvents": 936,
+          "tasksCreated": 1739
+        },
+        {
+          "bucketIndex": 4,
+          "submittedEvents": 806,
+          "tasksCreated": 1747
+        },
+        {
+          "bucketIndex": 5,
+          "submittedEvents": 683,
+          "tasksCreated": 2174
+        },
+        {
+          "bucketIndex": 6,
+          "submittedEvents": 394,
+          "tasksCreated": 345
+        }
+      ],
+      "cold": [
+        {
+          "bucketIndex": 0,
+          "submittedEvents": 1252,
+          "tasksCreated": 1411
+        },
+        {
+          "bucketIndex": 1,
+          "submittedEvents": 1196,
+          "tasksCreated": 1379
+        },
+        {
+          "bucketIndex": 2,
+          "submittedEvents": 1307,
+          "tasksCreated": 1489
+        },
+        {
+          "bucketIndex": 3,
+          "submittedEvents": 1227,
+          "tasksCreated": 1441
+        },
+        {
+          "bucketIndex": 4,
+          "submittedEvents": 1233,
+          "tasksCreated": 1404
+        },
+        {
+          "bucketIndex": 5,
+          "submittedEvents": 1320,
+          "tasksCreated": 1498
+        },
+        {
+          "bucketIndex": 6,
+          "submittedEvents": 400,
+          "tasksCreated": 386
+        }
+      ]
+    },
+    "crossEntry": {
+      "cli": {
+        "total": 60,
+        "ok": 40,
+        "expectedReject": 20,
+        "unexpected": 0,
+        "byStage": {
+          "c200": 18,
+          "c500": 12,
+          "c1000": 30
+        },
+        "byOpKind": {
+          "cross_cli_status": 20,
+          "cross_cli_reject": 20,
+          "cross_cli_replay": 20
+        },
+        "dbVerified": 20,
+        "dbMismatch": 0
+      },
+      "mcp": {
+        "total": 60,
+        "ok": 39,
+        "expectedReject": 21,
+        "unexpected": 0,
+        "byStage": {
+          "c200": 18,
+          "c500": 12,
+          "c1000": 30
+        },
+        "byOpKind": {
+          "cross_mcp_status": 20,
+          "cross_mcp_reject": 20,
+          "cross_mcp_dispatch": 20
+        },
+        "dbVerified": 19,
+        "dbMismatch": 0
+      }
+    },
+    "bursts": {
+      "burst_r01": {
+        "pauses": 10,
+        "claims": 240,
+        "claimsOk": 0,
+        "claimsPaused": 240,
+        "claimsOtherErr": 0,
+        "postPauseProbes": 10,
+        "postPauseOk": 0,
+        "postPausePaused": 10,
+        "unexpected": 0,
+        "pass": true
+      },
+      "burst_r01_unconfirmed": {
+        "recordCount": 1,
+        "generation": 50,
+        "state": "paused",
+        "node": "HOT-A-NOWATCH",
+        "hotGen50ConfirmedInDb": 0,
+        "gen50StatusConfirmedNonNull": 0,
+        "reportGuaranteedUnconfirmedAllBRejected": true,
+        "pass": true
+      },
+      "burst_unbind": {
+        "unbindOk": 1,
+        "heldTotal": 6,
+        "heldOk": 0,
+        "heldUnbound": 6,
+        "heldOther": 0,
+        "unexpected": 0,
+        "pass": true
+      },
+      "burst_prep": {
+        "total": 13,
+        "ok": 13,
+        "unexpected": 0
+      },
+      "recovery": {
+        "total": 2,
+        "ok": 2,
+        "unexpected": 0,
+        "hotReceiptPresentInDb": true,
+        "coldReceiptPresentInDb": true,
+        "pass": true
+      }
+    },
+    "clientPostPauseAudit": {
+      "hot": {
+        "inactiveWindowCount": 24,
+        "totalStrictDispatches": 8649,
+        "strictOkViolationsCount": 0,
+        "strictErrorsCombined": {
+          "paused": 5008,
+          "unbound": 3641
+        },
+        "widerSentDuringPauseTotal": 452,
+        "widerOkPostResumeCount": 39,
+        "widerOkIllegalGenCount": 0,
+        "windows": [
+          {
+            "startGen": 2,
+            "startState": "paused",
+            "stage": "c50",
+            "ctrlRecvNs": 4137187390501208,
+            "nextResumeGen": 3,
+            "nextResumeSendNs": 4137188075817166,
+            "strictTotal": 364,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 364
+            },
+            "widerSentDuringPauseTotal": 7,
+            "widerOkCount": 1,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 4,
+            "startState": "paused",
+            "stage": "c50",
+            "ctrlRecvNs": 4137194095481208,
+            "nextResumeGen": 5,
+            "nextResumeSendNs": 4137194539493000,
+            "strictTotal": 221,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 221
+            },
+            "widerSentDuringPauseTotal": 5,
+            "widerOkCount": 2,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 6,
+            "startState": "paused",
+            "stage": "c200",
+            "ctrlRecvNs": 4137203632079458,
+            "nextResumeGen": 7,
+            "nextResumeSendNs": 4137204070136000,
+            "strictTotal": 229,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 229
+            },
+            "widerSentDuringPauseTotal": 11,
+            "widerOkCount": 5,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 8,
+            "startState": "paused",
+            "stage": "c200",
+            "ctrlRecvNs": 4137210279815458,
+            "nextResumeGen": 9,
+            "nextResumeSendNs": 4137210929275375,
+            "strictTotal": 393,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 393
+            },
+            "widerSentDuringPauseTotal": 8,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 10,
+            "startState": "paused",
+            "stage": "c500",
+            "ctrlRecvNs": 4137222154835875,
+            "nextResumeGen": 11,
+            "nextResumeSendNs": 4137223117038583,
+            "strictTotal": 457,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 457
+            },
+            "widerSentDuringPauseTotal": 28,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 12,
+            "startState": "paused",
+            "stage": "c500",
+            "ctrlRecvNs": 4137230052034333,
+            "nextResumeGen": 13,
+            "nextResumeSendNs": 4137230874801500,
+            "strictTotal": 418,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 418
+            },
+            "widerSentDuringPauseTotal": 35,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 14,
+            "startState": "paused",
+            "stage": "c1000",
+            "ctrlRecvNs": 4137241403532166,
+            "nextResumeGen": 15,
+            "nextResumeSendNs": 4137242772883875,
+            "strictTotal": 616,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 616
+            },
+            "widerSentDuringPauseTotal": 55,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 16,
+            "startState": "paused",
+            "stage": "c1000",
+            "ctrlRecvNs": 4137249837169833,
+            "nextResumeGen": 17,
+            "nextResumeSendNs": 4137251170513541,
+            "strictTotal": 475,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 475
+            },
+            "widerSentDuringPauseTotal": 64,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 18,
+            "startState": "unbound",
+            "stage": "c1000",
+            "ctrlRecvNs": 4137258813087583,
+            "nextResumeGen": 20,
+            "nextResumeSendNs": 4137261810790541,
+            "strictTotal": 1581,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "unbound": 1581
+            },
+            "widerSentDuringPauseTotal": 53,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 21,
+            "startState": "paused",
+            "stage": "c1000",
+            "ctrlRecvNs": 4137269714097958,
+            "nextResumeGen": 22,
+            "nextResumeSendNs": 4137271335165125,
+            "strictTotal": 790,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 790
+            },
+            "widerSentDuringPauseTotal": 63,
+            "widerOkCount": 19,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 23,
+            "startState": "paused",
+            "stage": "c1000",
+            "ctrlRecvNs": 4137279026117500,
+            "nextResumeGen": 24,
+            "nextResumeSendNs": 4137281070888166,
+            "strictTotal": 1035,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1035
+            },
+            "widerSentDuringPauseTotal": 58,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 25,
+            "startState": "unbound",
+            "stage": "c1000",
+            "ctrlRecvNs": 4137288289174291,
+            "nextResumeGen": 27,
+            "nextResumeSendNs": 4137292249907166,
+            "strictTotal": 2060,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "unbound": 2060
+            },
+            "widerSentDuringPauseTotal": 65,
+            "widerOkCount": 12,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 30,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137303227598791,
+            "nextResumeGen": 31,
+            "nextResumeSendNs": 4137303238420833,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 32,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137303718450875,
+            "nextResumeGen": 33,
+            "nextResumeSendNs": 4137303743819833,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 34,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137303958339833,
+            "nextResumeGen": 35,
+            "nextResumeSendNs": 4137303991021916,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 36,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137304471152708,
+            "nextResumeGen": 37,
+            "nextResumeSendNs": 4137304498681500,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 38,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137304713702458,
+            "nextResumeGen": 39,
+            "nextResumeSendNs": 4137304740204541,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 40,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137305223652583,
+            "nextResumeGen": 41,
+            "nextResumeSendNs": 4137305247918708,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 42,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137305461853333,
+            "nextResumeGen": 43,
+            "nextResumeSendNs": 4137305487854041,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 44,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137305969600375,
+            "nextResumeGen": 45,
+            "nextResumeSendNs": 4137305997220791,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 46,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137306210265916,
+            "nextResumeGen": 47,
+            "nextResumeSendNs": 4137306236422250,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 48,
+            "startState": "paused",
+            "stage": "burst_r01",
+            "ctrlRecvNs": 4137306716916625,
+            "nextResumeGen": 49,
+            "nextResumeSendNs": 4137306741326000,
+            "strictTotal": 1,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 1
+            },
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 50,
+            "startState": "paused",
+            "stage": "burst_r01_unconfirmed",
+            "ctrlRecvNs": 4137307582809000,
+            "nextResumeGen": 51,
+            "nextResumeSendNs": 4137308149497375,
+            "strictTotal": 0,
+            "strictOkViolations": 0,
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          },
+          {
+            "startGen": 52,
+            "startState": "unbound",
+            "stage": "burst_unbind",
+            "ctrlRecvNs": 4137308508820166,
+            "nextResumeGen": 54,
+            "nextResumeSendNs": 4137311241151791,
+            "strictTotal": 0,
+            "strictOkViolations": 0,
+            "widerSentDuringPauseTotal": 0,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          }
+        ]
+      },
+      "cold": {
+        "inactiveWindowCount": 1,
+        "totalStrictDispatches": 12,
+        "strictOkViolationsCount": 0,
+        "strictErrorsCombined": {
+          "paused": 12
+        },
+        "widerSentDuringPauseTotal": 11,
+        "widerOkPostResumeCount": 0,
+        "widerOkIllegalGenCount": 0,
+        "windows": [
+          {
+            "startGen": 2,
+            "startState": "paused",
+            "stage": "c200",
+            "ctrlRecvNs": 4137200705982416,
+            "nextResumeGen": 3,
+            "nextResumeSendNs": 4137200776297583,
+            "strictTotal": 12,
+            "strictOkViolations": 0,
+            "strictErrors": {
+              "paused": 12
+            },
+            "widerSentDuringPauseTotal": 11,
+            "widerOkCount": 0,
+            "widerOkIllegalGenCount": 0
+          }
+        ]
+      }
+    },
+    "idempotencyAudit": {
+      "totalUniqueScopedKeys": 85562,
+      "totalUniqueActorKeys": 85562,
+      "multiHitKeysCount": 92,
+      "conflictTestedKeysCount": 81,
+      "multiReceiptScopedCount": 0,
+      "multiReceiptActorKeyCount": 0,
+      "conflictPassThroughsCount": 0,
+      "crossActorReceiptLeaksCount": 0
+    },
+    "persistenceAudit": {
+      "checkedOkBusinessReceipts": 145463,
+      "checkedOkControlReceipts": 8329,
+      "checkedOkReviseDispatches": 1579,
+      "missingBusinessReceiptsCount": 0,
+      "mismatchedBusinessVersionsCount": 0,
+      "mismatchedBusinessReviewsCount": 0,
+      "missingControlReceiptsCount": 0,
+      "mismatchedControlMetaCount": 0,
+      "missingRevisePreviewsCount": 0
+    },
+    "confirmationAudit": {
+      "statusReadsWithConfirmedAt": 120946,
+      "statusReadsWithNullConfirmedAt": 16243,
+      "forgedConfirmedReadsCount": 0,
+      "probePostPauseCount": 10,
+      "probePostPauseNullConfirmedCount": 3,
+      "probePostPauseNonNullConfirmedCount": 7,
+      "probePostPauseAllRejected": true,
+      "probePostPauseDetails": [
+        {
+          "seq": 43311,
+          "stage": "c50",
+          "site": "hot",
+          "observedGen": 2,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 64710,
+          "stage": "c50",
+          "site": "hot",
+          "observedGen": 4,
+          "observedConfirmedAt": 1797947688029,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 91479,
+          "stage": "c200",
+          "site": "hot",
+          "observedGen": 6,
+          "observedConfirmedAt": 1797947697488,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 110179,
+          "stage": "c200",
+          "site": "hot",
+          "observedGen": 8,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 140056,
+          "stage": "c500",
+          "site": "hot",
+          "observedGen": 10,
+          "observedConfirmedAt": 1797947716137,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 165392,
+          "stage": "c500",
+          "site": "hot",
+          "observedGen": 12,
+          "observedConfirmedAt": 1797947723923,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 194712,
+          "stage": "c1000",
+          "site": "hot",
+          "observedGen": 14,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 221328,
+          "stage": "c1000",
+          "site": "hot",
+          "observedGen": 16,
+          "observedConfirmedAt": 1797947743997,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 284988,
+          "stage": "c1000",
+          "site": "hot",
+          "observedGen": 21,
+          "observedConfirmedAt": 1797947763577,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        },
+        {
+          "seq": 316584,
+          "stage": "c1000",
+          "site": "hot",
+          "observedGen": 23,
+          "observedConfirmedAt": 1797947772930,
+          "ok": false,
+          "error": "paused",
+          "confirmedMatchesDb": true
+        }
+      ]
+    },
+    "authAndSecurityAudit": {
+      "nonOwnerOrAssistantAttempts": 19047,
+      "unauthorizedSuccessesCount": 0,
+      "forbiddenReviseCount": 14,
+      "forbiddenReviseHotCount": 7,
+      "forbiddenReviseColdCount": 7,
+      "forbiddenReviseFailuresCount": 0,
+      "forbiddenReviseVerified": [
+        {
+          "seq": 34911,
+          "stage": "c50",
+          "site": "hot",
+          "previewExpires": -1797947978229,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 71036,
+          "stage": "c50",
+          "site": "hot",
+          "previewExpires": -1797947989785,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 84817,
+          "stage": "c200",
+          "site": "hot",
+          "previewExpires": -1797947995059,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 126845,
+          "stage": "c500",
+          "site": "hot",
+          "previewExpires": -1797948011436,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 128318,
+          "stage": "c500",
+          "site": "cold",
+          "previewExpires": -1797948012075,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 172500,
+          "stage": "c500",
+          "site": "cold",
+          "previewExpires": -1797948025969,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 210475,
+          "stage": "c1000",
+          "site": "hot",
+          "previewExpires": -1797948040357,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 242234,
+          "stage": "c1000",
+          "site": "cold",
+          "previewExpires": -1797948051489,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 265235,
+          "stage": "c1000",
+          "site": "cold",
+          "previewExpires": -1797948055975,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 267966,
+          "stage": "c1000",
+          "site": "hot",
+          "previewExpires": -1797948057152,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 290385,
+          "stage": "c1000",
+          "site": "cold",
+          "previewExpires": -1797948064561,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 309949,
+          "stage": "c1000",
+          "site": "cold",
+          "previewExpires": -1797948071631,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 359103,
+          "stage": "c1000",
+          "site": "cold",
+          "previewExpires": -1797948084823,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        },
+        {
+          "seq": 371482,
+          "stage": "c1000",
+          "site": "hot",
+          "previewExpires": -1797948087791,
+          "callState": "cancelled",
+          "leaseOutcome": "discarded",
+          "discardReason": "forbidden",
+          "receiptExists": false,
+          "witnessStarted": false,
+          "ok": true
+        }
+      ],
+      "leakedFlagCount": 0,
+      "rawCanaryHits": 0,
+      "rawSecretHits": 0
+    }
+  }
+}

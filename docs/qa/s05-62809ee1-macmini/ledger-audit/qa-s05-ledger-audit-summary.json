@@ -1,0 +1,115 @@
+{
+  "auditedAt": "2026-12-22T12:52:04.073Z",
+  "pass": true,
+  "totalClientLedgerLines": 380451,
+  "hot": {
+    "site": "hot",
+    "pass": true,
+    "wal": {
+      "journalMode": "wal",
+      "integrity": "ok",
+      "fkErrors": 0
+    },
+    "baselinePreserved": {
+      "versions": true,
+      "receipts": true,
+      "reviews": true
+    },
+    "dbTotals": {
+      "deviceEvents": 51039,
+      "deviceLeases": 16974,
+      "launchedLeases": 16965,
+      "submittedLeases": 13563,
+      "discardedLeases": 3411,
+      "danglingActiveLeases": 0,
+      "confirmedEvents": 38,
+      "blockedWindowsObserved": 28,
+      "agentCalls": 16974,
+      "receipts": 30214
+    },
+    "witnessTotals": {
+      "starts": 16965,
+      "dones": 16955,
+      "sigterms": 10,
+      "launchedVsWitnessDelta": 0
+    },
+    "clientLedgerTotals": {
+      "records": 217437,
+      "uniqueIdempotentKeysVerified": 30280,
+      "clientUnexpectedCount": 0,
+      "clientCanaryLeaks": 0
+    },
+    "zeroToleranceAssertions": {
+      "postPauseClaims": 0,
+      "postUnbindClaims": 0,
+      "staleGenLaunches": 0,
+      "clientPostPauseOkViolations": 0,
+      "invalidLeaseDeliveries": 0,
+      "duplicateKeyReceipts": 0,
+      "duplicateStubExecutions": 0,
+      "lostBusinessReceipts": 0,
+      "lostControlReceipts": 0,
+      "confirmBeforeAccept": 0,
+      "authBypass": 0,
+      "conflictBypass": 0,
+      "unexplainedReviseForbidden": 0
+    },
+    "preLaunchSupersedeVerified": 8,
+    "violationCount": 0
+  },
+  "cold": {
+    "site": "cold",
+    "pass": true,
+    "wal": {
+      "journalMode": "wal",
+      "integrity": "ok",
+      "fkErrors": 0
+    },
+    "baselinePreserved": {
+      "versions": true,
+      "receipts": true,
+      "reviews": true
+    },
+    "dbTotals": {
+      "deviceEvents": 58227,
+      "deviceLeases": 19409,
+      "launchedLeases": 19404,
+      "submittedLeases": 16416,
+      "discardedLeases": 2993,
+      "danglingActiveLeases": 0,
+      "confirmedEvents": 3,
+      "blockedWindowsObserved": 1,
+      "agentCalls": 19409,
+      "receipts": 28723
+    },
+    "witnessTotals": {
+      "starts": 19404,
+      "dones": 19404,
+      "sigterms": 0,
+      "launchedVsWitnessDelta": 0
+    },
+    "clientLedgerTotals": {
+      "records": 163014,
+      "uniqueIdempotentKeysVerified": 28721,
+      "clientUnexpectedCount": 0,
+      "clientCanaryLeaks": 0
+    },
+    "zeroToleranceAssertions": {
+      "postPauseClaims": 0,
+      "postUnbindClaims": 0,
+      "staleGenLaunches": 0,
+      "clientPostPauseOkViolations": 0,
+      "invalidLeaseDeliveries": 0,
+      "duplicateKeyReceipts": 0,
+      "duplicateStubExecutions": 0,
+      "lostBusinessReceipts": 0,
+      "lostControlReceipts": 0,
+      "confirmBeforeAccept": 0,
+      "authBypass": 0,
+      "conflictBypass": 0,
+      "unexplainedReviseForbidden": 0
+    },
+    "preLaunchSupersedeVerified": 5,
+    "violationCount": 0
+  }
+}
