@@ -99,6 +99,11 @@ function candidateDigest18(params: {
   ]))
 }
 
+function validDraftText(value: unknown, limit = 8000): value is string {
+  return typeof value === 'string' && value.length <= limit && value.trim() !== '' &&
+    value.isWellFormed() && !value.includes('\0')
+}
+
 function isValidUtf16Range(text: string, start: number, end: number): boolean {
   const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff
   const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff
@@ -134,8 +139,10 @@ function reviews(
   before?: Baseline,
   agentNet?: AgentNetworkInternal,
   movesByMessage?: Map<string, readonly { rowid: number, fromTask: string, toTask: string }[]>,
+  taskEpochs?: Record<string, number>,
 ) {
   const denied = new Set(before?.grants.filter(g => g.revoked).map(g => g.idHash))
+  const baselineEpochByTask = before ? baselineEpochMap(before, taskEpochs ?? {}) : undefined
   const source = db.prepare(`SELECT m.text,r.request_digest FROM messages m JOIN receipts r ON r.message=m.id AND r.operation='note'
     AND r.task=m.task AND r.actor=m.owner WHERE m.id=? AND m.task=?
     AND m.kind='note' AND m.owner=? AND m.author=m.owner AND m.created<=?`)
@@ -162,8 +169,13 @@ function reviews(
     ORDER BY q.seq`).iterate()) {
     const { reviewId, taskId, versionId, fileId, number, owner, actor, createdAt, receiptId, messageId, replyId,
       request_key, request_digest, helper } = row
-    const added = before && rows.length >= before.counts.reviews!
-    if (added) assert.ok(helper === row.currentHelper)
+    const taskIdStr = String(taskId)
+    const curEpoch = Number(row.currentEpoch)
+    assert.ok(Number.isInteger(curEpoch) && curEpoch >= 0, 'invalid current assistant epoch')
+    const added = Boolean(before && rows.length >= before.counts.reviews!)
+    if (curEpoch === 0) {
+      assert.equal(helper, row.currentHelper, 'review helper disagrees with unswitched task assistant')
+    }
     assert.ok(!used.has(String(messageId)))
     used.add(String(messageId))
     assert.ok(row.prompt === '请复核 V' + number + '。' &&
@@ -188,14 +200,24 @@ function reviews(
     const digest = fingerprint('review', taskId, versionId, fileId, scope, focus, question, ids)
     assert.ok(request_digest === digest)
     const auth = JSON.parse(String(row.authority))
+    let delegatedEpoch: number | null = null
     if (actor === owner) {
       assert.ok(row.grant_id === null && row.authority === '{"sourceGrantIds":[]}')
     } else {
       assert.ok(actor === helper && row.grant_id === auth.grantId && auth.sourceGrantIds.length === ids.length)
       const epoch = grant.get(auth.grantId, owner!, actor!, taskId!, 'review', digest, request_key!, createdAt!)?.epoch
-      assert.ok(typeof epoch === 'number')
+      assert.ok(typeof epoch === 'number' && Number.isInteger(epoch) && epoch >= 0 && epoch <= curEpoch,
+        'review grant epoch out of range')
+      delegatedEpoch = epoch
+      if (epoch === curEpoch) {
+        assert.equal(helper, row.currentHelper, 'delegated review at current epoch disagrees with current assistant')
+      }
       if (added) {
-        assert.equal(epoch, row.currentEpoch)
+        const minEpoch = baselineEpochByTask?.get(taskIdStr) ?? 0
+        assert.ok(epoch >= minEpoch && epoch <= curEpoch, 'added delegated review epoch outside baseline window')
+        if (before?.taskEpochs?.[taskIdStr] === epoch && typeof before.taskHelpers?.[taskIdStr] === 'string') {
+          assert.equal(helper, before.taskHelpers[taskIdStr], 'added delegated review at baseline epoch disagrees with baseline assistant')
+        }
         for (const id of [auth.grantId, auth.draftGrantId, ...auth.sourceGrantIds]) assert.ok(!denied.has(sha(id)))
       }
       assert.equal(grant.get(auth.draftGrantId, owner!, actor!, taskId!, 'review_draft',
@@ -241,6 +263,9 @@ function reviews(
       const call = agentNet.callsByReceipt.get(rcId)
       if (isHistorical) {
         assert.equal(call, undefined, 'historical review receipt must not bind agent_calls')
+        if (added && delegatedEpoch === null && before?.taskEpochs?.[taskIdStr] === curEpoch) {
+          assert.equal(helper, row.currentHelper, 'added historical review disagrees with unchanged task assistant')
+        }
         rows.push(baseRow)
       } else {
         assert.ok(call && call.operation === 'review' && call.state === 'completed',
@@ -252,6 +277,21 @@ function reviews(
         assert.equal(call.request_digest, digest, 'review agent_calls request_digest mismatch')
         assert.equal(call.authority_digest, sha(String(row.authority)), 'review agent_calls authority_digest mismatch')
         assert.ok(call.created <= Number(createdAt), 'review agent_calls created after commit')
+        assert.ok(Number.isInteger(call.epoch) && call.epoch >= 0 && call.epoch <= curEpoch,
+          'review agent_calls epoch out of range')
+        if (delegatedEpoch !== null) {
+          assert.equal(call.epoch, delegatedEpoch, 'delegated review agent_calls epoch disagrees with grant epoch')
+        }
+        if (call.epoch === curEpoch) {
+          assert.equal(helper, row.currentHelper, 'review at current epoch disagrees with current assistant')
+        }
+        if (added) {
+          const minEpoch = baselineEpochByTask?.get(taskIdStr) ?? 0
+          assert.ok(call.epoch >= minEpoch && call.epoch <= curEpoch, 'added review agent_calls epoch outside baseline window')
+          if (before?.taskEpochs?.[taskIdStr] === call.epoch && typeof before.taskHelpers?.[taskIdStr] === 'string') {
+            assert.equal(helper, before.taskHelpers[taskIdStr], 'added review at baseline epoch disagrees with baseline assistant')
+          }
+        }
         if (row.grant_id !== null) {
           assert.equal(agentNet.agentGrants.get(String(row.grant_id)), 'review',
             'new delegated review missing agent_grants entry')
@@ -265,6 +305,13 @@ function reviews(
         rows.push({ ...baseRow, citations, contextDigest, outputDigest })
       }
     } else {
+      if (added && delegatedEpoch === null) {
+        if (before?.taskEpochs?.[taskIdStr] === curEpoch) {
+          assert.equal(helper, row.currentHelper, 'added review helper disagrees with unchanged task assistant')
+        } else if (before && !before.taskEpochs && curEpoch === 0) {
+          assert.equal(helper, row.currentHelper, 'added review helper disagrees with task assistant')
+        }
+      }
       rows.push(baseRow)
     }
   }
@@ -273,19 +320,26 @@ function reviews(
 
 type PreviewLifecycleState = 'pending' | 'generating' | 'unknown' | 'unchanged' | 'failed' | 'cancelled' | 'superseded'
 
-type CancelKind = 'pre_preview' | 'post_preview' | 'legacy'
-// Sentinel expiries for new cancelled terminal markers (value_digest IS NULL):
+type CancelKind = 'pre_preview' | 'post_preview' | 'consent_revoked' | 'legacy'
+// Real Unix-ms deadlines cannot exceed JS Date upper bound (8.64e15) + 5 min preview window.
+// Values above MAX_TIMESTAMP_EXPIRES are reserved strictly for named terminal markers;
+// any unrecognized value in the sentinel band MUST fail audit_conflict instead of falling back to 'legacy'.
+// 9007199254740989 (MAX_SAFE_INTEGER - 2) = rewrite invalidated by consent revoke/disable/disconnect (P1);
 // 9007199254740990 (MAX_SAFE_INTEGER - 1) = cancelled before preview accepted;
-// 9007199254740991 (MAX_SAFE_INTEGER)     = cancelled after preview accepted;
-// any other non-negative expiry (including legacy 0 from cancelled unchanged jobs
-// and Unix-ms timestamps) is recorded as ambiguous 'legacy'.
+// 9007199254740991 (MAX_SAFE_INTEGER)     = cancelled after preview accepted (or historical MAX, ambiguous closed);
+// 0 and Unix-ms timestamps <= MAX_TIMESTAMP_EXPIRES are recorded as ambiguous 'legacy'.
+const MAX_TIMESTAMP_EXPIRES = 8_640_000_000_300_000
+const CANCEL_CONSENT_REVOKED_EXPIRES = 9007199254740989
 const CANCEL_PRE_PREVIEW_EXPIRES = 9007199254740990
 const CANCEL_POST_PREVIEW_EXPIRES = 9007199254740991
 
 function decodeCancelKind(expires: number): CancelKind {
+  assert.ok(Number.isSafeInteger(expires) && expires >= 0, 'invalid cancelled preview expiry')
   if (expires === CANCEL_PRE_PREVIEW_EXPIRES) return 'pre_preview'
   if (expires === CANCEL_POST_PREVIEW_EXPIRES) return 'post_preview'
-  return 'legacy'
+  if (expires === CANCEL_CONSENT_REVOKED_EXPIRES) return 'consent_revoked'
+  if (expires <= MAX_TIMESTAMP_EXPIRES) return 'legacy'
+  assert.fail('unrecognized cancelled preview sentinel expiry')
 }
 
 type SessionKind = 'identity' | 'session' | 'revoked' | 'absent'
@@ -481,6 +535,13 @@ type AgentNetworkInternal = {
   summary: AgentNetworkSummary
 }
 
+type MoveRecord = {
+  receiptId: string
+  messageId: string
+  fromTaskId: string
+  targetTaskId: string
+}
+
 type Baseline = {
   schemaVersion?: number
   jobs: ReturnType<typeof jobLedger>
@@ -494,6 +555,10 @@ type Baseline = {
   agentNetwork?: AgentNetworkSummary
   editGrants?: EditGrantRecord[]
   taskEpochs?: Record<string, number>
+  taskHelpers?: Record<string, string>
+  assistantTasks?: string[]
+  moves?: MoveRecord[]
+  finals?: Record<string, unknown>[]
 }
 
 function readSessionState(db: DatabaseSync): SessionLookup {
@@ -539,9 +604,14 @@ function verifyMessageMoves(
   taskOwners: Map<string, string>,
   taskEpochs: Record<string, number>,
   before?: Baseline,
-): Map<string, { rowid: number, fromTask: string, toTask: string }[]> {
+  baselineReceiptCutoffRowid?: number,
+  baselineProgressCutoffRowid?: number,
+): {
+  movesByMessage: Map<string, { rowid: number, fromTask: string, toTask: string }[]>
+  moves: MoveRecord[]
+  baselineAssignedByMsg: Map<string, string>
+} {
   const denied = new Set(before?.grants.filter(g => g.revoked).map(g => g.idHash))
-  const priorReceiptCount = before?.counts.receipts ?? 0
   const msgMeta = new Map<string, { task: string, assigned: string, owner: string, kind: string }>()
   for (const row of db.prepare('SELECT id, task, assigned, owner, kind FROM messages ORDER BY rowid').iterate()) {
     const id = String(row.id)
@@ -553,12 +623,44 @@ function verifyMessageMoves(
     assert.equal(taskOwners.get(assigned), owner, 'message assigned owner mismatch')
     msgMeta.set(id, { task, assigned, owner, kind })
   }
+  const versionTask = new Map<string, string>()
+  const versionCreatedNeed = new Map<string, number>()
+  for (const row of db.prepare('SELECT v.id, v.task, m.created FROM versions v JOIN messages m ON m.id=v.message').iterate()) {
+    const vid = String(row.id), tid = String(row.task), created = Number(row.created)
+    versionTask.set(vid, tid)
+    const key = tid + '\0' + vid + '\0' + created
+    versionCreatedNeed.set(key, (versionCreatedNeed.get(key) ?? 0) + 1)
+  }
+  const progressRows = db.prepare('SELECT rowid, seq, owner, task, updated, version FROM progress ORDER BY seq').all().map(r => ({
+    rowid: Number(r.rowid),
+    seq: Number(r.seq),
+    owner: String(r.owner),
+    task: String(r.task),
+    updated: Number(r.updated),
+    version: String(r.version),
+  }))
+  // Reserve each version's own creation progress row so move-receipt progress matching
+  // can never be satisfied by coincidental same-timestamp submit/revise progress rows.
+  const reservedProgress = new Set<number>()
+  for (let i = 0; i < progressRows.length; i++) {
+    const p = progressRows[i]!
+    const key = p.task + '\0' + p.version + '\0' + p.updated
+    const need = versionCreatedNeed.get(key) ?? 0
+    if (need > 0) {
+      reservedProgress.add(i)
+      versionCreatedNeed.set(key, need - 1)
+    }
+  }
+  let progressCursor = 0
   const expectedAssigned = new Map<string, string>()
   const movesByMessage = new Map<string, { rowid: number, fromTask: string, toTask: string }[]>()
+  const moves: MoveRecord[] = []
+  const baselineAssignedByMsg = new Map<string, string>()
   const moveGrantQuery = db.prepare(`SELECT p.epoch, p.state FROM grants g LEFT JOIN approvals p ON p.grant_id=g.id
     WHERE g.id=? AND g.owner=? AND g.helper=? AND g.permission='move' AND g.task=? AND g.request_key=? AND g.source_digest=?`)
   for (const mv of db.prepare(`SELECT rowid, id, actor, request_key, grant_id, task, message, version, request_digest
       FROM receipts WHERE operation='move' ORDER BY rowid`).iterate()) {
+    const mvRowid = Number(mv.rowid)
     const msgId = String(mv.message)
     const meta = msgMeta.get(msgId)
     assert.ok(meta, 'move receipt references unknown message')
@@ -569,6 +671,7 @@ function verifyMessageMoves(
     assert.notEqual(toTask, fromTask, 'move receipt target equals current assignment')
     assert.equal(taskOwners.get(toTask), meta.owner, 'move receipt target owner mismatch')
     assert.equal(String(mv.request_digest), fingerprint(fromTask, msgId, toTask), 'move receipt digest mismatch')
+    const isPostBaseline = before !== undefined && baselineReceiptCutoffRowid !== undefined && mvRowid > baselineReceiptCutoffRowid
     if (mv.grant_id === null) {
       assert.equal(String(mv.actor), meta.owner, 'move receipt actor not task owner')
     } else {
@@ -582,21 +685,53 @@ function verifyMessageMoves(
         const ep = Number(gRow.epoch)
         assert.ok(Number.isInteger(ep) && ep >= 0 && ep <= (taskEpochs[fromTask] ?? 0), 'move receipt grant epoch out of range')
       }
-      if (before && Number(mv.rowid) > priorReceiptCount) {
+      if (isPostBaseline) {
         assert.ok(!denied.has(sha(grantId)), 'added move receipt used baseline-revoked grant')
       }
     }
+    // Every committed message.move writes two consecutive progress rows (fromTask then toTask)
+    // with the same owner, identical updated timestamp, and valid task versions. Match them in
+    // chronological order and enforce the verified baselineProgressCutoffRowid boundary.
+    let matchedProgress = false
+    for (let k = progressCursor; k + 1 < progressRows.length; k++) {
+      if (reservedProgress.has(k) || reservedProgress.has(k + 1)) continue
+      const p1 = progressRows[k]!
+      const p2 = progressRows[k + 1]!
+      if (
+        p1.owner === meta.owner && p2.owner === meta.owner &&
+        p1.task === fromTask && p2.task === toTask &&
+        p1.updated === p2.updated &&
+        versionTask.get(p1.version) === fromTask &&
+        versionTask.get(p2.version) === toTask
+      ) {
+        if (before !== undefined && baselineProgressCutoffRowid !== undefined) {
+          if (isPostBaseline) {
+            if (p1.rowid <= baselineProgressCutoffRowid || p2.rowid <= baselineProgressCutoffRowid) continue
+          } else {
+            if (p1.rowid > baselineProgressCutoffRowid || p2.rowid > baselineProgressCutoffRowid) break
+          }
+        }
+        progressCursor = k + 2
+        matchedProgress = true
+        break
+      }
+    }
+    assert.ok(matchedProgress, 'move receipt missing matching consecutive progress pair')
+    if (isPostBaseline && !baselineAssignedByMsg.has(msgId)) {
+      baselineAssignedByMsg.set(msgId, fromTask)
+    }
     expectedAssigned.set(msgId, toTask)
     const list = movesByMessage.get(msgId)
-    const entry = { rowid: Number(mv.rowid), fromTask, toTask }
+    const entry = { rowid: mvRowid, fromTask, toTask }
     if (list) list.push(entry)
     else movesByMessage.set(msgId, [entry])
+    moves.push({ receiptId: String(mv.id), messageId: msgId, fromTaskId: fromTask, targetTaskId: toTask })
   }
   for (const [id, meta] of msgMeta) {
     const expected = expectedAssigned.get(id) ?? meta.task
     assert.equal(meta.assigned, expected, 'message assigned disagrees with move receipt chain')
   }
-  return movesByMessage
+  return { movesByMessage, moves, baselineAssignedByMsg }
 }
 
 type ImmutableDeliveryFacts = {
@@ -1330,7 +1465,7 @@ function previewState(
     for (const row of db.prepare('SELECT * FROM revision_previews ORDER BY id').iterate()) {
       hash.update(JSON.stringify(row))
       assert.ok(row.mode === 'replace' || row.mode === 'rewrite', 'invalid preview mode')
-      assert.ok(typeof row.expires === 'number' && Number.isInteger(row.expires), 'invalid preview expiry')
+      assert.ok(typeof row.expires === 'number' && Number.isSafeInteger(row.expires), 'invalid preview expiry')
       assert.ok(typeof row.epoch === 'number' && Number.isInteger(row.epoch), 'invalid preview epoch')
       assert.equal(receiptByKey.get(row.actor!, row.request_key!), undefined, 'preview key collides with committed receipt')
       const actor = String(row.actor)
@@ -1360,19 +1495,31 @@ function previewState(
         }
       }
       let state: PreviewLifecycleState
+      let cancelKind: CancelKind | undefined
       if (row.value_digest === null) {
-        if (job) assert.equal(job.state, 'failed', 'terminated preview must not retain active job')
+        if (job) {
+          assert.equal(job.state, 'failed', 'terminated preview must not retain active job')
+          assert.equal(job.replacement, null, 'unexpected cached replacement')
+        }
         if (row.expires < 0) {
+          assert.ok(row.expires >= -MAX_TIMESTAMP_EXPIRES, 'superseded preview negative expiry out of range')
           superseded++
           state = 'superseded'
         } else {
+          cancelKind = decodeCancelKind(Number(row.expires))
+          if (cancelKind === 'consent_revoked') {
+            assert.equal(version, 9, 'consent_revoked sentinel only valid on schema 9')
+            assert.equal(row.mode, 'rewrite', 'consent_revoked sentinel only valid for rewrite mode')
+            assert.ok(job !== undefined && job.state === 'failed', 'consent_revoked preview requires failed rewrite job')
+            assert.equal(job.replacement, null, 'unexpected cached replacement')
+          }
           cancelled++
           state = 'cancelled'
         }
       } else if (row.value_digest === '') {
         assert.equal(row.mode, 'rewrite', 'direct replace preview cannot have empty digest')
         assert.ok(job && job.replacement === null, 'empty-digest preview requires unready generation job')
-        assert.ok(row.expires >= 0, 'empty-digest preview cannot have negative expiry')
+        assert.ok(row.expires >= 0 && row.expires <= MAX_TIMESTAMP_EXPIRES, 'empty-digest preview cannot use negative or sentinel expiry')
         if (row.expires === 0) {
           assert.equal(job.state, 'failed', 'zero-expiry empty-digest preview must have failed job')
           unchanged++
@@ -1390,7 +1537,11 @@ function previewState(
           assert.fail('invalid generation job state for empty-digest preview')
         }
       } else {
-        assert.ok(typeof row.value_digest === 'string' && row.value_digest.length > 0 && row.expires > 0, 'invalid pending preview')
+        assert.ok(
+          typeof row.value_digest === 'string' && row.value_digest.length > 0 &&
+          row.expires > 0 && row.expires <= MAX_TIMESTAMP_EXPIRES,
+          'invalid pending preview or sentinel expiry on active preview',
+        )
         if (row.mode === 'rewrite') assert.ok(job && job.state === 'ready', 'pending rewrite preview requires ready job')
         pending++
         state = 'pending'
@@ -1406,7 +1557,7 @@ function previewState(
         epoch: Number(row.epoch),
         mode: row.mode,
         state,
-        ...(state === 'cancelled' ? { cancelKind: decodeCancelKind(Number(row.expires)) } : {}),
+        ...(state === 'cancelled' && cancelKind ? { cancelKind } : {}),
         binding: fingerprint(actor, row.request_key, row.task, row.grant_id, row.request_digest, row.epoch, row.mode),
         sessionBinding: fingerprint('preview-session', actor, row.request_key, rawSession),
         sessionBaseBinding: fingerprint('preview-session', actor, row.request_key, sessionSegs[0]!),
@@ -1633,7 +1784,11 @@ function agentNetworkState(
     assert.ok(Number.isInteger(call.created), 'invalid agent_calls created')
     const isDraftOp = call.operation === 'continue' || call.operation === 'shorten'
     if (call.expires !== null) {
-      assert.ok(Number.isInteger(call.expires) && (call.expires === -1 || call.expires > 0), 'invalid agent_calls expires')
+      assert.ok(
+        Number.isSafeInteger(call.expires) &&
+        (call.expires === -1 || (call.expires > 0 && call.expires <= MAX_TIMESTAMP_EXPIRES)),
+        'invalid agent_calls expires',
+      )
     }
     if (!isDraftOp) {
       assert.equal(call.preview_id, null, 'non-draft agent_calls must not carry preview_id')
@@ -1790,6 +1945,15 @@ function agentNetworkState(
       }
       if (call.proposal !== null) {
         const parsed: unknown = JSON.parse(call.proposal)
+        assert.ok(parsed && typeof parsed === 'object' && !Array.isArray(parsed), 'agent_calls proposal must be an object')
+        const rec = parsed as Record<string, unknown>
+        if (call.operation === 'continue' || call.operation === 'shorten') {
+          assert.deepEqual(Object.keys(rec), ['body'], 'draft agent_calls proposal must contain only body')
+          assert.ok(validDraftText(rec.body, 8000), 'draft agent_calls proposal body invalid')
+        } else if (call.operation === 'organize') {
+          assert.deepEqual(Object.keys(rec).sort(), ['body', 'title'], 'organize agent_calls proposal must contain title and body')
+          assert.ok(validDraftText(rec.title, 120) && validDraftText(rec.body, 8000), 'organize agent_calls proposal invalid')
+        }
         assert.ok(
           call.output_digest !== null && (call.output_digest === sha(call.proposal) || call.output_digest === sha(JSON.stringify(parsed))),
           'agent_calls proposal disagrees with output_digest',
@@ -1885,7 +2049,10 @@ function agentNetworkState(
         decided: row.decided === null ? null : Number(row.decided),
       }
       assert.ok(ap.preview_id.length > 0 && ap.instruction.length > 0, 'invalid agent_approvals preview_id/instruction')
-      assert.ok(Number.isInteger(ap.expires) && ap.expires > 0, 'invalid agent_approvals expires')
+      assert.ok(
+        Number.isSafeInteger(ap.expires) && ap.expires > 0 && ap.expires <= MAX_TIMESTAMP_EXPIRES,
+        'invalid agent_approvals expires',
+      )
       assert.ok(SHA256_HEX_RE.test(ap.candidate_digest), 'invalid agent_approvals candidate_digest')
       const call = callsById.get(ap.call_id)
       assert.ok(call, 'agent_approvals references missing agent_calls')
@@ -1941,7 +2108,11 @@ function agentNetworkState(
           assert.equal(call.expires, ap.expires, 'active continue/shorten approval expires disagrees with agent_calls')
           if (call.proposal !== null) {
             const parsed = JSON.parse(call.proposal) as { body?: unknown }
-            assert.ok(typeof parsed.body === 'string', 'ready continue/shorten proposal missing body')
+            assert.ok(validDraftText(parsed.body, 8000), 'ready continue/shorten proposal body invalid')
+            assert.notEqual(parsed.body, baseBody, 'ready continue/shorten proposal unchanged from baseBody')
+            if (call.operation === 'shorten') {
+              assert.ok(parsed.body.length < baseBody.length, 'ready shorten proposal must be strictly shorter than baseBody')
+            }
             const expectedCand = candidateDigest18({
               call_id: call.call_id, owner: call.owner, actor: call.actor, operation: call.operation,
               grant_id: call.grant_id, epoch: call.epoch, request_key: call.request_key,
@@ -2020,6 +2191,59 @@ function agentNetworkState(
       callRecords,
       ...(approvalsSummary ? { approvals: approvalsSummary } : {}),
     },
+  }
+}
+
+// Independently cross-check every P1 consent_revoked preview row (expires = MAX_SAFE_INTEGER - 2)
+// against revision_jobs, agent_calls, agent_history, agent_approvals, receipts, and revisions.
+// Never trusts the expiry marker alone, never allows overwriting an owner-denied approval,
+// and does not require call.generation < currentConsent.generation because an in-flight binary
+// hot-swap disconnect can invalidate a call without bumping consent generation.
+function verifyConsentRevokedPreviews(db: DatabaseSync, agentNet?: AgentNetworkInternal) {
+  if (!agentNet) return
+  const jobByKey = db.prepare(`SELECT call_id, actor, request_key, task, grant_id, request_digest, epoch, engine, state, replacement
+    FROM revision_jobs WHERE actor=? AND request_key=?`)
+  const receiptByKey = db.prepare('SELECT 1 FROM receipts WHERE actor=? AND request_key=? LIMIT 1')
+  const revisionByCall = db.prepare('SELECT 1 FROM revisions WHERE call_id=? LIMIT 1')
+  for (const row of db.prepare('SELECT * FROM revision_previews WHERE expires=? ORDER BY id').iterate(CANCEL_CONSENT_REVOKED_EXPIRES)) {
+    assert.equal(row.mode, 'rewrite', 'consent_revoked preview must have mode=rewrite')
+    assert.equal(row.value_digest, null, 'consent_revoked preview must have null value_digest')
+    const actor = String(row.actor)
+    const requestKey = String(row.request_key)
+    assert.equal(receiptByKey.get(actor, requestKey), undefined, 'consent_revoked preview coexists with committed receipt')
+    const jobs = jobByKey.all(actor, requestKey)
+    assert.equal(jobs.length, 1, 'consent_revoked preview requires unique matching revision_jobs row')
+    const job = jobs[0]!
+    const callId = String(job.call_id)
+    assert.equal(String(job.state), 'failed', 'consent_revoked rewrite job must be failed')
+    assert.equal(job.replacement, null, 'consent_revoked rewrite job must clear replacement')
+    assert.equal(String(job.engine), 'model', 'consent_revoked rewrite job must use model engine')
+    assert.equal(String(job.task), String(row.task), 'consent_revoked job task mismatch')
+    assert.equal(job.grant_id, row.grant_id, 'consent_revoked job grant_id mismatch')
+    assert.equal(Number(job.epoch), Number(row.epoch), 'consent_revoked job epoch mismatch')
+    assert.equal(String(job.request_digest), String(row.request_digest), 'consent_revoked job request_digest mismatch')
+    assert.equal(revisionByCall.get(callId), undefined, 'consent_revoked rewrite job coexists with delivered revision')
+    assert.ok(!agentNet.historyJobIds.has(callId), 'historical pre-upgrade job cannot carry consent_revoked sentinel')
+    const call = agentNet.callsById.get(callId)
+    assert.ok(call, 'consent_revoked rewrite job missing matching agent_calls row')
+    assert.equal(call.operation, 'rewrite', 'consent_revoked agent_calls operation must be rewrite')
+    assert.equal(call.state, 'cancelled', 'consent_revoked agent_calls state must be cancelled')
+    assert.equal(call.receipt, null, 'consent_revoked agent_calls must not bind a receipt')
+    assert.equal(call.proposal, null, 'consent_revoked agent_calls must not retain proposal')
+    assert.equal(call.preview_id, null, 'consent_revoked rewrite agent_calls must not carry preview_id')
+    assert.equal(call.expires, null, 'consent_revoked rewrite agent_calls must not carry expires')
+    assert.equal(call.actor, actor, 'consent_revoked agent_calls actor mismatch')
+    assert.equal(call.request_key, requestKey, 'consent_revoked agent_calls request_key mismatch')
+    assert.equal(call.grant_id, row.grant_id === null ? null : String(row.grant_id), 'consent_revoked agent_calls grant_id mismatch')
+    assert.equal(call.request_digest, String(row.request_digest), 'consent_revoked agent_calls request_digest mismatch')
+    assert.equal(call.epoch, Number(row.epoch), 'consent_revoked agent_calls epoch mismatch')
+    const directAp = agentNet.approvalsByPreviewId.get(String(row.id))
+    if (directAp) {
+      assert.notEqual(directAp.decision, 'denied', 'consent_revoked sentinel cannot overwrite owner-denied approval')
+    }
+    for (const ap of agentNet.approvalsByCallId.get(callId) ?? []) {
+      assert.notEqual(ap.decision, 'denied', 'consent_revoked sentinel cannot overwrite owner-denied call approval')
+    }
   }
 }
 
@@ -2393,7 +2617,7 @@ function verifyPreviewHistory(
       const validPostIssueState =
         next.state === 'pending' ||
         next.state === 'superseded' ||
-        (next.state === 'cancelled' && next.cancelKind === 'post_preview')
+        (next.state === 'cancelled' && (next.cancelKind === 'post_preview' || next.cancelKind === 'consent_revoked'))
       const priorWasSingleSegment = prior.sessionSegments === undefined || prior.sessionSegments === 1
       const canExtend =
         allowFirstIssueExtension &&
@@ -2471,7 +2695,10 @@ function verifyPreviewHistory(
         checkBindings(prior, next)
         assert.ok(next.state === prior.state || next.state === 'cancelled' || next.state === 'superseded',
           'invalid failed preview transition')
-        if (next.state === 'cancelled') assert.notEqual(next.cancelKind, 'pre_preview', 'accepted failed preview cannot become pre_preview cancel')
+        if (next.state === 'cancelled') {
+          assert.notEqual(next.cancelKind, 'pre_preview', 'accepted failed preview cannot become pre_preview cancel')
+          assert.notEqual(next.cancelKind, 'consent_revoked', 'inactive failed/unchanged preview cannot become consent_revoked')
+        }
       } else {
         assert.fail('unknown baseline preview state')
       }
@@ -2759,6 +2986,7 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
     const { summary: recovery, callIds: recoveryCallIds } =
       recoveryState(db, schemaVersion, hasRecoveryTable, taskOwners, taskEpochs)
     const agentNet = agentNetworkState(db, schemaVersion, hasApprovalsTable, sessionLookup)
+    verifyConsentRevokedPreviews(db, agentNet)
     const beforePendingPreviewByKey = new Map<string, PreviewRecord>()
     for (const p of before?.previewRecords ?? []) {
       if (p.state === 'pending' && typeof p.valueHash === 'string' && p.valueHash.length > 0) {
@@ -2766,7 +2994,10 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
       }
     }
     const counts: Record<string, number> = {}, hashes: Record<string, string> = {}
+    let baselineReceiptCutoffRowid: number | undefined = before?.counts.receipts === 0 ? 0 : undefined
+    let baselineProgressCutoffRowid: number | undefined = before?.counts.progress === 0 ? 0 : undefined
     for (const table of tables) {
+      if (table === 'messages' || table === 'assistants') continue
       const hash = createHash('sha256')
       let count = 0
       for (const item of db.prepare('SELECT rowid,* FROM ' + table + ' ORDER BY rowid').iterate()) {
@@ -2775,18 +3006,110 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
         // Verify the byte-for-byte prefix even on tables with appended rows.
         if (table !== 'grants' && table !== 'revision_jobs' && table !== 'sessions' && count === before?.counts[table]) {
           assert.equal(hash.copy().digest('hex'), before.hashes[table], table + ' history changed')
+          if (table === 'receipts') baselineReceiptCutoffRowid = Number(item.rowid)
+          if (table === 'progress') baselineProgressCutoffRowid = Number(item.rowid)
         }
+      }
+      if (before && table !== 'grants' && table !== 'revision_jobs' && table !== 'sessions') {
+        assert.ok(count >= (before.counts[table] ?? 0), table + ' history shrank')
       }
       counts[table] = count
       hashes[table] = hash.digest('hex')
     }
+
+    // Verify move receipt chain and consecutive progress pairs using exact verified rowid cutoffs
+    // (never assuming rowid === count), then reconstruct the baseline messages prefix in memory.
+    const { movesByMessage, moves, baselineAssignedByMsg } = verifyMessageMoves(
+      db, taskOwners, taskEpochs, before, baselineReceiptCutoffRowid, baselineProgressCutoffRowid,
+    )
+    {
+      const actualHash = createHash('sha256')
+      const baselineMsgHash = createHash('sha256')
+      const priorMsgCount = before?.counts.messages
+      let count = 0
+      for (const item of db.prepare('SELECT rowid,* FROM messages ORDER BY rowid').iterate()) {
+        count++
+        actualHash.update(JSON.stringify(item))
+        if (before && priorMsgCount !== undefined && count <= priorMsgCount) {
+          const msgId = String(item.id)
+          const restored = baselineAssignedByMsg.has(msgId)
+            ? { ...item, assigned: baselineAssignedByMsg.get(msgId)! }
+            : item
+          baselineMsgHash.update(JSON.stringify(restored))
+          if (count === priorMsgCount) {
+            assert.equal(baselineMsgHash.copy().digest('hex'), before.hashes.messages, 'messages history changed')
+          }
+        }
+      }
+      if (before && priorMsgCount !== undefined) {
+        assert.ok(count >= priorMsgCount, 'messages history shrank')
+      }
+      counts.messages = count
+      hashes.messages = actualHash.digest('hex')
+    }
+    const assistantTasks: string[] = []
+    {
+      const actualHash = createHash('sha256')
+      const baselineAsstHash = createHash('sha256')
+      const priorAsstCount = before?.counts.assistants
+      let count = 0
+      for (const item of db.prepare('SELECT rowid,* FROM assistants ORDER BY rowid').iterate()) {
+        count++
+        const tid = String(item.task)
+        const h = String(item.helper)
+        const ep = Number(item.epoch)
+        assert.ok(h === 'writer' || h === 'reader' || h === 'none', 'invalid assistant helper')
+        assert.ok(Number.isInteger(ep) && ep >= 0, 'invalid assistant epoch')
+        assistantTasks.push(tid)
+        actualHash.update(JSON.stringify(item))
+        if (before && priorAsstCount !== undefined && count <= priorAsstCount) {
+          if (
+            before.taskEpochs &&
+            before.taskHelpers &&
+            Object.prototype.hasOwnProperty.call(before.taskEpochs, tid) &&
+            Object.prototype.hasOwnProperty.call(before.taskHelpers, tid)
+          ) {
+            const bEp = before.taskEpochs[tid]!
+            const bH = before.taskHelpers[tid]!
+            assert.ok(ep >= bEp, 'task assistant epoch regressed')
+            if (ep === bEp) assert.equal(h, bH, 'task assistant helper changed without epoch increment')
+            baselineAsstHash.update(JSON.stringify({ ...item, helper: bH, epoch: bEp }))
+          } else {
+            baselineAsstHash.update(JSON.stringify(item))
+          }
+          if (count === priorAsstCount) {
+            assert.equal(baselineAsstHash.copy().digest('hex'), before.hashes.assistants, 'assistants history changed')
+          }
+        }
+      }
+      if (before && priorAsstCount !== undefined) {
+        assert.ok(count >= priorAsstCount, 'assistants history shrank')
+      }
+      if (before?.taskEpochs) {
+        for (const [tid, bEp] of Object.entries(before.taskEpochs)) {
+          const aEp = taskEpochs[tid]
+          assert.ok(typeof aEp === 'number' && aEp >= bEp, 'task assistant epoch regressed')
+          if (aEp === bEp && before.taskHelpers && Object.prototype.hasOwnProperty.call(before.taskHelpers, tid)) {
+            assert.equal(taskHelpers[tid], before.taskHelpers[tid], 'task assistant helper changed without epoch increment')
+          }
+        }
+      }
+      counts.assistants = count
+      hashes.assistants = actualHash.digest('hex')
+    }
+    const deniedBefore = new Set(before?.grants.filter(g => g.revoked).map(g => g.idHash))
+    const baselineEpochByTask = before ? baselineEpochMap(before, taskEpochs) : undefined
     const count = (from: string) => Number(db.prepare('SELECT count(*) n FROM ' + from).get()!.n)
-    const grantDigestStmt = db.prepare('SELECT permission, source_digest, expires FROM grants WHERE id=?')
-    const draftActionByReceipt = db.prepare('SELECT expected FROM draft_actions WHERE receipt=?')
+    const grantAuthStmt = db.prepare(`SELECT g.owner, g.helper, g.task, g.permission, g.request_key, g.source_digest, g.expires, p.epoch, p.state
+      FROM grants g LEFT JOIN approvals p ON p.grant_id=g.id WHERE g.id=?`)
+    const draftActionByReceipt = db.prepare(`SELECT a.task, a.version, a.generation, a.reply, a.expected,
+      m.text replyText, m.author replyAuthor, m.created replyCreated, m.addition replyAddition, m.kind replyKind, m.owner replyOwner, m.task replyTask
+      FROM draft_actions a JOIN messages m ON m.id=a.reply WHERE a.receipt=?`)
+    const versionNumberStmt = db.prepare('SELECT number FROM versions WHERE id=? AND task=?')
     const versions = db.prepare(`SELECT v.task taskId,v.id versionId,v.number,v.base,v.message messageId,
         m.author,t.owner,t.title,f.file_id fileId,f.note_id noteId,f.filename,f.note,
-        CAST(v.body AS BLOB) bytes,v.body,r.id receiptId,r.operation,r.request_digest,r.grant_id,
-        m.text msgText,m.created msgCreated,base.body baseBody,base.message baseMessageId,baseFile.file_id baseFileId
+        CAST(v.body AS BLOB) bytes,v.body,r.rowid receiptRowid,r.id receiptId,r.operation,r.request_key,r.request_digest,r.grant_id,
+        m.text msgText,m.addition msgAddition,m.created msgCreated,base.body baseBody,base.number baseNumber,base.message baseMessageId,baseFile.file_id baseFileId
       FROM versions v JOIN tasks t ON t.id=v.task JOIN files f ON f.version=v.id
       JOIN messages m ON m.id=v.message AND m.task=t.id AND m.owner=t.owner
       JOIN receipts r ON r.version=v.id AND r.message=m.id AND r.task=t.id AND r.actor=m.author
@@ -2794,49 +3117,106 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
       LEFT JOIN files baseFile ON baseFile.version=v.base
       WHERE (v.number=1 AND v.base IS NULL AND r.operation='submit' AND m.kind='organize')
         OR (v.number>1 AND base.number<v.number AND m.kind=r.operation)
-      ORDER BY v.rowid`).all().map(({ bytes, note, filename, title, body, operation, request_digest, grant_id, msgText, msgCreated, baseBody, baseMessageId, baseFileId, ...row }) => {
+      ORDER BY v.rowid`).all().map(({ bytes, note, filename, title, body, receiptRowid, operation, request_key, request_digest, grant_id, msgText, msgAddition, msgCreated, baseBody, baseNumber, baseMessageId, baseFileId, ...row }) => {
         assert.ok(bytes instanceof Uint8Array)
         if (agentNet && !agentNet.historyReceiptIds.has(String(row.receiptId))) {
           const rcId = String(row.receiptId)
+          const taskIdStr = String(row.taskId)
           const op = String(operation)
           const reqDigest = String(request_digest)
+          const reqKey = String(request_key)
           const call = agentNet.callsByReceipt.get(rcId)
+          const curEpoch = taskEpochs[taskIdStr] ?? 0
+          const isPostBaseline = before !== undefined && baselineReceiptCutoffRowid !== undefined && Number(receiptRowid) > baselineReceiptCutoffRowid
           if (op === 'submit') {
-            const saveDigest = fingerprint('save', String(title), String(body))
+            assert.ok(validDraftText(String(title), 120), 'new submit title invalid')
+            assert.ok(validDraftText(String(body), 8000), 'new submit body invalid')
+            assert.equal(msgAddition, null, 'new submit message must not carry addition')
+            const saveDigest = fingerprint('save', String(title), String(msgText))
             if (reqDigest === saveDigest) {
+              assert.equal(grant_id, null, 'literal save submit cannot use delegated grant')
+              assert.equal(String(row.author), String(row.owner), 'literal save submit actor must be task owner')
+              assert.equal(String(body), String(msgText), 'literal save submit body disagrees with message text')
               assert.equal(call, undefined, 'literal save submit must not bind agent_calls')
+              assert.equal(agentNet.callsByActorKey.get(String(row.author) + '\0' + reqKey), undefined,
+                'literal save submit must not create agent_calls row')
             } else {
               assert.equal(reqDigest, sha(String(msgText)), 'new organize submit request_digest mismatch')
               assert.ok(call && call.operation === 'organize' && call.state === 'completed',
                 'new organize submit missing completed agent_calls')
+              assert.equal(call.epoch, 0, 'organize agent_calls epoch must be 0')
               assert.equal(call.context_digest, sha(JSON.stringify({ operation: 'organize', text: String(msgText) })),
                 'organize agent_calls context_digest mismatch')
               assert.equal(call.output_digest, sha(JSON.stringify({ title: String(title), body: String(body) })),
                 'organize agent_calls output_digest mismatch')
-            }
-            if (grant_id !== null) {
-              const gRow = grantDigestStmt.get(String(grant_id))
-              assert.ok(gRow && String(gRow.source_digest) === 'v1:' + fingerprint('agent-network-v1', String(gRow.permission), reqDigest),
-                'new delegated submit grant source_digest mismatch')
-              assert.ok(Number(gRow.expires) > Number(msgCreated), 'new delegated submit grant expired before commit')
+              if (grant_id === null) {
+                assert.equal(String(row.author), String(row.owner), 'owner organize submit actor mismatch')
+              } else {
+                const gRow = grantAuthStmt.get(String(grant_id))
+                assert.ok(gRow, 'new delegated submit missing grant row')
+                assert.equal(String(gRow.owner), String(row.owner), 'delegated submit grant owner mismatch')
+                assert.equal(String(gRow.helper), String(row.author), 'delegated submit grant helper mismatch')
+                assert.ok(gRow.task === null || String(gRow.task) === taskIdStr, 'delegated submit grant task mismatch')
+                assert.equal(String(gRow.permission), 'submit', 'delegated submit grant permission mismatch')
+                assert.equal(String(gRow.request_key), reqKey, 'delegated submit grant request_key mismatch')
+                assert.equal(String(gRow.source_digest), 'v1:' + fingerprint('agent-network-v1', 'submit', reqDigest),
+                  'new delegated submit grant source_digest mismatch')
+                assert.ok(Number(gRow.expires) > Number(msgCreated), 'new delegated submit grant expired before commit')
+                if (gRow.state !== null) assert.equal(String(gRow.state), 'approved', 'delegated submit grant not approved')
+                if (isPostBaseline) assert.ok(!deniedBefore.has(sha(String(grant_id))), 'added submit used baseline-revoked grant')
+              }
             }
           } else if (op === 'continue') {
+            assert.ok(validDraftText(String(body), 8000), 'new continue delivered body invalid')
+            assert.notEqual(String(body), String(baseBody), 'new continue produced unchanged body')
+            assert.equal(msgAddition, null, 'new continue message must not carry addition')
             const da = draftActionByReceipt.get(rcId)
             assert.ok(da, 'new continue missing draft_actions row')
+            assert.equal(String(da.task), taskIdStr, 'continue draft_actions task mismatch')
+            assert.equal(String(da.version), String(row.versionId), 'continue draft_actions version mismatch')
+            assert.equal(da.generation, null, 'continue draft_actions generation must be null')
+            assert.ok(typeof da.expected === 'string' && da.expected.length > 0, 'continue draft_actions missing expected version')
+            const expVer = versionNumberStmt.get(da.expected, taskIdStr)
+            assert.ok(expVer && Number(expVer.number) === Number(row.number) - 1, 'continue expected version is not prior head')
+            assert.equal(String(da.replyKind), 'reply', 'continue reply kind mismatch')
+            assert.equal(String(da.replyTask), taskIdStr, 'continue reply task mismatch')
+            assert.equal(String(da.replyOwner), String(row.owner), 'continue reply owner mismatch')
+            assert.equal(da.replyAddition, null, 'continue reply must not carry addition')
+            assert.equal(Number(da.replyCreated), Number(msgCreated), 'continue reply timestamp mismatch')
+            assert.equal(String(da.replyText), '已按要求续写，另存为 V' + row.number + '。', 'continue reply text mismatch')
+            const repAuthor = String(da.replyAuthor)
+            assert.ok(repAuthor === 'writer' || repAuthor === 'reader' || repAuthor === 'none', 'invalid continue reply author')
             const expectedDigest = fingerprint('continue', row.taskId, row.base, baseFileId, baseMessageId, da.expected, String(msgText))
             assert.equal(reqDigest, expectedDigest, 'new continue request_digest mismatch')
             assert.ok(call && call.operation === 'continue' && call.state === 'completed',
               'new continue missing completed agent_calls')
+            assert.ok(Number.isInteger(call.epoch) && call.epoch >= 0 && call.epoch <= curEpoch, 'continue agent_calls epoch out of range')
+            if (call.expires !== null) {
+              assert.ok(Number(msgCreated) < call.expires, 'continue committed after preview expiry')
+            }
             const outDigest = sha(JSON.stringify({ body: String(body) }))
             assert.equal(call.context_digest, sha(JSON.stringify({ operation: 'continue', body: String(baseBody), instruction: String(msgText) })),
               'continue agent_calls context_digest mismatch')
             assert.equal(call.output_digest, outDigest,
               'continue agent_calls output_digest mismatch')
+            if (isPostBaseline) {
+              const minEpoch = baselineEpochByTask?.get(taskIdStr) ?? 0
+              assert.ok(call.epoch >= minEpoch && call.epoch <= curEpoch, 'added continue epoch outside baseline window')
+            }
             if (grant_id !== null) {
-              const gRow = grantDigestStmt.get(String(grant_id))
-              assert.ok(gRow && String(gRow.source_digest) === 'v1:' + fingerprint('agent-network-v1', String(gRow.permission), reqDigest),
+              assert.equal(repAuthor, String(row.author), 'delegated continue reply author mismatch')
+              const gRow = grantAuthStmt.get(String(grant_id))
+              assert.ok(gRow && gRow.state === 'approved', 'new delegated continue grant not approved')
+              assert.equal(String(gRow.owner), String(row.owner), 'delegated continue grant owner mismatch')
+              assert.equal(String(gRow.helper), String(row.author), 'delegated continue grant helper mismatch')
+              assert.equal(String(gRow.task), taskIdStr, 'delegated continue grant task mismatch')
+              assert.equal(String(gRow.permission), 'continue', 'delegated continue grant permission mismatch')
+              assert.equal(String(gRow.request_key), reqKey, 'delegated continue grant request_key mismatch')
+              assert.equal(String(gRow.source_digest), 'v1:' + fingerprint('agent-network-v1', 'continue', reqDigest),
                 'new delegated continue grant source_digest mismatch')
               assert.ok(Number(gRow.expires) > Number(msgCreated), 'new delegated continue grant expired before commit')
+              assert.equal(Number(gRow.epoch), call.epoch, 'delegated continue agent_calls epoch disagrees with grant epoch')
+              if (isPostBaseline) assert.ok(!deniedBefore.has(sha(String(grant_id))), 'added continue used baseline-revoked grant')
               verifyDelegatedDeliveryApproval(agentNet, call, {
                 expectedPreviewId: call.preview_id,
                 base: String(row.base),
@@ -2849,26 +3229,70 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
                 deliveredBody: String(body),
                 outputDigest: outDigest,
               })
-            } else if (call.session_digest.includes(':')) {
-              const [, scopeSeg] = call.session_digest.split(':')
-              assert.equal(scopeSeg, sha(JSON.stringify([row.taskId, row.base, da.expected])),
-                'owner continue 2-segment session_digest scope mismatch')
+            } else {
+              assert.equal(String(row.author), String(row.owner), 'owner continue actor must be task owner')
+              if (call.epoch === curEpoch || curEpoch === 0) {
+                assert.equal(repAuthor, taskHelpers[taskIdStr], 'owner continue reply author disagrees with task assistant')
+              } else if (isPostBaseline && before?.taskEpochs?.[taskIdStr] === call.epoch && typeof before.taskHelpers?.[taskIdStr] === 'string') {
+                assert.equal(repAuthor, before.taskHelpers[taskIdStr], 'added owner continue reply author disagrees with baseline assistant')
+              }
+              if (call.session_digest.includes(':')) {
+                const [, scopeSeg] = call.session_digest.split(':')
+                assert.equal(scopeSeg, sha(JSON.stringify([row.taskId, row.base, da.expected])),
+                  'owner continue 2-segment session_digest scope mismatch')
+              }
             }
           } else if (op === 'shorten') {
+            assert.ok(validDraftText(String(body), 8000), 'new shorten delivered body invalid')
+            assert.notEqual(String(body), String(baseBody), 'new shorten produced unchanged body')
+            assert.ok(String(body).length < String(baseBody).length, 'new shorten body must be strictly shorter than base body')
+            assert.equal(Number(baseNumber), Number(row.number) - 1, 'new shorten base must be prior latest version')
+            assert.equal(msgAddition, null, 'new shorten message must not carry addition')
+            const da = draftActionByReceipt.get(rcId)
+            assert.ok(da, 'new shorten missing draft_actions row')
+            assert.equal(String(da.task), taskIdStr, 'shorten draft_actions task mismatch')
+            assert.equal(String(da.version), String(row.versionId), 'shorten draft_actions version mismatch')
+            assert.equal(da.generation, null, 'shorten draft_actions generation must be null')
+            assert.equal(da.expected, null, 'shorten draft_actions expected must be null')
+            assert.equal(String(da.replyKind), 'reply', 'shorten reply kind mismatch')
+            assert.equal(String(da.replyTask), taskIdStr, 'shorten reply task mismatch')
+            assert.equal(String(da.replyOwner), String(row.owner), 'shorten reply owner mismatch')
+            assert.equal(da.replyAddition, null, 'shorten reply must not carry addition')
+            assert.equal(Number(da.replyCreated), Number(msgCreated), 'shorten reply timestamp mismatch')
+            assert.equal(String(da.replyText), '已缩短文稿，另存为 V' + row.number + '。', 'shorten reply text mismatch')
+            const repAuthor = String(da.replyAuthor)
+            assert.ok(repAuthor === 'writer' || repAuthor === 'reader' || repAuthor === 'none', 'invalid shorten reply author')
             const expectedDigest = fingerprint('shorten', row.taskId, row.base, String(msgText), null)
             assert.equal(reqDigest, expectedDigest, 'new shorten request_digest mismatch')
             assert.ok(call && call.operation === 'shorten' && call.state === 'completed',
               'new shorten missing completed agent_calls')
+            assert.ok(Number.isInteger(call.epoch) && call.epoch >= 0 && call.epoch <= curEpoch, 'shorten agent_calls epoch out of range')
+            if (call.expires !== null) {
+              assert.ok(Number(msgCreated) < call.expires, 'shorten committed after preview expiry')
+            }
             const outDigest = sha(JSON.stringify({ body: String(body) }))
             assert.equal(call.context_digest, sha(JSON.stringify({ operation: 'shorten', body: String(baseBody), instruction: String(msgText) })),
               'shorten agent_calls context_digest mismatch')
             assert.equal(call.output_digest, outDigest,
               'shorten agent_calls output_digest mismatch')
+            if (isPostBaseline) {
+              const minEpoch = baselineEpochByTask?.get(taskIdStr) ?? 0
+              assert.ok(call.epoch >= minEpoch && call.epoch <= curEpoch, 'added shorten epoch outside baseline window')
+            }
             if (grant_id !== null) {
-              const gRow = grantDigestStmt.get(String(grant_id))
-              assert.ok(gRow && String(gRow.source_digest) === 'v1:' + fingerprint('agent-network-v1', String(gRow.permission), reqDigest),
+              assert.equal(repAuthor, String(row.author), 'delegated shorten reply author mismatch')
+              const gRow = grantAuthStmt.get(String(grant_id))
+              assert.ok(gRow && gRow.state === 'approved', 'new delegated shorten grant not approved')
+              assert.equal(String(gRow.owner), String(row.owner), 'delegated shorten grant owner mismatch')
+              assert.equal(String(gRow.helper), String(row.author), 'delegated shorten grant helper mismatch')
+              assert.equal(String(gRow.task), taskIdStr, 'delegated shorten grant task mismatch')
+              assert.equal(String(gRow.permission), 'shorten', 'delegated shorten grant permission mismatch')
+              assert.equal(String(gRow.request_key), reqKey, 'delegated shorten grant request_key mismatch')
+              assert.equal(String(gRow.source_digest), 'v1:' + fingerprint('agent-network-v1', 'shorten', reqDigest),
                 'new delegated shorten grant source_digest mismatch')
               assert.ok(Number(gRow.expires) > Number(msgCreated), 'new delegated shorten grant expired before commit')
+              assert.equal(Number(gRow.epoch), call.epoch, 'delegated shorten agent_calls epoch disagrees with grant epoch')
+              if (isPostBaseline) assert.ok(!deniedBefore.has(sha(String(grant_id))), 'added shorten used baseline-revoked grant')
               verifyDelegatedDeliveryApproval(agentNet, call, {
                 expectedPreviewId: call.preview_id,
                 base: String(row.base),
@@ -2881,10 +3305,18 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
                 deliveredBody: String(body),
                 outputDigest: outDigest,
               })
-            } else if (call.session_digest.includes(':')) {
-              const [, scopeSeg] = call.session_digest.split(':')
-              assert.equal(scopeSeg, sha(JSON.stringify([row.taskId, row.base, row.base])),
-                'owner shorten 2-segment session_digest scope mismatch')
+            } else {
+              assert.equal(String(row.author), String(row.owner), 'owner shorten actor must be task owner')
+              if (call.epoch === curEpoch || curEpoch === 0) {
+                assert.equal(repAuthor, taskHelpers[taskIdStr], 'owner shorten reply author disagrees with task assistant')
+              } else if (isPostBaseline && before?.taskEpochs?.[taskIdStr] === call.epoch && typeof before.taskHelpers?.[taskIdStr] === 'string') {
+                assert.equal(repAuthor, before.taskHelpers[taskIdStr], 'added owner shorten reply author disagrees with baseline assistant')
+              }
+              if (call.session_digest.includes(':')) {
+                const [, scopeSeg] = call.session_digest.split(':')
+                assert.equal(scopeSeg, sha(JSON.stringify([row.taskId, row.base, row.base])),
+                  'owner shorten 2-segment session_digest scope mismatch')
+              }
             }
           } else if (op === 'append') {
             assert.equal(call, undefined, 'literal append must not bind agent_calls')
@@ -2898,26 +3330,78 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
       (SELECT max(number) FROM versions WHERE task=t.id) IS NOT (SELECT count(*) FROM versions WHERE task=t.id)
       OR (SELECT version FROM progress WHERE task=t.id ORDER BY seq DESC LIMIT 1)
         IS NOT (SELECT id FROM versions WHERE task=t.id ORDER BY number DESC LIMIT 1)`), 0)
+    const priorFinalGenByTask = new Map<string, number>()
     const finals = db.prepare(`SELECT a.task taskId,a.version versionId,a.generation,a.receipt receiptId,a.reply replyId,
-        r.grant_id finalGrantId,r.request_digest finalRequestDigest,m.created finalCreated
+        a.expected finalExpected,r.rowid finalReceiptRowid,r.actor finalActor,r.request_key finalRequestKey,
+        r.grant_id finalGrantId,r.request_digest finalRequestDigest,t.owner finalOwner,v.number finalNumber,
+        m.text finalText,m.addition finalAddition,m.created finalCreated,
+        reply.text finalReplyText,reply.author finalReplyAuthor,reply.created finalReplyCreated,reply.addition finalReplyAddition,
+        coalesce(asst.helper,'writer') currentHelper,coalesce(asst.epoch,0) currentEpoch
       FROM draft_actions a JOIN receipts r ON a.receipt=r.id AND a.task=r.task AND r.operation='finalize' AND r.version IS NULL
       JOIN versions v ON v.id=a.version AND v.task=a.task JOIN tasks t ON t.id=a.task
+      LEFT JOIN assistants asst ON asst.task=t.id
       JOIN messages m ON m.id=r.message AND m.task=t.id AND m.owner=t.owner AND m.kind='finalize' AND m.author=r.actor
       JOIN messages reply ON reply.id=a.reply AND reply.task=t.id AND reply.owner=t.owner AND reply.kind='reply'
-      WHERE a.generation IS NOT NULL ORDER BY a.rowid`).all().map(({ finalGrantId, finalRequestDigest, finalCreated, ...row }) => {
-        if (agentNet && !agentNet.historyReceiptIds.has(String(row.receiptId))) {
-          assert.equal(agentNet.callsByReceipt.get(String(row.receiptId)), undefined, 'finalize must not bind agent_calls')
-          if (finalGrantId !== null) {
-            const gRow = grantDigestStmt.get(String(finalGrantId))
-            assert.ok(gRow && String(gRow.source_digest) === 'v1:' + fingerprint('agent-network-v1', String(gRow.permission), String(finalRequestDigest)),
-              'new delegated finalize grant source_digest mismatch')
-            assert.ok(Number(gRow.expires) > Number(finalCreated), 'new delegated finalize grant expired before commit')
+      WHERE a.generation IS NOT NULL ORDER BY r.rowid`).all().map(({
+        finalExpected, finalReceiptRowid, finalActor, finalRequestKey, finalGrantId, finalRequestDigest,
+        finalOwner, finalNumber, finalText, finalAddition, finalCreated,
+        finalReplyText, finalReplyAuthor, finalReplyCreated, finalReplyAddition,
+        currentHelper, currentEpoch, ...row
+      }) => {
+        const taskIdStr = String(row.taskId)
+        const rcId = String(row.receiptId)
+        const priorGen = priorFinalGenByTask.get(taskIdStr) ?? 0
+        const gen = Number(row.generation)
+        assert.ok(Number.isInteger(gen) && gen === priorGen + 1, 'finalize generation sequence mismatch')
+        priorFinalGenByTask.set(taskIdStr, gen)
+        assert.equal(finalExpected, null, 'finalize draft_actions.expected must be null')
+        assert.equal(finalAddition, null, 'finalize request message must not carry addition')
+        assert.equal(finalReplyAddition, null, 'finalize reply message must not carry addition')
+        assert.equal(Number(finalReplyCreated), Number(finalCreated), 'finalize reply timestamp disagrees with request')
+        assert.equal(String(finalReplyText), '已把 V' + Number(finalNumber) + ' 标为定稿。', 'finalize reply text disagrees with version')
+        const repAuthor = String(finalReplyAuthor)
+        assert.ok(repAuthor === 'writer' || repAuthor === 'reader' || repAuthor === 'none', 'invalid finalize reply author')
+        const expectedDigest = fingerprint('finalize', taskIdStr, row.versionId, String(finalText), priorGen)
+        assert.equal(String(finalRequestDigest), expectedDigest, 'finalize request_digest mismatch')
+        const curEpoch = Number(currentEpoch)
+        const isPostBaseline = before !== undefined && baselineReceiptCutoffRowid !== undefined && Number(finalReceiptRowid) > baselineReceiptCutoffRowid
+        const isNewSchema9 = Boolean(agentNet && !agentNet.historyReceiptIds.has(rcId))
+        if (isNewSchema9) {
+          assert.equal(agentNet!.callsByReceipt.get(rcId), undefined, 'finalize must not bind agent_calls')
+          assert.equal(agentNet!.callsByActorKey.get(String(finalActor) + '\0' + String(finalRequestKey)), undefined,
+            'finalize must not create agent_calls row')
+        }
+        if (finalGrantId === null) {
+          assert.equal(String(finalActor), String(finalOwner), 'owner finalize actor is not task owner')
+          if (curEpoch === 0 || (isPostBaseline && before?.taskEpochs?.[taskIdStr] === curEpoch)) {
+            assert.equal(repAuthor, String(currentHelper), 'owner finalize reply author disagrees with task assistant')
+          }
+        } else {
+          assert.equal(repAuthor, String(finalActor), 'delegated finalize reply author disagrees with actor')
+          const gRow = grantAuthStmt.get(String(finalGrantId))
+          assert.ok(gRow && gRow.state === 'approved', 'delegated finalize grant missing or unapproved')
+          assert.equal(String(gRow.owner), String(finalOwner), 'delegated finalize grant owner mismatch')
+          assert.equal(String(gRow.helper), String(finalActor), 'delegated finalize grant helper mismatch')
+          assert.equal(String(gRow.task), taskIdStr, 'delegated finalize grant task mismatch')
+          assert.equal(String(gRow.permission), 'finalize', 'delegated finalize grant permission mismatch')
+          assert.equal(String(gRow.request_key), String(finalRequestKey), 'delegated finalize grant request_key mismatch')
+          assert.ok(Number(gRow.expires) > Number(finalCreated), 'delegated finalize grant expired before commit')
+          const gEpoch = Number(gRow.epoch)
+          assert.ok(Number.isInteger(gEpoch) && gEpoch >= 0 && gEpoch <= curEpoch, 'delegated finalize grant epoch out of range')
+          const expectedSourceDigest = isNewSchema9
+            ? 'v1:' + fingerprint('agent-network-v1', 'finalize', expectedDigest)
+            : expectedDigest
+          assert.equal(String(gRow.source_digest), expectedSourceDigest, 'delegated finalize grant source_digest mismatch')
+          if (isPostBaseline) {
+            assert.ok(!deniedBefore.has(sha(String(finalGrantId))), 'added finalize used baseline-revoked grant')
+            assert.ok(gEpoch >= (baselineEpochByTask?.get(taskIdStr) ?? 0), 'added finalize used stale-epoch grant')
           }
         }
         return { ...row }
       })
     assert.equal(finals.length, count('draft_actions WHERE generation IS NOT NULL'))
-    const movesByMessage = verifyMessageMoves(db, taskOwners, taskEpochs, before)
+    assert.equal(finals.length, count("receipts WHERE operation='finalize'"), 'finalize receipt missing matching draft_actions row')
+    assert.equal(finals.length, count("messages WHERE kind='finalize'"), 'finalize message missing matching draft_actions row')
     const delivered = new Map<string, string>()
     const editGrants: EditGrantRecord[] = []
     const nullExpectedCallIds: string[] = []
@@ -3058,6 +3542,11 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
             (before !== undefined && idx >= (before.counts.revisions ?? 0) && before.taskEpochs?.[taskId] === curEpoch)
           if (assistantProvablyCurrent) {
             assert.equal(String(replyAuthor), String(currentHelper), 'owner revision reply author disagrees with task assistant')
+          } else if (
+            before !== undefined && idx >= (before.counts.revisions ?? 0) &&
+            hasJobEpoch && before.taskEpochs?.[taskId] === jobEpochNum && typeof before.taskHelpers?.[taskId] === 'string'
+          ) {
+            assert.equal(String(replyAuthor), before.taskHelpers[taskId], 'added owner revision reply author disagrees with baseline assistant')
           }
         }
         editGrants.push({
@@ -3118,7 +3607,7 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
       verifyAgentNetworkHistory(before, agentNet?.summary)
       verifySessionHistory(before, sessionLookup.records, agentNet?.summary, previewRecords)
     }
-    const ledger = reviews(db, before, agentNet, movesByMessage)
+    const ledger = reviews(db, before, agentNet, movesByMessage, taskEpochs)
     assert.equal(ledger.length, counts.reviews)
     for (const kind of ['review', 'review_reply']) assert.equal(ledger.length, count("messages WHERE kind='" + kind + "'"))
     assert.equal(ledger.length, count("receipts WHERE operation='review'"))
@@ -3130,7 +3619,7 @@ export function audit(file: string, before?: Baseline, options?: AuditOptions) {
       integrity: 'ok' as const, schemaVersion, journalMode, counts, hashes, previews, previewRecords,
       sessionRecords: sessionLookup.records, recovery,
       ...(agentNet ? { agentNetwork: agentNet.summary } : {}),
-      editGrants, taskEpochs, taskHelpers, versions, finals, edits, generated, jobs, reviews: ledger, grants,
+      editGrants, taskEpochs, taskHelpers, assistantTasks, moves, versions, finals, edits, generated, jobs, reviews: ledger, grants,
     }
     // Check baseline delta / client journal contradictions BEFORE inspecting --legacy-witness
     // so independently provable ledger contradictions always beat witness_invalid and insufficient_evidence.
@@ -3238,6 +3727,8 @@ type Snapshot = {
   editGrants: EditGrantRecord[]
   taskEpochs: Record<string, number>
   taskHelpers: Record<string, string>
+  assistantTasks?: string[]
+  moves?: MoveRecord[]
   versions: Record<string, unknown>[]
   finals: Record<string, unknown>[]
   edits: { actor: string, receiptId: unknown, inputHash: string, keyHash: string, bodyHash: string, [key: string]: unknown }[]
@@ -3250,7 +3741,20 @@ type Snapshot = {
   legacyJournalProvenance?: LegacyJournalProof[]
 }
 
-export function delta(before: Snapshot, after: Snapshot, accepted: number, edits = 0, revoked: string[] = []) {
+export type DeltaExtras = {
+  moved?: number
+  switchedTasks?: ReadonlySet<string>
+  assistantDelta?: number
+}
+
+export function delta(
+  before: Snapshot,
+  after: Snapshot,
+  accepted: number,
+  edits = 0,
+  revoked: string[] = [],
+  extras?: DeltaExtras,
+) {
   try {
     assert.equal(after.journalMode, before.journalMode)
   verifyJobHistory(before, after.jobs)
@@ -3259,19 +3763,42 @@ export function delta(before: Snapshot, after: Snapshot, accepted: number, edits
   verifyRecoveryHistory(before, after.recovery, after.previewRecords, after.edits, after.editGrants, after.taskEpochs)
   verifyAgentNetworkHistory(before, after.agentNetwork)
   verifySessionHistory(before, after.sessionRecords, after.agentNetwork, after.previewRecords)
+  const moved = extras?.moved ?? 0
+  const switchedCount = extras?.switchedTasks?.size ?? 0
+  const assistantDelta = extras?.assistantDelta ?? 0
+  assert.ok(Number.isInteger(moved) && moved >= 0, 'invalid moved count')
+  assert.ok(Number.isInteger(assistantDelta) && assistantDelta >= 0, 'invalid assistantDelta')
   const unfinished = (s: Snapshot) => s.jobs.filter(job => job.state !== 'completed').length
   const progressed = before.jobs.some((job, i) => after.jobs[i]?.state !== job.state)
-  const change: Record<string, number> = { reviews: accepted, receipts: accepted + edits, messages: 2 * (accepted + edits),
-    versions: edits, files: edits, revisions: edits, progress: edits,
-    revision_jobs: after.generated - before.generated + unfinished(after) - unfinished(before) }
+  const change: Record<string, number> = {
+    reviews: accepted,
+    receipts: accepted + edits + moved,
+    messages: 2 * (accepted + edits),
+    versions: edits,
+    files: edits,
+    revisions: edits,
+    progress: edits + 2 * moved,
+    assistants: assistantDelta,
+    revision_jobs: after.generated - before.generated + unfinished(after) - unfinished(before),
+  }
   assert.ok(after.generated >= before.generated && after.generated - before.generated <= edits)
   for (const table of tables) {
     if (table === 'sessions') continue
     const n = change[table] ?? 0
     assert.equal(after.counts[table]! - before.counts[table]!, n, table)
-    if (!n && !(table === 'revision_jobs' && progressed) && !(table === 'grants' && revoked.length)) {
+    const allowedHashChange =
+      Boolean(n) ||
+      (table === 'revision_jobs' && progressed) ||
+      (table === 'grants' && revoked.length > 0) ||
+      (table === 'messages' && moved > 0) ||
+      (table === 'assistants' && switchedCount > 0)
+    if (!allowedHashChange) {
       assert.equal(after.hashes[table], before.hashes[table], table)
     }
+  }
+  if (Array.isArray(before.moves) && Array.isArray(after.moves)) {
+    assert.equal(after.moves.length - before.moves.length, moved, 'moves delta mismatch')
+    assert.deepEqual(after.moves.slice(0, before.moves.length), before.moves, 'historical moves changed')
   }
   assert.deepEqual(after.versions.slice(0, before.versions.length), before.versions)
   assert.deepEqual(after.finals, before.finals)
@@ -3322,18 +3849,48 @@ export function reconcile(
   options?: ReconcileOptions,
 ): LegacyJournalProof[] {
   try {
+  const receipts = new Map<unknown, Record<string, unknown>>()
+  const revoked: string[] = []
+  const movedWitnessByReceipt = new Map<string, MoveRecord>()
+  const switchWitnesses: { taskId: string, helper: string, epoch: number }[] = []
   for (const row of journal) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) {
       throw new AuditFailure('audit_conflict', 'invalid journal entry')
     }
-    if ('revoked' in row) assert.deepEqual(Object.keys(row), ['revoked'])
-    else assert.ok(typeof row.receiptId === 'string')
+    if ('revoked' in row) {
+      assert.deepEqual(Object.keys(row), ['revoked'])
+      assert.ok(typeof row.revoked === 'string', 'invalid revoked journal entry')
+      revoked.push(String(row.revoked))
+    } else if ('moved' in row) {
+      assert.deepEqual(Object.keys(row).sort(), ['fromTaskId', 'messageId', 'moved', 'targetTaskId'], 'invalid move witness shape')
+      assert.ok(
+        typeof row.moved === 'string' && typeof row.messageId === 'string' &&
+        typeof row.fromTaskId === 'string' && typeof row.targetTaskId === 'string',
+        'invalid move witness field types',
+      )
+      assert.ok(!movedWitnessByReceipt.has(row.moved), 'duplicate move witness receiptId')
+      movedWitnessByReceipt.set(row.moved, {
+        receiptId: row.moved,
+        messageId: row.messageId,
+        fromTaskId: row.fromTaskId,
+        targetTaskId: row.targetTaskId,
+      })
+    } else if ('switched' in row) {
+      assert.deepEqual(Object.keys(row).sort(), ['epoch', 'helper', 'switched'], 'invalid switch witness shape')
+      assert.ok(
+        typeof row.switched === 'string' &&
+        (row.helper === 'writer' || row.helper === 'reader' || row.helper === 'none') &&
+        typeof row.epoch === 'number' && Number.isInteger(row.epoch) && row.epoch >= 1,
+        'invalid switch witness fields',
+      )
+      switchWitnesses.push({ taskId: row.switched, helper: row.helper, epoch: row.epoch })
+    } else {
+      assert.ok(typeof row.receiptId === 'string')
+      assert.ok(!receipts.has(row.receiptId), 'duplicate receiptId in journal')
+      receipts.set(row.receiptId, row)
+    }
   }
-  const receipts = new Map<unknown, Record<string, unknown>>(
-    journal.filter(row => row.receiptId).map(row => [row.receiptId, row]),
-  )
-  const revoked = journal.filter(row => typeof row.revoked === 'string').map(row => String(row.revoked))
-  assert.equal(journal.length, receipts.size + new Set(revoked).size)
+  assert.equal(journal.length, receipts.size + new Set(revoked).size + movedWitnessByReceipt.size + switchWitnesses.length)
 
   const addedReviews = after.reviews.slice(before.reviews.length)
   for (const row of addedReviews) {
@@ -3375,7 +3932,71 @@ export function reconcile(
     }
   }
   assert.equal(receipts.size, 0)
-  delta(before, after, addedReviews.length, addedEdits.length, revoked)
+
+  // Reconcile optional explicit client move witnesses strictly 1-to-1 against added moves.
+  const priorMovesCount = Array.isArray(before.moves) ? before.moves.length : 0
+  const addedMoves = Array.isArray(after.moves) ? after.moves.slice(priorMovesCount) : []
+  if (movedWitnessByReceipt.size > 0 || (Array.isArray(before.moves) && addedMoves.length > 0)) {
+    assert.equal(addedMoves.length, movedWitnessByReceipt.size, 'move witness count disagrees with added moves')
+    for (const mv of addedMoves) {
+      const w = movedWitnessByReceipt.get(mv.receiptId)
+      assert.deepEqual(w, mv, 'move witness disagrees with committed move receipt')
+      movedWitnessByReceipt.delete(mv.receiptId)
+    }
+    assert.equal(movedWitnessByReceipt.size, 0, 'unmatched move witness in journal')
+  }
+
+  // Reconcile optional explicit client assistant.switch witnesses strictly per task.
+  const switchedTasks = new Set<string>()
+  let expectedAssistantDelta = 0
+  if (switchWitnesses.length > 0) {
+    const byTask = new Map<string, { helper: string, epoch: number }[]>()
+    for (const sw of switchWitnesses) {
+      const list = byTask.get(sw.taskId)
+      if (list) list.push({ helper: sw.helper, epoch: sw.epoch })
+      else byTask.set(sw.taskId, [{ helper: sw.helper, epoch: sw.epoch }])
+    }
+    const priorAsstTasks = Array.isArray(before.assistantTasks) ? new Set(before.assistantTasks) : undefined
+    for (const [tid, list] of byTask) {
+      list.sort((a, b) => a.epoch - b.epoch)
+      const startEpoch = before.taskEpochs?.[tid] ?? 0
+      let expectedEpoch = startEpoch + 1
+      for (const item of list) {
+        assert.equal(item.epoch, expectedEpoch, 'switch witness epoch sequence gap or duplicate')
+        expectedEpoch++
+      }
+      const last = list.at(-1)!
+      assert.equal(after.taskEpochs[tid], last.epoch, 'switch witness final epoch disagrees with database')
+      assert.equal(after.taskHelpers[tid], last.helper, 'switch witness final helper disagrees with database')
+      switchedTasks.add(tid)
+      if (priorAsstTasks) {
+        if (!priorAsstTasks.has(tid)) expectedAssistantDelta++
+      } else if (startEpoch === 0) {
+        expectedAssistantDelta++
+      }
+    }
+    // Every task whose epoch or helper changed must be covered by switch witnesses.
+    for (const tid of new Set([...Object.keys(before.taskEpochs ?? {}), ...Object.keys(after.taskEpochs)])) {
+      const bEp = before.taskEpochs?.[tid] ?? 0
+      const aEp = after.taskEpochs[tid] ?? 0
+      const bH = before.taskHelpers?.[tid] ?? 'writer'
+      const aH = after.taskHelpers[tid] ?? 'writer'
+      if (bEp !== aEp || bH !== aH) {
+        assert.ok(switchedTasks.has(tid), 'unwitnessed assistant switch detected')
+      }
+    }
+  }
+
+  delta(
+    before,
+    after,
+    addedReviews.length,
+    addedEdits.length,
+    revoked,
+    addedMoves.length > 0 || switchedTasks.size > 0
+      ? { moved: addedMoves.length, switchedTasks, assistantDelta: expectedAssistantDelta }
+      : undefined,
+  )
 
   if (missingDelegated.length === 0) return []
   if (options?.legacyJournal !== true) {
@@ -3489,6 +4110,7 @@ function parseCliArgs(argv: readonly string[]) {
   let legacyDeliveries: string | undefined
   let invalidDeliveriesOption = false
   let legacyJournal = false
+  let historyOnly = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
     if (arg === '--legacy-witness') {
@@ -3520,6 +4142,9 @@ function parseCliArgs(argv: readonly string[]) {
     } else if (arg === '--legacy-journal') {
       if (legacyJournal) invalidWitnessOption = true
       else legacyJournal = true
+    } else if (arg === '--history-only') {
+      if (historyOnly) invalidWitnessOption = true
+      else historyOnly = true
     } else if (arg.startsWith('--')) {
       throw new AuditFailure('witness_invalid', 'unknown cli option')
     } else {
@@ -3527,11 +4152,14 @@ function parseCliArgs(argv: readonly string[]) {
     }
   }
   if (positional.length < 1 || positional.length > 3) {
-    throw Error('Usage: node tests/b043-audit.ts <site.sqlite> [before.json [success.jsonl]] [--legacy-journal] [--legacy-witness <schema4-or-5.sqlite>] [--legacy-deliveries <sealed.jsonl>]')
+    throw Error('Usage: node tests/b043-audit.ts <site.sqlite> [before.json [success.jsonl]] [--history-only] [--legacy-journal] [--legacy-witness <schema4-or-5.sqlite>] [--legacy-deliveries <sealed.jsonl>]')
+  }
+  if (historyOnly && (!positional[1] || positional[2])) {
+    throw new AuditFailure('witness_invalid', '--history-only requires before.json without success.jsonl')
   }
   return {
     file: positional[0]!, baseline: positional[1], journal: positional[2],
-    legacyWitness, invalidWitnessOption, legacyDeliveries, invalidDeliveriesOption, legacyJournal,
+    legacyWitness, invalidWitnessOption, legacyDeliveries, invalidDeliveriesOption, legacyJournal, historyOnly,
   }
 }
 
@@ -3539,7 +4167,7 @@ if (isMain()) {
   try {
     const {
       file, baseline, journal,
-      legacyWitness, invalidWitnessOption, legacyDeliveries, invalidDeliveriesOption, legacyJournal,
+      legacyWitness, invalidWitnessOption, legacyDeliveries, invalidDeliveriesOption, legacyJournal, historyOnly,
     } = parseCliArgs(process.argv.slice(2))
     const before: Snapshot | undefined = baseline ? JSON.parse(readFileSync(baseline, 'utf8')) : undefined
     const journalRows = before && journal
@@ -3551,7 +4179,7 @@ if (isMain()) {
       ...(legacyDeliveries !== undefined ? { legacyDeliveries } : {}),
       ...(invalidDeliveriesOption ? { invalidDeliveriesOption: true } : {}),
       ...(legacyJournal ? { legacyJournal: true } : {}),
-      ...(journalRows !== undefined ? { journal: journalRows } : before ? { checkDelta: true } : {}),
+      ...(journalRows !== undefined ? { journal: journalRows } : before ? { checkDelta: !historyOnly } : {}),
     })
     console.log(JSON.stringify(after))
   } catch (error) {

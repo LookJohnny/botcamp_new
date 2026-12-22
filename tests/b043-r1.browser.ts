@@ -98,6 +98,239 @@ async function open(t: TestContext, width: number) {
     database, attempts, material, site, add }
 }
 
+for (const width of [1440,375]) for (const scenario of ['advanced','lost status','late settings'] as const)
+  test('R4 cross-session header · '+scenario+' · '+width,async t=>{
+    const {page,site,press,pick,button,field,capture,quote,inspect}=await open(t,width)
+    const a=await connect(t,site,'a','http')
+    await pick()
+    await press('改稿')
+    await press('助手改写')
+    await field.fill('核对原要求')
+    site.respond({replacement:'星期五'})
+    const prepared=page.waitForResponse('**/task.revise')
+    await press('预览改稿')
+    const input=(await prepared).request().postDataJSON()
+    await button('确认改稿').waitFor()
+    const header=button('助手设置')
+    await header.filter({hasText:'已启用'}).waitFor()
+    success(await a('agent.configure',{enabled:false}))
+    const {taskId,baseVersionId,expectedLatestVersionId}=input
+    if (scenario==='advanced') success(await a('task.append',
+      {taskId,baseVersionId,expectedLatestVersionId,requestKey:'new-head',instruction:'追加',text:'第二版。'}))
+    const before=inspect()
+    const reads:string[]=[], keys:string[]=[]
+    page.on('request',r=>{
+      const op=r.url().split('/').at(-1)!
+      if (['task.read','agent.info','revision.status','task.revise'].includes(op)) reads.push(op)
+      if (op==='task.revise'||op==='revision.status') keys.push(r.postDataJSON().requestKey)
+    })
+    if (scenario==='lost status') await page.route('**/revision.status',route=>route.abort(),{times:1})
+    const suspended=Promise.withResolvers<void>(),resume=Promise.withResolvers<void>()
+    if (scenario==='late settings') await page.route('**/agent.info',async route=>{
+      const response=await route.fetch()
+      suspended.resolve()
+      await resume.promise
+      await route.fulfill({response})
+    },{times:1})
+    try {
+      const confirmed=page.waitForResponse('**/task.revise')
+      await press('确认改稿')
+      assert.equal((await confirmed).status(),503)
+      const alert=page.locator('.revise [role=alert]')
+      if (scenario==='lost status') await button('原请求重试').waitFor()
+      else await alert.filter({hasText:scenario==='advanced'?'重新选择':'重新预览'}).waitFor()
+      console.log(width,scenario,'initial',reads.slice(),await header.innerText(),await alert.innerText(),site.calls().length)
+      await capture('r4-header-'+scenario)
+      assert.equal(reads.filter(x=>x==='agent.info').length,1)
+      if (scenario==='late settings') {
+        await suspended.promise
+        await enable(t,site)
+        const latest=page.waitForResponse('**/agent.info')
+        await press('助手设置')
+        assert.equal((await (await latest).json()).enabled,true)
+        await button('停用助手').waitFor()
+        const arrived=page.waitForResponse('**/agent.info')
+        resume.resolve()
+        assert.equal((await (await arrived).json()).enabled,false)
+        await press('关闭设置')
+        await header.filter({hasText:'已启用'}).waitFor()
+      } else {
+        await header.filter({hasText:'未授权'}).waitFor()
+        if (scenario==='lost status') {
+          assert.equal(await quote.locator('div').textContent(),phrase)
+          assert.equal(reads.includes('task.read'),false)
+          await press('原请求重试')
+          await alert.filter({hasText:'重新预览'}).waitFor()
+        }
+      }
+      assert.equal(await field.inputValue(),'核对原要求')
+      if (scenario==='advanced') {
+        assert.equal(await quote.count(),0)
+        assert.equal(before.versions.length,2)
+      } else assert.equal(await quote.locator('div').textContent(),phrase)
+      assert.deepEqual(reads.filter(x=>x!=='agent.info'),scenario==='lost status'?
+        ['task.revise','revision.status','revision.status','task.read']:['task.revise','revision.status','task.read'])
+      assert(keys.every(key=>key===input.requestKey))
+      assert.equal(site.calls().length,1)
+      const after=inspect()
+      assert.deepEqual(after.counts,before.counts)
+      assert.deepEqual(after.versions,before.versions)
+      console.log(width,scenario,'settled',reads,await header.innerText(),'business increments 0, processes 1')
+    } finally { resume.resolve() }
+  })
+
+for (const width of [1440,375]) {
+  for (const mode of ['ask','selection','whole'] as const) test('R4 renewal · '+mode+' · '+width,async t=>{
+    const {page,site,field,focus,press,pick,click,note,button,capture,quote,inspect}=await open(t,width)
+    const a=await connect(t,site,'a','http')
+    const ask=mode==='ask', whole=mode==='whole'
+    if (whole) await press('引用整稿')
+    else await pick()
+    await press(ask?'问字数或原意':'只复核')
+    if (whole) await focus.fill(phrase)
+    if (!ask) await click(note)
+    const content=ask?'几个字？':question
+    await field.fill(content)
+    const requests:string[]=[]
+    const operation=ask?'task.revise':'task.review'
+    page.on('request',req=>{
+      if (req.url().endsWith('/'+operation)) requests.push(req.postData()!)
+    })
+    const before=inspect()
+    site.respond({},0,true)
+    await press('发送')
+    await button('原请求重试').waitFor()
+    assert.equal(site.calls().length,1)
+    await press('原请求重试')
+    await page.locator('.revise [role=alert]').filter({hasText:'无法确认'}).waitFor()
+    assert.equal(requests[0],requests[1])
+    success(await a('agent.configure',{enabled:false}))
+    await enable(t,site)
+    assert.equal(requests.length,2)
+    await press('原请求重试')
+    const alert=page.locator('.revise [role=alert]')
+    await alert.filter({hasText:'重新发送'}).waitFor()
+    assert.doesNotMatch(await alert.innerText(),/预览|改稿|重选/)
+    assert.equal(requests[0],requests[2])
+    assert.equal(await field.inputValue(),content)
+    assert.equal(await quote.locator('div').textContent(),whole?body:phrase)
+    if (whole) assert.equal(await focus.inputValue(),phrase)
+    if (!ask) assert(await note.isChecked())
+    assert.equal(await button('原请求重试').count(),0)
+    assert.equal(site.calls().length,1)
+    await capture('r4-renew-'+mode)
+    await field.fill(content+' 再核一次')
+    site.respond(ask?{answer:'两个字。'}:supported)
+    const sent=page.waitForResponse('**/'+operation)
+    await press('发送')
+    assert.equal((await sent).status(),200)
+    assert.equal(requests.length,4)
+    assert.notEqual(JSON.parse(requests[3]!).requestKey,JSON.parse(requests[0]!).requestKey)
+    const after=inspect()
+    assert.equal(site.calls().length,2)
+    assert.deepEqual(after.versions,before.versions)
+    for (const table of ['messages','reviews','receipts','agent_calls']) {
+      assert.equal(after.counts[table]!-before.counts[table]!,table==='agent_calls'?2:ask?0:table==='messages'?2:1)
+    }
+    console.log(mode,width,'unknown/retry/stale/new',requests.length,'calls',site.calls().length)
+  })
+
+  for (const scenario of ['enabled','disabled','lost status','lost source','not accepted','advanced'] as const)
+    test('R4 rewrite · '+scenario+' · '+width,async t=>{
+      const {page,site,field,press,pick,button,capture,quote,inspect}=await open(t,width)
+      const a=await connect(t,site,'a','http')
+      await pick()
+      await press('改稿')
+      await press('助手改写')
+      const instruction='换种说法'
+      await field.fill(instruction)
+      const before=inspect(), requests:string[]=[], order:string[]=[]
+      page.on('request',r=>{
+        const name=r.url().split('/').at(-1)!
+        if (['task.revise','revision.status','task.read'].includes(name)) order.push(name)
+        if (name==='task.revise') requests.push(r.postData()!)
+      })
+      site.respond({replacement:'星期五'})
+      const off=async()=>success(await a('agent.configure',{enabled:false}))
+      if (scenario==='not accepted') await off()
+      await press('预览改稿')
+      if (scenario==='not accepted') {
+        await button('原请求重试').waitFor()
+        assert.deepEqual(order,['task.revise','revision.status'])
+        assert.equal(site.calls().length,0)
+        await enable(t,site)
+        assert.equal(requests.length,1)
+        await press('原请求重试')
+        await button('确认改稿').waitFor()
+        assert.equal(requests[0],requests[1])
+        assert.equal(site.calls().length,1)
+        await press('取消预览')
+        return
+      }
+      await button('确认改稿').waitFor()
+      await off()
+      if (scenario!=='disabled') await enable(t,site)
+      if (scenario==='advanced') {
+        const {taskId,baseVersionId,expectedLatestVersionId}=JSON.parse(requests[0]!)
+        success(await a('task.append',{taskId,baseVersionId,expectedLatestVersionId,requestKey:'advance',instruction:'新增',text:'变化。'}))
+      }
+      if (scenario==='lost status' || scenario==='lost source') {
+        await page.route(scenario==='lost status'?'**/revision.status':'**/task.read',r=>r.abort(),{times:1})
+      }
+      order.length=0
+      const sent=page.waitForResponse('**/task.revise')
+      await press('确认改稿')
+      assert.equal((await sent).status(),503)
+      if (scenario==='lost status' || scenario==='lost source') {
+        await button('原请求重试').waitFor()
+        assert.equal(await field.inputValue(),instruction)
+        assert.equal(await quote.locator('div').textContent(),phrase)
+        assert.equal(site.calls().length,1)
+        await press('原请求重试')
+      }
+      const alert=page.locator('.revise [role=alert]')
+      await alert.filter({hasText:scenario==='advanced'?'重新选择':'重新预览'}).waitFor()
+      const attempted=['task.revise','revision.status']
+      if (scenario!=='lost status') attempted.push('task.read')
+      if (scenario.startsWith('lost')) attempted.push('revision.status','task.read')
+      assert.deepEqual(order,attempted)
+      assert.equal(requests.length,2)
+      assert.equal(await field.inputValue(),instruction)
+      assert.equal(await button('原请求重试').count(),0)
+      assert.equal(site.calls().length,1)
+      if (scenario==='advanced') {
+        assert.equal(await quote.count(),0)
+        return
+      }
+      assert.equal(await quote.locator('div').textContent(),phrase)
+      assert.doesNotMatch(await alert.innerText(),/重选|重新选择|已取消/)
+      assert.deepEqual(inspect().versions,before.versions)
+      if (scenario==='disabled') await button('助手设置').filter({hasText:'未授权'}).waitFor()
+      await capture('r4-rewrite-'+scenario)
+      if (scenario==='disabled') {
+        await press('助手设置')
+        await press('授权并启用 Claude Code')
+        await button('停用助手').waitFor()
+        await press('关闭设置')
+      }
+      assert.equal(site.calls().length,1)
+      assert.equal(requests.length,2)
+      site.respond({replacement:'周五当天'})
+      await press('预览改稿')
+      await button('确认改稿').waitFor()
+      assert.notEqual(JSON.parse(requests[2]!).requestKey,JSON.parse(requests[0]!).requestKey)
+      assert.equal(await page.getByLabel('替换后').textContent(),'周五当天')
+      assert.deepEqual(inspect().versions,before.versions)
+      await press('确认改稿')
+      await page.locator('article pre').filter({hasText:'周五当天'}).waitFor()
+      assert.equal(site.calls().length,2)
+      const after=inspect()
+      for (const table of ['messages','versions','receipts','revisions','agent_calls'])
+        assert.equal(after.counts[table]!-before.counts[table]!,['messages','agent_calls'].includes(table)?2:1)
+      console.log(width,scenario,order,'calls',site.calls().length,'writes',after.versions.length-before.versions.length)
+    })
+}
+
 async function cross(page: Page, touch: boolean) {
   const pre = page.locator('article pre')
   await pre.evaluate(el => el.scrollIntoView({ block: 'center' }))

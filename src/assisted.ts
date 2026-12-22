@@ -101,6 +101,12 @@ export async function assisted(db:DatabaseSync, token:string, name:Action, body:
       if (!phase || (phase==='preview' && previewId) ||
           (phase==='confirm' && (!previewId || !prior)) || (previewId && previewId!==prior?.preview_id)) return seal(failure('clarify'))
       if (prior?.state==='cancelled' && prior.expires===-1) return seal(failure('stale'))
+      // An owner's recorded refusal ends this exact delegated offer. A
+      // cancelled call alone could also be the result of retiring consent.
+      if (phase==='confirm' && previewId && grantId && prior?.state==='cancelled' &&
+          prior.grant_id===grantId && db.prepare(`SELECT 1 FROM agent_approvals
+            WHERE call_id=? AND preview_id=? AND decision='denied'`).get(prior.call_id!,previewId))
+        return seal(failure('clarify'))
       if (phase==='cancel' && prior) {
         db.prepare("UPDATE agent_calls SET state='cancelled',proposal=NULL WHERE call_id=?").run(prior.call_id!)
         return seal({...ok,status:'cancelled'})
@@ -110,8 +116,7 @@ export async function assisted(db:DatabaseSync, token:string, name:Action, body:
     // Consent is available again, but its predecessor has been retired.
     // Only a new explicit request may use it. A temporary outage below
     // keeps the same request key to avoid a second call.
-    if ((draft || name==='task.choose' || name==='task.submit') &&
-        consent && prior && prior.generation!==consent.generation) {
+    if (consent && prior && prior.generation!==consent.generation) {
       return seal(failure('stale'))
     }
     if (!consent || (prior && (prior.agent_id!==consent.id || prior.generation!==consent.generation))) {

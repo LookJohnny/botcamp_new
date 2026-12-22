@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -50,6 +51,7 @@ for (const channel of channels) test('R01/R06/R07 · delegated first ' + channel
   const permission = await a('grant.issue', { ...edit, helper: 'writer', permission: 'revise', expiresAt: Date.now() + 600000 })
   success(permission)
   const exact = preview({ ...edit, grantId: permission.grantId }, 'replace')
+  const grantIdHash = digest(permission.grantId)
   const writer = await connect(t, site, 'writer', channel)
   const shown = await writer('task.revise', exact)
   const confirmed = confirm(exact, shown, undefined)
@@ -94,8 +96,21 @@ for (const channel of channels) test('R01/R06/R07 · delegated first ' + channel
   assert.deepEqual(after.discussion.slice(-2).map(m => m.messageId), [first.messageId, first.replyId])
   ledger(site.db, edit.taskId, 6)
   const journal = join(site.dir, 'success.jsonl')
-  writeFileSync(journal, JSON.stringify({ ...first, bodyHash: digest(expected(replacement)) }))
+  const row={ ...first, bodyHash: digest(expected(replacement)),grantIdHash }
+  writeFileSync(journal, JSON.stringify(row))
   assert.equal(audit(site.db, journal).checked, 1)
+  assert.equal(audit(site.db, journal).verifiedClientGrants, 1)
+  const cli=()=>spawnSync(process.execPath,['tests/b03-audit.ts',join(site.dir,'site.sqlite'),journal],{encoding:'utf8'})
+  assert.equal(cli().status,0)
+  for (const bad of [undefined,null,digest('other')]) {
+    writeFileSync(journal, JSON.stringify({...row,grantIdHash:bad}))
+    const issue=bad===undefined?'insufficient_evidence':'audit_conflict'
+    assert.throws(()=>audit(site.db,journal),new RegExp(issue))
+    const result=cli()
+    assert.equal(result.status,1)
+    assert.equal(result.stderr.trim(),issue)
+  }
+  assert.equal(audit(site.db).verifiedClientGrants,0)
 })
 
 test('R02–05 · UTF-16, wrong file, ambiguous duplicate, questions, cross-line, non-sample', async t => {
@@ -136,7 +151,15 @@ test('R02–05 · UTF-16, wrong file, ambiguous duplicate, questions, cross-line
   const exact = preview(literal(edit), 'replace')
   const confirmed = confirm(exact, await owner('task.revise', exact), replacement)
   ledger(site.db, edit.taskId, 5, 1)
-  done(await owner('task.revise', confirmed))
+  const personal=done(await owner('task.revise', confirmed))
+  const journal=join(site.dir,'personal.jsonl')
+  const evidence={...personal,bodyHash:digest(expected(replacement))}
+  writeFileSync(journal,JSON.stringify(evidence))
+  assert.equal(audit(site.db,journal).delegated,0)
+  for (const grantIdHash of [null,digest('not-owner')]) {
+    writeFileSync(journal,JSON.stringify({...evidence,grantIdHash}))
+    assert.throws(()=>audit(site.db,journal),/audit_conflict/)
+  }
   ledger(site.db, edit.taskId, 6, 1)
   const start = 3, end = prefix.length + 4
   const across = preview(literal({ ...other, start, end, excerpt: content.slice(start, end) }, '跨行\n保留'), 'replace')
@@ -472,6 +495,7 @@ test('R15 · a literal grant cannot be converted to a rewrite and the supplied t
 
 test('R15/R22 · independent reconciliation rejects missing rewrite authority or mismatched protocol facts', async t => {
   const { site, a, writer, edit, exact } = await delegated(t)
+  const grantIdHash=digest(exact.grantId)
   const alternate = await a('grant.issue', { ...edit, helper: 'writer', permission: 'revise', expiresAt: Date.now() + 600000 })
   success(alternate)
   const decision = confirm(exact, await writer('task.revise', exact), undefined, 'model')
@@ -479,7 +503,7 @@ test('R15/R22 · independent reconciliation rejects missing rewrite authority or
   const receipt = done(await writer('task.revise', decision))
   assert.equal(audit(site.db).historical, 0)
   const journal = join(site.dir, 'approved.jsonl')
-  const entry = { ...receipt, bodyHash: digest(expected(simulated)), grantIdHash: digest(exact.grantId),
+  const entry = { ...receipt, bodyHash: digest(expected(simulated)), grantIdHash,
     previewId: signed.previewId, candidateDigest: signed.candidateDigest }
   writeFileSync(journal, JSON.stringify(entry))
   assert.equal(audit(site.db, journal).checked, 1)

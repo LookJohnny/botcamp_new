@@ -245,12 +245,12 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
   function matchesSelection(read: Draft, request: Edit) {
     const base = read.history.find(item => item.versionId === request.baseVersionId)
     const file = read.files.find(item => item.versionId === request.baseVersionId)
-    return read.history.at(-1)?.versionId === request.expectedLatestVersionId &&
+    return read.taskId === request.taskId && read.history.at(-1)?.versionId === request.expectedLatestVersionId &&
       file?.fileId === request.fileId && file.filename === request.filename &&
       base?.body === revision.body && base.body.slice(request.start,request.end) === request.excerpt
   }
 
-  async function checkStale(request: Edit, current: () => boolean, response: object) {
+  async function checkStale(request: Edit, current: () => boolean, response: object, retiredByAgent = false) {
     const read = await call('task.read', {taskId:request.taskId}, token)
     if (!current()) return
     outstanding.current = undefined
@@ -260,10 +260,18 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
     if (!read.ok) {
       if (read.error === 'unauthenticated') return logout()
       if (read.error === 'forbidden') return denied('revise')
+      if (request.mode === 'rewrite' || request.phase === 'ask') {
+        setRetry(request)
+        return setFeedback('暂时无法核对原稿。已保留输入和原请求，请恢复连接后用原请求重试。')
+      }
       reset()
       return setFeedback('无法刷新稿件，请重开后重新选择。要求已保留。')
     }
     if (matchesSelection(read,request)) {
+      if (request.phase === 'ask') return setFeedback('原助手授权已变更，问题和引用已保留。请核对后重新发送。')
+      if (retiredByAgent) {
+        return setFeedback('原助手预览已失效，引用和要求已保留。未启用时请打开上方「助手设置」，重新预览后再确认。')
+      }
       const hint = previewHint(response)
       return setFeedback(hint === 'uncertain' ? '无法确认旧预览是否仍有效，请重新预览后确认。' :
         hint === 'stale' ? '原预览已失效，要求已保留，请重新预览后确认。' : '要求已保留，请重新预览后确认。')
@@ -332,11 +340,14 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
       if (result.error === 'unauthenticated') return logout()
       if (result.error === 'forbidden') return denied()
       if (result.error === 'unavailable' || agentError(result.error)) {
+        if (result.error === 'disconnected') window.dispatchEvent(new Event('agent-settings-changed'))
         setRetry(request)
-        return setFeedback(agentError(result.error) ?? '暂未收到复核回执，请恢复连接后用原请求重试。')
+        return setFeedback(result.error === 'disconnected' ? '助手未连接。请检查上方「助手设置」，再用原请求核对复核结果。' :
+          agentError(result.error) ?? '暂未收到复核回执，请恢复连接后用原请求重试。')
       }
       setRetry(undefined)
-      if (result.error === 'reselect' || result.error === 'stale') return reselect(origin, 'review')
+      if (result.error === 'reselect') return reselect(origin, 'review')
+      if (result.error === 'stale') return setFeedback('原助手授权已变更，问题、引用和所选资料已保留。请核对后重新发送。')
       return setFeedback(result.error === 'conflict' ? '请求编号冲突，请核对复核记录。' :
         result.error === 'clarify' ? '请单独说明要核对的问题，改稿请另行发送。' : '请检查引用的原句、问题和资料后重试。')
     }
@@ -436,14 +447,29 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
         if (!current() || !result) return
       }
       if (!result.ok) {
+        if (result.error === 'disconnected' && request.mode === 'rewrite') {
+          // A disconnected process need not have accepted the request. Only
+          // a proven terminal state may release the original key here.
+          const state = await call('revision.status', { taskId: request.taskId, requestKey: request.requestKey }, token)
+          if (!current()) return
+          if (!state.ok && state.error === 'unauthenticated') return logout()
+          if (!state.ok && state.error === 'forbidden') return denied('revise')
+          // Another session can change consent and the draft independently.
+          // Refresh the header even when the original target cannot be read.
+          window.dispatchEvent(new Event('agent-settings-changed'))
+          if (!state.ok && state.error === 'stale') return await checkStale(request, current, state, true)
+          if (!state.ok) result = state
+        }
         if (result.error === 'stale') {
           await checkStale(request, current, result)
           return
         }
         if (result.error === 'unavailable' || agentError(result.error)) {
+          if (result.error === 'disconnected' && request.mode !== 'rewrite') window.dispatchEvent(new Event('agent-settings-changed'))
           if (request.phase === 'confirm') outstanding.current = request
           setRetry(request)
-          setFeedback(agentError(result.error) ?? '暂时无法核对请求结果。请恢复连接后用原请求重试。')
+          setFeedback(result.error === 'disconnected' ? '助手未连接。请检查上方「助手设置」，再用原请求重试。' :
+            agentError(result.error) ?? '暂时无法核对请求结果。请恢复连接后用原请求重试。')
           return
         }
         setRetry(undefined)
@@ -605,7 +631,9 @@ export function SelectionReply({ draft, revision, token, saved, refresh, logout,
       </section>}
       <div className="tools">
         {preview || building || (!busy && retry && 'mode' in retry && retry.mode) ?
-          <button type="button" onClick={() => change(true)}>取消预览</button> : <small>当前最新 V{last.number}</small>}
+          <button type="button" onClick={() => change(true)}>取消预览</button> :
+          !busy && retry && !editing ? <button type="button" onClick={() => change()}>放弃原请求</button> :
+          <small>当前最新 V{last.number}</small>}
         {preview ? <button type="button" className="primary" onClick={e => { e.preventDefault(); void send() }}>确认改稿</button> :
           <button className="primary" disabled={busy || building || !active || !action || !instruction.trim() ||
               (editing && !mode) || (whole && !focus.trim())}>

@@ -554,7 +554,7 @@ test('independent fact observer · schema-9 Agent Network (agent_history, agent_
       db.prepare("INSERT INTO grants VALUES ('g9-rs1','a','writer','review_source','task-s9',?,NULL,?,0)").run(t0 + 600_000, fp('review_source', 'task-s9', 'n9-b'))
       db.prepare("INSERT INTO approvals VALUES ('g9-rs1',0,'approved')").run()
 
-      const dFin = fp('finalize', 'task-s9', 'v9-5')
+      const dFin = fp('finalize', 'task-s9', 'v9-5', '定稿', 0)
       db.prepare("INSERT INTO grants VALUES ('g9-fin','a','writer','finalize','task-s9',?,'k9-fin',?,0)").run(
         t0 + 600_000, 'v1:' + fp('agent-network-v1', 'finalize', dFin),
       )
@@ -671,7 +671,7 @@ test('independent fact observer · schema-9 Agent Network (agent_history, agent_
         sha('tok-w'), 'claude-code', 1, 'v9-1', 'v9-1', contPrevId, t0 + 600_000, contOut, sha(s9Body1), sha(s9Body2),
       ]))
       db.prepare("INSERT INTO messages VALUES ('m9-v2','task-s9','task-s9','continue','顺着续写一段',NULL,'a','writer',?)").run(t0 + 220)
-      db.prepare("INSERT INTO messages VALUES ('m9-rep2','task-s9','task-s9','reply','已续写 V2。',NULL,'a','writer',?)").run(t0 + 220)
+      db.prepare("INSERT INTO messages VALUES ('m9-rep2','task-s9','task-s9','reply','已按要求续写，另存为 V2。',NULL,'a','writer',?)").run(t0 + 220)
       db.prepare("INSERT INTO versions VALUES ('v9-2','task-s9','v9-1',2,'m9-v2',?)").run(s9Body2)
       db.prepare("INSERT INTO files VALUES ('v9-2','f9-2','新稿.txt','n9-0','')").run()
       db.prepare("INSERT INTO receipts VALUES ('rc9-v2','writer','continue','k9-cont','task-s9','g9-cont','m9-v2','v9-2',?)").run(dCont)
@@ -691,9 +691,11 @@ test('independent fact observer · schema-9 Agent Network (agent_history, agent_
       // 4. Owner shorten (v9-2 -> v9-3, authority_digest = sha('{}')!)
       const dShort = fp('shorten', 'task-s9', 'v9-2', '精简一点', null)
       db.prepare("INSERT INTO messages VALUES ('m9-v3','task-s9','task-s9','shorten','精简一点',NULL,'a','a',?)").run(t0 + 230)
+      db.prepare("INSERT INTO messages VALUES ('m9-rep3','task-s9','task-s9','reply','已缩短文稿，另存为 V3。',NULL,'a','writer',?)").run(t0 + 230)
       db.prepare("INSERT INTO versions VALUES ('v9-3','task-s9','v9-2',3,'m9-v3',?)").run(s9Body3)
       db.prepare("INSERT INTO files VALUES ('v9-3','f9-1','新稿.txt','n9-0','')").run()
       db.prepare("INSERT INTO receipts VALUES ('rc9-v3','a','shorten','k9-short','task-s9',NULL,'m9-v3','v9-3',?)").run(dShort)
+      db.prepare("INSERT INTO draft_actions VALUES ('task-s9','v9-3','rc9-v3',NULL,'m9-rep3',NULL)").run()
       db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-s9',?,'v9-3')").run(t0 + 230)
       db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         'ac-short', 'a', 'a', 'k9-short', 'shorten', null, dShort,
@@ -740,9 +742,9 @@ test('independent fact observer · schema-9 Agent Network (agent_history, agent_
       db.prepare("INSERT INTO revisions VALUES ('v9-5','v9-4',?,?,?,'m9-rep5','direct',NULL)").run(litStart, litEnd, '精简版')
 
       // 7. Delegated finalize (v9-5, v1: grant, NO agent_calls!)
-      const dFin = fp('finalize', 'task-s9', 'v9-5')
+      const dFin = fp('finalize', 'task-s9', 'v9-5', '定稿', 0)
       db.prepare("INSERT INTO messages VALUES ('m9-fin','task-s9','task-s9','finalize','定稿',NULL,'a','writer',?)").run(t0 + 260)
-      db.prepare("INSERT INTO messages VALUES ('m9-fin-rep','task-s9','task-s9','reply','已定稿 V5。',NULL,'a','writer',?)").run(t0 + 260)
+      db.prepare("INSERT INTO messages VALUES ('m9-fin-rep','task-s9','task-s9','reply','已把 V5 标为定稿。',NULL,'a','writer',?)").run(t0 + 260)
       db.prepare("INSERT INTO receipts VALUES ('rc9-fin','writer','finalize','k9-fin','task-s9','g9-fin','m9-fin',NULL,?)").run(dFin)
       db.prepare("INSERT INTO draft_actions VALUES ('task-s9','v9-5','rc9-fin',1,'m9-fin-rep',NULL)").run()
 
@@ -1823,14 +1825,18 @@ test('independent observer CLI · message.move chain verifies legal revise/reply
     db.prepare("INSERT INTO revisions VALUES ('ver-2','ver-0',?,?,?,'m-rep-edit','direct',NULL)").run(start, end, offline)
 
     // 1. Legal owner move of revise request message: task-0 -> task-2 -> task-3 (multi-hop)
+    db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2'),('a','task-2',?,'ver-t2')").run(t0 + 210, t0 + 210)
     db.prepare("INSERT INTO receipts VALUES ('rc-mv-1','a','move','k-mv-1','task-2',NULL,'m-rev-edit',NULL,?)").run(fp('task-0', 'm-rev-edit', 'task-2'))
+    db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-2',?,'ver-t2'),('a','task-3',?,'ver-t3')").run(t0 + 220, t0 + 220)
     db.prepare("INSERT INTO receipts VALUES ('rc-mv-2','a','move','k-mv-2','task-3',NULL,'m-rev-edit',NULL,?)").run(fp('task-2', 'm-rev-edit', 'task-3'))
     db.prepare("UPDATE messages SET assigned='task-3' WHERE id='m-rev-edit'").run()
 
     // 2. Legal delegated move of reply message (task-0 -> task-2, revoked afterwards) + owner move-back (task-2 -> task-0)
     const mvGrantDigest = fp('task-0', 'm-rep-edit', 'task-2')
     db.prepare("INSERT INTO grants VALUES ('g-mv','a','writer','move','task-0',?,'k-mv-rep',?,1)").run(t0 + 60_000, mvGrantDigest)
+    db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2'),('a','task-2',?,'ver-t2')").run(t0 + 230, t0 + 230)
     db.prepare("INSERT INTO receipts VALUES ('rc-mv-rep-1','writer','move','k-mv-rep','task-2','g-mv','m-rep-edit',NULL,?)").run(mvGrantDigest)
+    db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-2',?,'ver-t2'),('a','task-0',?,'ver-2')").run(t0 + 240, t0 + 240)
     db.prepare("INSERT INTO receipts VALUES ('rc-mv-rep-2','a','move','k-mv-rep-back','task-0',NULL,'m-rep-edit',NULL,?)").run(fp('task-2', 'm-rep-edit', 'task-0'))
     db.prepare("UPDATE messages SET assigned='task-0' WHERE id='m-rep-edit'").run()
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
@@ -2014,6 +2020,7 @@ test('independent observer CLI · explicit read-only --legacy-witness and pre-se
     cdb.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2')").run(t0 + 100)
     cdb.prepare("INSERT INTO revision_jobs VALUES ('call-v2','a','k-v2','task-0',NULL,?,0,?,'builtin','completed',NULL,NULL)").run(dV2, t0 + 90)
     cdb.prepare("INSERT INTO revisions VALUES ('ver-2','ver-0',?,?,?,'m-rep-v2','builtin','call-v2')").run(start, end, targetExcerpt)
+    cdb.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2'),('a','task-2',?,'ver-t2')").run(t0 + 110, t0 + 110)
     cdb.prepare("INSERT INTO receipts VALUES ('rc-mv-v2','a','move','k-mv-v2','task-2',NULL,'m-v2',NULL,?)").run(fp('task-0', 'm-v2', 'task-2'))
 
     // V3: modern v8 non-deterministic model delivery with non-null j.expected='ver-2'
@@ -2571,8 +2578,9 @@ test('independent observer CLI · empty --legacy-witness, witness progress/move 
       d.prepare("INSERT INTO versions VALUES ('ver-2','task-0','ver-0',2,'m-v2',?)").run(body2)
       d.prepare("INSERT INTO files VALUES ('ver-2','file-0','正文.txt','note-f','keep')").run()
       d.prepare("INSERT INTO receipts VALUES ('rc-v2','a','revise','k-v2','task-0',NULL,'m-v2','ver-2',?)").run(dV2)
-      d.prepare("INSERT INTO receipts VALUES ('rc-mv-w','a','move','k-mv-w','task-2',NULL,'m-v2',NULL,?)").run(fp('task-0', 'm-v2', 'task-2'))
       d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2')").run(t0 + 100)
+      d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2'),('a','task-2',?,'ver-t2')").run(t0 + 110, t0 + 110)
+      d.prepare("INSERT INTO receipts VALUES ('rc-mv-w','a','move','k-mv-w','task-2',NULL,'m-v2',NULL,?)").run(fp('task-0', 'm-v2', 'task-2'))
       d.prepare("INSERT INTO revision_jobs VALUES ('call-v2','a','k-v2','task-0',NULL,?,0,?,'builtin','completed',NULL)").run(dV2, t0 + 90)
       d.prepare("INSERT INTO revisions VALUES ('ver-2','ver-0',?,?,?,'m-rep-v2','builtin','call-v2')").run(start, end, excerpt)
     } finally { d.close() }
@@ -2601,8 +2609,9 @@ test('independent observer CLI · empty --legacy-witness, witness progress/move 
       d.prepare("INSERT INTO versions VALUES ('ver-2','task-0','ver-0',2,'m-v2',?)").run(body2)
       d.prepare("INSERT INTO files VALUES ('ver-2','file-0','正文.txt','note-f','keep')").run()
       d.prepare("INSERT INTO receipts VALUES ('rc-v2','a','revise','k-v2','task-0',NULL,'m-v2','ver-2',?)").run(dV2)
-      d.prepare("INSERT INTO receipts VALUES ('rc-mv-c','a','move','k-mv-c','task-2',NULL,'m-rep-v2',NULL,?)").run(fp('task-0', 'm-rep-v2', 'task-2'))
       d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2')").run(t0 + 100)
+      d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-2'),('a','task-2',?,'ver-t2')").run(t0 + 110, t0 + 110)
+      d.prepare("INSERT INTO receipts VALUES ('rc-mv-c','a','move','k-mv-c','task-2',NULL,'m-rep-v2',NULL,?)").run(fp('task-0', 'm-rep-v2', 'task-2'))
       d.prepare("INSERT INTO revision_jobs VALUES ('call-v2','a','k-v2','task-0',NULL,?,0,?,'builtin','completed',NULL,NULL)").run(dV2, t0 + 90)
       d.prepare("INSERT INTO revisions VALUES ('ver-2','ver-0',?,?,?,'m-rep-v2','builtin','call-v2')").run(start, end, excerpt)
       d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
@@ -2723,8 +2732,8 @@ test('independent observer CLI · reverse revise-to-revisions bijection and hist
     db.prepare("INSERT INTO receipts VALUES ('rc-v4','a','append','k-v4','task-0',NULL,'m-v4','ver-4',?)").run(fp('app', body4))
     db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','task-0',?,'ver-4')").run(t0 + 300)
     db.prepare("INSERT INTO messages VALUES ('m-fin','task-0','task-0','finalize','定稿',NULL,'a','a',?)").run(t0 + 400)
-    db.prepare("INSERT INTO messages VALUES ('m-fin-rep','task-0','task-0','reply','已定稿 V4。',NULL,'a','writer',?)").run(t0 + 400)
-    db.prepare("INSERT INTO receipts VALUES ('rc-fin','a','finalize','k-fin','task-0',NULL,'m-fin',NULL,?)").run(fp('fin', 'ver-4'))
+    db.prepare("INSERT INTO messages VALUES ('m-fin-rep','task-0','task-0','reply','已把 V4 标为定稿。',NULL,'a','writer',?)").run(t0 + 400)
+    db.prepare("INSERT INTO receipts VALUES ('rc-fin','a','finalize','k-fin','task-0',NULL,'m-fin',NULL,?)").run(fp('finalize', 'task-0', 'ver-4', '定稿', 0))
     db.prepare("INSERT INTO draft_actions VALUES ('task-0','ver-4','rc-fin',1,'m-fin-rep',NULL)").run()
 
     // task-2: delegated direct replace V2 (writer, call_id IS NULL)
@@ -3244,7 +3253,7 @@ test('independent observer · schema-9 agent_approvals 18-tuple candidate_digest
 
   const body1 = '开场段落\n支持离线使用\n尾段'
   const body2 = body1 + '\n续写正文'
-  const body3 = '全新缩短开头：支持离线使用且完整留存。'
+  const body3 = '缩短版：支持离线使用。'
   const rwStart = body3.indexOf(offline), rwEnd = rwStart + offline.length
   const rwRepl = '无网也可顺畅使用'
   const body4 = body3.slice(0, rwStart) + rwRepl + body3.slice(rwEnd)
@@ -3294,7 +3303,7 @@ test('independent observer · schema-9 agent_approvals 18-tuple candidate_digest
 
       // Delegated continue (approved!)
       db.prepare("INSERT INTO messages VALUES ('m-2','t-ap','t-ap','continue','续写',NULL,'a','writer',?)").run(t0 + 100)
-      db.prepare("INSERT INTO messages VALUES ('m-rep-2','t-ap','t-ap','reply','已续写 V2。',NULL,'a','writer',?)").run(t0 + 100)
+      db.prepare("INSERT INTO messages VALUES ('m-rep-2','t-ap','t-ap','reply','已按要求续写，另存为 V2。',NULL,'a','writer',?)").run(t0 + 100)
       db.prepare("INSERT INTO versions VALUES ('v-2','t-ap','v-1',2,'m-2',?)").run(body2)
       db.prepare("INSERT INTO files VALUES ('v-2','f-2','稿.txt','n-1','')").run()
       db.prepare("INSERT INTO receipts VALUES ('rc-2','writer','continue','k-cont','t-ap','g-cont','m-2','v-2',?)").run(dCont)
@@ -3312,9 +3321,11 @@ test('independent observer · schema-9 agent_approvals 18-tuple candidate_digest
 
       // Delegated shorten (base===expected, approved!)
       db.prepare("INSERT INTO messages VALUES ('m-3','t-ap','t-ap','shorten','缩短',NULL,'a','writer',?)").run(t0 + 200)
+      db.prepare("INSERT INTO messages VALUES ('m-rep-3','t-ap','t-ap','reply','已缩短文稿，另存为 V3。',NULL,'a','writer',?)").run(t0 + 200)
       db.prepare("INSERT INTO versions VALUES ('v-3','t-ap','v-2',3,'m-3',?)").run(body3)
       db.prepare("INSERT INTO files VALUES ('v-3','f-3','稿.txt','n-1','')").run()
       db.prepare("INSERT INTO receipts VALUES ('rc-3','writer','shorten','k-short','t-ap','g-short','m-3','v-3',?)").run(dShort)
+      db.prepare("INSERT INTO draft_actions VALUES ('t-ap','v-3','rc-3',NULL,'m-rep-3',NULL)").run()
       db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t-ap',?,'v-3')").run(t0 + 200)
       db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         'ac-short', 'a', 'writer', 'k-short', 'shorten', 'g-short', dShort,
@@ -3516,6 +3527,7 @@ test('independent observer · schema-9 consent, agent_grants, session_digest, ma
     const d = new DatabaseSync(movedDb)
     try {
       d.prepare("UPDATE messages SET assigned='t2' WHERE id='n1'").run()
+      d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t1',?,'v1'),('a','t2',?,'v2')").run(t0 + 50, t0 + 50)
       d.prepare("INSERT INTO receipts VALUES ('rc-mv-n1','a','move','k-mv-n1','t2',NULL,'n1',NULL,?)").run(fp('t1', 'n1', 't2'))
       d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     } finally { d.close() }
@@ -3642,9 +3654,11 @@ test('independent observer · whole-draft 2-segment session_digest, durable-acce
 
       // Completed shorten under sDoneDig (already logged out -> expires=0 tombstone!) with valid 2-segment session_digest
       db.prepare("INSERT INTO messages VALUES ('m2','t1','t1','shorten','缩短交付',NULL,'a','a',?)").run(t0 + 50)
+      db.prepare("INSERT INTO messages VALUES ('m2-rep','t1','t1','reply','已缩短文稿，另存为 V2。',NULL,'a','writer',?)").run(t0 + 50)
       db.prepare("INSERT INTO versions VALUES ('v2','t1','v1',2,'m2',?)").run(body2)
       db.prepare("INSERT INTO files VALUES ('v2','f2','稿.txt','nf2','')").run()
       db.prepare("INSERT INTO receipts VALUES ('rc-v2','a','shorten','k-sh-done','t1',NULL,'m2','v2',?)").run(dShortDone)
+      db.prepare("INSERT INTO draft_actions VALUES ('t1','v2','rc-v2',NULL,'m2-rep',NULL)").run()
       db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t1',?,'v2')").run(t0 + 50)
       db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
         'ac-sh-done', 'a', 'a', 'k-sh-done', 'shorten', null, dShortDone, sha('{}'), bindingDone, 0, 'agent-a', 1, t0 + 45,
@@ -4000,5 +4014,548 @@ test('independent observer · same-previewId deadline invariants, legal P1->P2 r
       }
       assertCliApi(fNewCallRetired, 1, signedOutJson, 'sess-new-call-on-retired')
     }
+  }
+})
+
+test('independent observer · R3-04a/b/c/d single-DB save vs organize, review epoch, shorten/continue, and owner/delegated finalize', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'b043-audit-r304-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const t0 = 1_700_000_000_000
+  const file = join(dir, 'r304-base.sqlite')
+  createLedgerDb(file, 9, [])
+
+  const saveTitle = '原样保存'
+  const saveBody = '第一段。计划支持离线使用。这是原稿正文内容。'
+  const orgRaw = '与整理输出相同的正文文本。'
+  const orgTitle = '同文整理'
+  const contBody = saveBody + '\n续写新段落。'
+  const shortBody = '精简短稿。'
+  const scope = { kind: 'selection', start: 4, end: 10, excerpt: '计划支持离线' }
+  const dRevOwner = fp('review', 't-save', 'v1', 'f1', scope, '计划支持离线', '属实吗？', ['n1'])
+  const dRevDel = fp('review', 't-save', 'v1', 'f1', scope, '计划支持离线', '受托属实吗？', ['n1'])
+  const dCont = fp('continue', 't-save', 'v1', 'f1', 'm-save', 'v1', '续写一段')
+  const dShort = fp('shorten', 't-save', 'v2', '缩短一点', null)
+  const dFin1 = fp('finalize', 't-save', 'v3', '首次定稿V3', 0)
+  const dFin2 = fp('finalize', 't-save', 'v1', '回选旧版V1定稿', 1)
+
+  {
+    const db = new DatabaseSync(file)
+    try {
+      db.prepare("INSERT INTO agent_consent VALUES ('a','agent-r4',1)").run()
+      // 1. Literal owner save (t-save)
+      db.prepare("INSERT INTO tasks VALUES ('t-save','a',?,?)").run(saveTitle, t0)
+      db.prepare("INSERT INTO assistants VALUES ('t-save','writer',0)").run()
+      db.prepare("INSERT INTO messages VALUES ('m-save','t-save','t-save','organize',?,NULL,'a','a',?)").run(saveBody, t0)
+      db.prepare("INSERT INTO versions VALUES ('v1','t-save',NULL,1,'m-save',?)").run(saveBody)
+      db.prepare("INSERT INTO files VALUES ('v1','f1','正文.txt','nf1','')").run()
+      db.prepare("INSERT INTO receipts VALUES ('rc-save','a','submit','k-save','t-save',NULL,'m-save','v1',?)").run(fp('save', saveTitle, saveBody))
+      db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t-save',?,'v1')").run(t0)
+
+      // 2. Owner organize whose output body === msgText (legitimate! must NOT infer source from text equality!)
+      db.prepare("INSERT INTO tasks VALUES ('t-org','a',?,?)").run(orgTitle, t0 + 10)
+      db.prepare("INSERT INTO messages VALUES ('m-org','t-org','t-org','organize',?,NULL,'a','a',?)").run(orgRaw, t0 + 10)
+      db.prepare("INSERT INTO versions VALUES ('v-org','t-org',NULL,1,'m-org',?)").run(orgRaw)
+      db.prepare("INSERT INTO files VALUES ('v-org','f-org','正文.txt','nf-org','')").run()
+      db.prepare("INSERT INTO receipts VALUES ('rc-org','a','submit','k-org','t-org',NULL,'m-org','v-org',?)").run(sha(orgRaw))
+      db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t-org',?,'v-org')").run(t0 + 10)
+      db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-org', 'a', 'a', 'k-org', 'organize', null, sha(orgRaw), sha('{}'), sha('tok-a'),
+        0, 'agent-r4', 1, t0 + 5,
+        sha(JSON.stringify({ operation: 'organize', text: orgRaw })),
+        sha(JSON.stringify({ title: orgTitle, body: orgRaw })),
+        null, 'rc-org', 'completed', null, null, null,
+      )
+
+      // 3. Note + owner review + delegated review (epoch 0)
+      db.prepare("INSERT INTO messages VALUES ('n1','t-save','t-save','note','验证通过：计划支持离线',NULL,'a','a',?)").run(t0 + 20)
+      db.prepare("INSERT INTO receipts VALUES ('rc-n1','a','note','k-n1','t-save',NULL,'n1',NULL,?)").run(fp('t-save', '验证通过：计划支持离线'))
+      db.prepare("INSERT INTO messages VALUES ('m-ro','t-save','t-save','review','请复核 V1。',NULL,'a','a',?)").run(t0 + 30)
+      db.prepare("INSERT INTO messages VALUES ('m-ror','t-save','t-save','review_reply','V1 复核记录可查看，原稿未改动。',NULL,'a','writer',?)").run(t0 + 30)
+      db.prepare("INSERT INTO receipts VALUES ('rc-ro','a','review','k-ro','t-save',NULL,'m-ro',NULL,?)").run(dRevOwner)
+      db.prepare(`INSERT INTO reviews(id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply)
+        VALUES ('rev-o','t-save','v1','f1',?,?,?,?,?,'supported','资料支持。','rc-ro','m-ror')`).run(
+        JSON.stringify(scope), '属实吗？', '计划支持离线', '["n1"]', '{"sourceGrantIds":[]}',
+      )
+      db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-ro', 'a', 'a', 'k-ro', 'review', null, dRevOwner, sha('{"sourceGrantIds":[]}'), sha('tok-a'),
+        0, 'agent-r4', 1, t0 + 28,
+        sha(JSON.stringify({ operation: 'review', excerpt: '计划支持离线', focus: '计划支持离线', question: '属实吗？', materials: ['验证通过：计划支持离线'] })),
+        sha(JSON.stringify({ outcome: 'supported', answer: '资料支持。', citations: [0] })),
+        '[0]', 'rc-ro', 'completed', null, null, null,
+      )
+
+      db.prepare("INSERT INTO grants VALUES ('g-rev','a','writer','review','t-save',?,'k-rd',?,0)").run(t0 + 600_000, dRevDel)
+      db.prepare("INSERT INTO approvals VALUES ('g-rev',0,'approved')").run()
+      db.prepare("INSERT INTO agent_grants VALUES ('g-rev','review')").run()
+      db.prepare("INSERT INTO grants VALUES ('g-rd','a','writer','review_draft','t-save',?,NULL,?,0)").run(t0 + 600_000, fp('review_draft', 't-save', 'v1', 'f1'))
+      db.prepare("INSERT INTO approvals VALUES ('g-rd',0,'approved')").run()
+      db.prepare("INSERT INTO grants VALUES ('g-rs','a','writer','review_source','t-save',?,NULL,?,0)").run(t0 + 600_000, fp('review_source', 't-save', 'n1'))
+      db.prepare("INSERT INTO approvals VALUES ('g-rs',0,'approved')").run()
+      const authDel = JSON.stringify({ grantId: 'g-rev', draftGrantId: 'g-rd', sourceGrantIds: ['g-rs'] })
+      db.prepare("INSERT INTO messages VALUES ('m-rd','t-save','t-save','review','请复核 V1。',NULL,'a','writer',?)").run(t0 + 40)
+      db.prepare("INSERT INTO messages VALUES ('m-rdr','t-save','t-save','review_reply','V1 复核记录可查看，原稿未改动。',NULL,'a','writer',?)").run(t0 + 40)
+      db.prepare("INSERT INTO receipts VALUES ('rc-rd','writer','review','k-rd','t-save','g-rev','m-rd',NULL,?)").run(dRevDel)
+      db.prepare(`INSERT INTO reviews(id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply)
+        VALUES ('rev-d','t-save','v1','f1',?,?,?,?,?,'supported','受托支持。','rc-rd','m-rdr')`).run(
+        JSON.stringify(scope), '受托属实吗？', '计划支持离线', '["n1"]', authDel,
+      )
+      db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-rd', 'a', 'writer', 'k-rd', 'review', 'g-rev', dRevDel, sha(authDel), sha('tok-w'),
+        0, 'agent-r4', 1, t0 + 38,
+        sha(JSON.stringify({ operation: 'review', excerpt: '计划支持离线', focus: '计划支持离线', question: '受托属实吗？', materials: ['验证通过：计划支持离线'] })),
+        sha(JSON.stringify({ outcome: 'supported', answer: '受托支持。', citations: [0] })),
+        '[0]', 'rc-rd', 'completed', null, null, null,
+      )
+
+      // 4. Owner continue (V1->V2) + owner shorten (V2->V3)
+      db.prepare("INSERT INTO messages VALUES ('m-cont','t-save','t-save','continue','续写一段',NULL,'a','a',?)").run(t0 + 50)
+      db.prepare("INSERT INTO messages VALUES ('m-cont-r','t-save','t-save','reply','已按要求续写，另存为 V2。',NULL,'a','writer',?)").run(t0 + 50)
+      db.prepare("INSERT INTO versions VALUES ('v2','t-save','v1',2,'m-cont',?)").run(contBody)
+      db.prepare("INSERT INTO files VALUES ('v2','f2','正文.txt','nf2','')").run()
+      db.prepare("INSERT INTO receipts VALUES ('rc-cont','a','continue','k-cont','t-save',NULL,'m-cont','v2',?)").run(dCont)
+      db.prepare("INSERT INTO draft_actions VALUES ('t-save','v2','rc-cont',NULL,'m-cont-r','v1')").run()
+      db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t-save',?,'v2')").run(t0 + 50)
+      db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-cont', 'a', 'a', 'k-cont', 'continue', null, dCont, sha('{}'),
+        sha('tok-a') + ':' + sha(JSON.stringify(['t-save', 'v1', 'v1'])),
+        0, 'agent-r4', 1, t0 + 48,
+        sha(JSON.stringify({ operation: 'continue', body: saveBody, instruction: '续写一段' })),
+        sha(JSON.stringify({ body: contBody })),
+        null, 'rc-cont', 'completed', 'prev-cont', t0 + 300_000, null,
+      )
+
+      db.prepare("INSERT INTO messages VALUES ('m-short','t-save','t-save','shorten','缩短一点',NULL,'a','a',?)").run(t0 + 60)
+      db.prepare("INSERT INTO messages VALUES ('m-short-r','t-save','t-save','reply','已缩短文稿，另存为 V3。',NULL,'a','writer',?)").run(t0 + 60)
+      db.prepare("INSERT INTO versions VALUES ('v3','t-save','v2',3,'m-short',?)").run(shortBody)
+      db.prepare("INSERT INTO files VALUES ('v3','f3','正文.txt','nf3','')").run()
+      db.prepare("INSERT INTO receipts VALUES ('rc-short','a','shorten','k-short','t-save',NULL,'m-short','v3',?)").run(dShort)
+      db.prepare("INSERT INTO draft_actions VALUES ('t-save','v3','rc-short',NULL,'m-short-r',NULL)").run()
+      db.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t-save',?,'v3')").run(t0 + 60)
+      db.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-short', 'a', 'a', 'k-short', 'shorten', null, dShort, sha('{}'),
+        sha('tok-a') + ':' + sha(JSON.stringify(['t-save', 'v2', 'v2'])),
+        0, 'agent-r4', 1, t0 + 58,
+        sha(JSON.stringify({ operation: 'shorten', body: contBody, instruction: '缩短一点' })),
+        sha(JSON.stringify({ body: shortBody })),
+        null, 'rc-short', 'completed', 'prev-short', t0 + 300_000, null,
+      )
+
+      // 5. Two sequential finalizations: gen 1 on V3 (owner), gen 2 on older V1 (delegated) -> legal!
+      db.prepare("INSERT INTO messages VALUES ('m-fin1','t-save','t-save','finalize','首次定稿V3',NULL,'a','a',?)").run(t0 + 70)
+      db.prepare("INSERT INTO messages VALUES ('m-fin1-r','t-save','t-save','reply','已把 V3 标为定稿。',NULL,'a','writer',?)").run(t0 + 70)
+      db.prepare("INSERT INTO receipts VALUES ('rc-fin1','a','finalize','k-fin1','t-save',NULL,'m-fin1',NULL,?)").run(dFin1)
+      db.prepare("INSERT INTO draft_actions VALUES ('t-save','v3','rc-fin1',1,'m-fin1-r',NULL)").run()
+
+      db.prepare("INSERT INTO grants VALUES ('g-fin2','a','writer','finalize','t-save',?,'k-fin2',?,0)").run(
+        t0 + 600_000, 'v1:' + fp('agent-network-v1', 'finalize', dFin2),
+      )
+      db.prepare("INSERT INTO approvals VALUES ('g-fin2',0,'approved')").run()
+      db.prepare("INSERT INTO messages VALUES ('m-fin2','t-save','t-save','finalize','回选旧版V1定稿',NULL,'a','writer',?)").run(t0 + 80)
+      db.prepare("INSERT INTO messages VALUES ('m-fin2-r','t-save','t-save','reply','已把 V1 标为定稿。',NULL,'a','writer',?)").run(t0 + 80)
+      db.prepare("INSERT INTO receipts VALUES ('rc-fin2','writer','finalize','k-fin2','t-save','g-fin2','m-fin2',NULL,?)").run(dFin2)
+      db.prepare("INSERT INTO draft_actions VALUES ('t-save','v1','rc-fin2',2,'m-fin2-r',NULL)").run()
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally { db.close() }
+  }
+
+  const baseSnap = audit(file)
+  const baseFile = join(dir, 'base.json')
+  writeFileSync(baseFile, JSON.stringify(baseSnap))
+  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', file], { encoding: 'utf8' }).status, 0)
+
+  const faults: readonly [string, (d: DatabaseSync) => void][] = [
+    ['R3-04a-save-msgText-tamper', d => { d.prepare("UPDATE messages SET text='篡改原输入' WHERE id='m-save'").run() }],
+    ['R3-04a-save-non-owner-null-grant', d => {
+      d.prepare("UPDATE messages SET author='writer' WHERE id='m-save'").run()
+      d.prepare("UPDATE receipts SET actor='writer' WHERE id='rc-save'").run()
+    }],
+    ['R3-04a-org-delete-call-forge-save-mismatch-text', d => {
+      d.prepare("DELETE FROM agent_calls WHERE call_id='ac-org'").run()
+      d.prepare("UPDATE messages SET text='不同原始文本' WHERE id='m-org'").run()
+      d.prepare("UPDATE receipts SET request_digest=? WHERE id='rc-org'").run(fp('save', orgTitle, orgRaw))
+    }],
+    ['R3-04b-owner-review-epoch-999', d => { d.prepare("UPDATE agent_calls SET epoch=999 WHERE call_id='ac-ro'").run() }],
+    ['R3-04b-deleg-review-epoch-999', d => { d.prepare("UPDATE agent_calls SET epoch=999 WHERE call_id='ac-rd'").run() }],
+    ['R3-04b-deleg-review-epoch-vs-grant', d => {
+      d.prepare("UPDATE assistants SET epoch=1 WHERE task='t-save'").run()
+      d.prepare("UPDATE agent_calls SET epoch=1 WHERE call_id='ac-rd'").run()
+    }],
+    ['R3-04c-shorten-equal-length', d => {
+      const sameLen = 'x'.repeat(contBody.length)
+      d.prepare("UPDATE versions SET body=? WHERE id='v3'").run(sameLen)
+      d.prepare("UPDATE agent_calls SET output_digest=? WHERE call_id='ac-short'").run(sha(JSON.stringify({ body: sameLen })))
+    }],
+    ['R3-04c-shorten-longer', d => {
+      const longer = contBody + '更长'
+      d.prepare("UPDATE versions SET body=? WHERE id='v3'").run(longer)
+      d.prepare("UPDATE agent_calls SET output_digest=? WHERE call_id='ac-short'").run(sha(JSON.stringify({ body: longer })))
+    }],
+    ['R3-04c-continue-unchanged', d => {
+      d.prepare("UPDATE versions SET body=? WHERE id='v2'").run(saveBody)
+      d.prepare("UPDATE agent_calls SET output_digest=? WHERE call_id='ac-cont'").run(sha(JSON.stringify({ body: saveBody })))
+    }],
+    ['R3-04c-continue-whitespace-only', d => {
+      d.prepare("UPDATE versions SET body='   \n\t ' WHERE id='v2'").run()
+      d.prepare("UPDATE agent_calls SET output_digest=? WHERE call_id='ac-cont'").run(sha(JSON.stringify({ body: '   \n\t ' })))
+    }],
+    ['R3-04d-finalize-version-drift', d => { d.prepare("UPDATE draft_actions SET version='v1' WHERE receipt='rc-fin1'").run() }],
+    ['R3-04d-finalize-generation-gap', d => { d.prepare("UPDATE draft_actions SET generation=99 WHERE receipt='rc-fin2'").run() }],
+    ['R3-04d-finalize-non-owner-null-grant', d => {
+      d.prepare("UPDATE messages SET author='writer' WHERE id='m-fin1'").run()
+      d.prepare("UPDATE receipts SET actor='writer' WHERE id='rc-fin1'").run()
+    }],
+    ['R3-04d-finalize-wrong-reply-text', d => { d.prepare("UPDATE messages SET text='已把 V1 标为定稿。' WHERE id='m-fin1-r'").run() }],
+    ['R3-04d-finalize-wrong-digest', d => { d.prepare("UPDATE receipts SET request_digest=? WHERE id='rc-fin1'").run(sha('wrong')) }],
+  ]
+
+  for (const [name, mutate] of faults) {
+    const f = join(dir, `${name}.sqlite`)
+    copyFileSync(file, f)
+    const d = new DatabaseSync(f)
+    try { mutate(d); d.exec('PRAGMA wal_checkpoint(TRUNCATE)') } finally { d.close() }
+    const cli = spawnSync(process.execPath, ['tests/b043-audit.ts', f], { encoding: 'utf8' })
+    assert.equal(cli.status, 1, `${name}: CLI must reject`)
+    assert.match(cli.stderr, /\(audit_conflict\)/u, `${name}: CLI category`)
+    assert.throws(() => audit(f), e => classifyAuditError(e) === 'audit_conflict', `${name}: API must reject`)
+  }
+
+  // Single-snapshot boundary: owner organize with deleted agent_calls AND rewritten request_digest=saveDigest
+  // (where body===msgText) cannot be distinguished from original owner save in single-DB, MUST fail with baseline!
+  const bndDb = join(dir, 'org-to-save-boundary.sqlite')
+  copyFileSync(file, bndDb)
+  {
+    const d = new DatabaseSync(bndDb)
+    try {
+      d.prepare("DELETE FROM agent_calls WHERE call_id='ac-org'").run()
+      d.prepare("UPDATE receipts SET request_digest=? WHERE id='rc-org'").run(fp('save', orgTitle, orgRaw))
+      d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally { d.close() }
+  }
+  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', bndDb], { encoding: 'utf8' }).status, 0)
+  const bndBaseCli = spawnSync(process.execPath, ['tests/b043-audit.ts', bndDb, baseFile, '--history-only'], { encoding: 'utf8' })
+  assert.equal(bndBaseCli.status, 1)
+  assert.match(bndBaseCli.stderr, /\(audit_conflict\)/u)
+  assert.throws(() => audit(bndDb, baseSnap, { checkDelta: false }), e => classifyAuditError(e) === 'audit_conflict')
+})
+
+test('independent observer · OBS-05 message.move & assistant.switch 4-mode CLI/API parity, non-contiguous rowid cutoff, and adversarial faults', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'b043-audit-obs05-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const t0 = 1_700_000_000_000
+  const baseDb = join(dir, 'obs05-before.sqlite')
+  createLedgerDb(baseDb, 9, [])
+
+  const b1 = '甲任务正文。支持离线使用。'
+  const b2 = '乙任务正文。支持离线使用。'
+  const scope1 = { kind: 'selection', start: 6, end: 12, excerpt: '支持离线使用' }
+
+  // Seed with NON-CONTIGUOUS rowids on receipts (10, 20, 30) and progress (50, 60) to verify exact cutoff rowid!
+  {
+    const d = new DatabaseSync(baseDb)
+    try {
+      d.prepare("INSERT INTO identities VALUES ('reader',?),('none',?)").run(sha('tok-r'), sha('tok-none'))
+      d.prepare("INSERT INTO agent_consent VALUES ('a','agent-o5',1)").run()
+      d.prepare("INSERT INTO tasks VALUES ('t1','a','甲',?),('t2','a','乙',?)").run(t0, t0)
+      // t1 has an explicit assistants row (writer, 1); t2 has NO assistants row yet (implicit writer, 0)!
+      d.prepare("INSERT INTO assistants VALUES ('t1','writer',1)").run()
+      d.prepare("INSERT INTO messages VALUES ('m1','t1','t1','organize',?,NULL,'a','a',?)").run(b1, t0)
+      d.prepare("INSERT INTO versions VALUES ('v1','t1',NULL,1,'m1',?)").run(b1)
+      d.prepare("INSERT INTO files VALUES ('v1','f1','正文.txt','nf1','')").run()
+      d.prepare("INSERT INTO receipts(rowid,id,actor,operation,request_key,task,grant_id,message,version,request_digest) VALUES (10,'rc1','a','submit','k1','t1',NULL,'m1','v1',?)").run(fp('save', '甲', b1))
+      d.prepare("INSERT INTO progress(rowid,seq,owner,task,updated,version) VALUES (50,50,'a','t1',?,'v1')").run(t0)
+
+      d.prepare("INSERT INTO messages VALUES ('m2','t2','t2','organize',?,NULL,'a','a',?)").run(b2, t0 + 1)
+      d.prepare("INSERT INTO versions VALUES ('v2','t2',NULL,1,'m2',?)").run(b2)
+      d.prepare("INSERT INTO files VALUES ('v2','f2','正文.txt','nf2','')").run()
+      d.prepare("INSERT INTO receipts(rowid,id,actor,operation,request_key,task,grant_id,message,version,request_digest) VALUES (20,'rc2','a','submit','k2','t2',NULL,'m2','v2',?)").run(fp('save', '乙', b2))
+      d.prepare("INSERT INTO progress(rowid,seq,owner,task,updated,version) VALUES (60,60,'a','t2',?,'v2')").run(t0 + 1)
+
+      d.prepare("INSERT INTO messages VALUES ('n1','t1','t1','note','核对笔记一',NULL,'a','a',?)").run(t0 + 2)
+      d.prepare("INSERT INTO receipts(rowid,id,actor,operation,request_key,task,grant_id,message,version,request_digest) VALUES (30,'rc-n1','a','note','k-n1','t1',NULL,'n1',NULL,?)").run(fp('t1', '核对笔记一'))
+      d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally { d.close() }
+  }
+
+  const befSnap = audit(baseDb)
+  const befFile = join(dir, 'before.json')
+  writeFileSync(befFile, JSON.stringify(befSnap))
+
+  // Post-baseline legal operations:
+  // 1) Review on t1 at baseline epoch 1 (helper='writer') BEFORE switch
+  // 2) Switch t1: writer(1) -> reader(2); Switch t2 (previously absent!): implicit writer(0) -> none(1) -> reader(2)
+  // 3) Review on t1 at new epoch 2 (helper='reader') AFTER switch
+  // 4) Move n1: t1 -> t2 (receipt + 2 consecutive progress rows after cutoff!)
+  const afterDb = join(dir, 'obs05-after.sqlite')
+  copyFileSync(baseDb, afterDb)
+  const dRev1 = fp('review', 't1', 'v1', 'f1', scope1, '支持离线使用', '切换前属实吗？', [])
+  const dRev2 = fp('review', 't1', 'v1', 'f1', scope1, '支持离线使用', '切换后属实吗？', [])
+  {
+    const d = new DatabaseSync(afterDb)
+    try {
+      d.prepare("INSERT INTO messages VALUES ('m-r1','t1','t1','review','请复核 V1。',NULL,'a','a',?)").run(t0 + 100)
+      d.prepare("INSERT INTO messages VALUES ('m-rr1','t1','t1','review_reply','V1 复核记录可查看，原稿未改动。',NULL,'a','writer',?)").run(t0 + 100)
+      d.prepare("INSERT INTO receipts VALUES ('rc-r1','a','review','k-r1','t1',NULL,'m-r1',NULL,?)").run(dRev1)
+      d.prepare(`INSERT INTO reviews(id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply)
+        VALUES ('rev-1','t1','v1','f1',?,?,?,?,?,'unverified','未核实。','rc-r1','m-rr1')`).run(
+        JSON.stringify(scope1), '切换前属实吗？', '支持离线使用', '[]', '{"sourceGrantIds":[]}',
+      )
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-r1', 'a', 'a', 'k-r1', 'review', null, dRev1, sha('{"sourceGrantIds":[]}'), sha('tok-a'),
+        1, 'agent-o5', 1, t0 + 95,
+        sha(JSON.stringify({ operation: 'review', excerpt: '支持离线使用', focus: '支持离线使用', question: '切换前属实吗？', materials: [] })),
+        sha(JSON.stringify({ outcome: 'unverified', answer: '未核实。', citations: [] })),
+        '[]', 'rc-r1', 'completed', null, null, null,
+      )
+
+      // Switches
+      d.prepare("UPDATE assistants SET helper='reader',epoch=2 WHERE task='t1'").run()
+      d.prepare("INSERT INTO assistants VALUES ('t2','reader',2)").run()
+
+      // Review after switch (epoch 2, helper='reader')
+      d.prepare("INSERT INTO messages VALUES ('m-r2','t1','t1','review','请复核 V1。',NULL,'a','a',?)").run(t0 + 200)
+      d.prepare("INSERT INTO messages VALUES ('m-rr2','t1','t1','review_reply','V1 复核记录可查看，原稿未改动。',NULL,'a','reader',?)").run(t0 + 200)
+      d.prepare("INSERT INTO receipts VALUES ('rc-r2','a','review','k-r2','t1',NULL,'m-r2',NULL,?)").run(dRev2)
+      d.prepare(`INSERT INTO reviews(id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply)
+        VALUES ('rev-2','t1','v1','f1',?,?,?,?,?,'unverified','切换后未核实。','rc-r2','m-rr2')`).run(
+        JSON.stringify(scope1), '切换后属实吗？', '支持离线使用', '[]', '{"sourceGrantIds":[]}',
+      )
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'ac-r2', 'a', 'a', 'k-r2', 'review', null, dRev2, sha('{"sourceGrantIds":[]}'), sha('tok-a'),
+        2, 'agent-o5', 1, t0 + 195,
+        sha(JSON.stringify({ operation: 'review', excerpt: '支持离线使用', focus: '支持离线使用', question: '切换后属实吗？', materials: [] })),
+        sha(JSON.stringify({ outcome: 'unverified', answer: '切换后未核实。', citations: [] })),
+        '[]', 'rc-r2', 'completed', null, null, null,
+      )
+
+      // Move n1: t1 -> t2 with 2 consecutive progress rows strictly after baseline cutoff!
+      d.prepare("UPDATE messages SET assigned='t2' WHERE id='n1'").run()
+      d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t1',?,'v1'),('a','t2',?,'v2')").run(t0 + 300, t0 + 300)
+      d.prepare("INSERT INTO receipts VALUES ('rc-mv1','a','move','k-mv1','t2',NULL,'n1',NULL,?)").run(fp('t1', 'n1', 't2'))
+      d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally { d.close() }
+  }
+
+  // Mode 1 (Single-DB): PASS (CLI & API)
+  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb], { encoding: 'utf8' }).status, 0)
+  const afterSnap = audit(afterDb)
+
+  // Mode 2 (History-Baseline via --history-only / checkDelta: false): PASS (CLI & API)
+  const histCli = spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb, befFile, '--history-only'], { encoding: 'utf8' })
+  assert.equal(histCli.status, 0, histCli.stderr)
+  audit(afterDb, befSnap, { checkDelta: false })
+
+  // Mode 3 (Strict-Delta 2-arg CLI / checkDelta: true): REJECT unwitnessed move/switch!
+  const strictCli = spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb, befFile], { encoding: 'utf8' })
+  assert.equal(strictCli.status, 1)
+  assert.match(strictCli.stderr, /\(audit_conflict\)/u)
+  assert.throws(() => audit(afterDb, befSnap, { checkDelta: true }), e => classifyAuditError(e) === 'audit_conflict')
+
+  // Mode 4 (Client-Journal): unwitnessed REJECTS; explicitly witnessed PASSES (CLI & API)!
+  const unwitJournal = join(dir, 'unwitnessed.jsonl')
+  writeFileSync(unwitJournal, afterSnap.reviews.map(r => JSON.stringify(r)).join('\n') + '\n')
+  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb, befFile, unwitJournal], { encoding: 'utf8' }).status, 1)
+
+  const witRows: Record<string, unknown>[] = [
+    ...afterSnap.reviews,
+    { moved: 'rc-mv1', messageId: 'n1', fromTaskId: 't1', targetTaskId: 't2' },
+    { switched: 't1', helper: 'reader', epoch: 2 },
+    { switched: 't2', helper: 'none', epoch: 1 },
+    { switched: 't2', helper: 'reader', epoch: 2 },
+  ]
+  const witJournal = join(dir, 'witnessed.jsonl')
+  writeFileSync(witJournal, witRows.map(r => JSON.stringify(r)).join('\n') + '\n')
+  const witCli = spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb, befFile, witJournal], { encoding: 'utf8' })
+  assert.equal(witCli.status, 0, witCli.stderr)
+  audit(afterDb, befSnap, { journal: witRows })
+
+  // Bad --history-only CLI usage -> witness_invalid
+  assert.match(spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb, '--history-only'], { encoding: 'utf8' }).stderr, /\(witness_invalid\)/u)
+  assert.match(spawnSync(process.execPath, ['tests/b043-audit.ts', afterDb, befFile, witJournal, '--history-only'], { encoding: 'utf8' }).stderr, /\(witness_invalid\)/u)
+
+  // Adversarial controls on afterDb
+  const obsFaults: readonly [string, (d: DatabaseSync) => void, boolean][] = [
+    ['missing-move-progress-row', d => { d.prepare("DELETE FROM progress WHERE updated=? AND task='t2'").run(t0 + 300) }, false],
+    ['tamper-moved-note-text-alongside-legal-move', d => { d.prepare("UPDATE messages SET text='偷改笔记' WHERE id='n1'").run() }, true],
+    ['silent-helper-swap-no-epoch-bump', d => { d.prepare("UPDATE assistants SET helper='none',epoch=1 WHERE task='t1'").run() }, true],
+    ['insert-epoch0-wrong-helper-on-unswitched-task', d => {
+      d.prepare("DELETE FROM assistants WHERE task='t2'").run()
+      d.prepare("INSERT INTO assistants VALUES ('t2','reader',0)").run()
+    }, true],
+    ['added-review-wrong-helper-at-baseline-epoch', d => {
+      d.prepare("UPDATE messages SET author='reader' WHERE id='m-rr1'").run()
+    }, true],
+    ['added-review-wrong-helper-at-current-epoch', d => {
+      d.prepare("UPDATE messages SET author='writer' WHERE id='m-rr2'").run()
+    }, true],
+    ['added-review-stale-epoch-below-baseline', d => {
+      d.prepare("UPDATE agent_calls SET epoch=0 WHERE call_id='ac-r1'").run()
+    }, true],
+  ]
+  for (const [name, mutate, useBase] of obsFaults) {
+    const f = join(dir, `${name}.sqlite`)
+    copyFileSync(afterDb, f)
+    const d = new DatabaseSync(f)
+    try { mutate(d); d.exec('PRAGMA wal_checkpoint(TRUNCATE)') } finally { d.close() }
+    const args = useBase ? ['tests/b043-audit.ts', f, befFile, '--history-only'] : ['tests/b043-audit.ts', f]
+    const r = spawnSync(process.execPath, args, { encoding: 'utf8' })
+    assert.equal(r.status, 1, `${name}: CLI must reject`)
+    assert.match(r.stderr, /\(audit_conflict\)/u, `${name}: CLI category`)
+    assert.throws(() => audit(f, useBase ? befSnap : undefined, useBase ? { checkDelta: false } : undefined),
+      e => classifyAuditError(e) === 'audit_conflict', `${name}: API must reject`)
+  }
+})
+
+test('independent observer · R3-03 P1 consent_revoked sentinel (MAX-2), unrecognized sentinel rejection (MAX-3), and first-committed-wins immutability', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'b043-audit-p1-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const t0 = 1_700_000_000_000
+  const file = join(dir, 'p1-base.sqlite')
+  createLedgerDb(file, 9, [])
+
+  const MAX_SENTINEL = 9007199254740991
+  const PRE_SENTINEL = 9007199254740990
+  const CONSENT_SENTINEL = 9007199254740989
+  const UNKNOWN_SENTINEL = 9007199254740988
+
+  const body = '测试正文：支持离线使用。'
+  const excerpt = '支持离线使用'
+  const start = body.indexOf(excerpt), end = start + excerpt.length
+  const dRevoked = fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt, '停用作废')
+  const dPost = fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt, '主动取消')
+  const dDeny = fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt, '本人拒绝')
+  const dFailed = fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt, '已失败旧尝试')
+  const dActive = fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt, '待确认')
+  const dReplace = fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt, '字面替换', true)
+  const s3 = (k: string) => sha(k) + ':' + fp('t1', 'v1', 'v1', 'f1', '稿.txt', start, end, excerpt) + ':' + sha('v1')
+
+  {
+    const d = new DatabaseSync(file)
+    try {
+      // Note: consent generation stays 1 (simulating in-flight hot-swap disconnect without consent bump!)
+      d.prepare("INSERT INTO agent_consent VALUES ('a','agent-p1',1)").run()
+      d.prepare("INSERT INTO tasks VALUES ('t1','a','标题',?)").run(t0)
+      d.prepare("INSERT INTO assistants VALUES ('t1','writer',0)").run()
+      d.prepare("INSERT INTO messages VALUES ('m1','t1','t1','organize',?,NULL,'a','a',?)").run(body, t0)
+      d.prepare("INSERT INTO versions VALUES ('v1','t1',NULL,1,'m1',?)").run(body)
+      d.prepare("INSERT INTO files VALUES ('v1','f1','稿.txt','nf1','')").run()
+      d.prepare("INSERT INTO receipts VALUES ('rc1','a','submit','k1','t1',NULL,'m1','v1',?)").run(fp('save', '标题', body))
+      d.prepare("INSERT INTO progress(owner,task,updated,version) VALUES ('a','t1',?,'v1')").run(t0)
+
+      // 1. Valid P1 consent_revoked rewrite (same consent generation=1 -> proves we do NOT require generation bump!)
+      d.prepare("INSERT INTO revision_jobs VALUES ('c-revoked','a','k-revoked','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(dRevoked, t0 + 10)
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'c-revoked', 'a', 'a', 'k-revoked', 'rewrite', null, dRevoked, sha('{}'), sha('s-rev'),
+        0, 'agent-p1', 1, t0 + 10, sha('ctx-rev'), null, null, null, 'cancelled', null, null, null,
+      )
+      d.prepare("INSERT INTO revision_previews VALUES ('p-revoked','a','k-revoked','t1',NULL,?,0,'rewrite',?,?,NULL)").run(
+        dRevoked, s3('s-rev'), CONSENT_SENTINEL,
+      )
+
+      // 2. Valid user post_preview cancel (MAX = 9007199254740991)
+      d.prepare("INSERT INTO revision_jobs VALUES ('c-post','a','k-post','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(dPost, t0 + 20)
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'c-post', 'a', 'a', 'k-post', 'rewrite', null, dPost, sha('{}'), sha('s-post'),
+        0, 'agent-p1', 1, t0 + 20, sha('ctx-post'), null, null, null, 'cancelled', null, null, null,
+      )
+      d.prepare("INSERT INTO revision_previews VALUES ('p-post','a','k-post','t1',NULL,?,0,'rewrite',?,?,NULL)").run(
+        dPost, s3('s-post'), MAX_SENTINEL,
+      )
+
+      // 3. Valid delegated owner-denied preview (MAX + decision='denied')
+      d.prepare("INSERT INTO grants VALUES ('g-deny','a','writer','revise','t1',?,'k-deny',?,0)").run(t0 + 600_000, dDeny)
+      d.prepare("INSERT INTO approvals VALUES ('g-deny',0,'approved')").run()
+      d.prepare("INSERT INTO agent_grants VALUES ('g-deny','rewrite')").run()
+      d.prepare("INSERT INTO revision_jobs VALUES ('c-deny','writer','k-deny','t1','g-deny',?,0,?,'model','failed',NULL,'v1')").run(dDeny, t0 + 30)
+      const denyOut = sha(JSON.stringify({ replacement: '拒绝候选' }))
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'c-deny', 'a', 'writer', 'k-deny', 'rewrite', 'g-deny', dDeny, sha(JSON.stringify({ grantId: 'g-deny' })), sha('s-deny'),
+        0, 'agent-p1', 1, t0 + 30, sha('ctx-deny'), denyOut, null, null, 'cancelled', null, null, null,
+      )
+      d.prepare("INSERT INTO revision_previews VALUES ('p-deny','writer','k-deny','t1','g-deny',?,0,'rewrite',?,?,NULL)").run(
+        dDeny, s3('s-deny'), MAX_SENTINEL,
+      )
+      d.prepare('INSERT INTO agent_approvals VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(
+        'p-deny', 'c-deny', 'v1', 'v1', '本人拒绝', start, end, t0 + 300_000, sha('cand-deny'), 'denied', t0 + 35,
+      )
+
+      // 4. Failed (inactive) preview & active pending preview & replace preview
+      d.prepare("INSERT INTO revision_jobs VALUES ('c-fail','a','k-fail','t1',NULL,?,0,?,'model','failed',NULL,'v1')").run(dFailed, t0 + 40)
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'c-fail', 'a', 'a', 'k-fail', 'rewrite', null, dFailed, sha('{}'), sha('s-fail'),
+        0, 'agent-p1', 1, t0 + 40, sha('ctx-fail'), null, null, null, 'failed', null, null, null,
+      )
+      d.prepare("INSERT INTO revision_previews VALUES ('p-fail','a','k-fail','t1',NULL,?,0,'rewrite',?,?,'')").run(
+        dFailed, s3('s-fail'), t0 + 300_000,
+      )
+
+      d.prepare("INSERT INTO revision_jobs VALUES ('c-act','a','k-act','t1',NULL,?,0,?,'model','ready','新替文','v1')").run(dActive, t0 + 50)
+      d.prepare(`INSERT INTO agent_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'c-act', 'a', 'a', 'k-act', 'rewrite', null, dActive, sha('{}'), sha('s-act'),
+        0, 'agent-p1', 1, t0 + 50, sha('ctx-act'), sha(JSON.stringify({ replacement: '新替文' })), null, null, 'ready', null, null, null,
+      )
+      d.prepare("INSERT INTO revision_previews VALUES ('p-act','a','k-act','t1',NULL,?,0,'rewrite',?,?,?)").run(
+        dActive, s3('s-act'), t0 + 300_000, fp('model', '新替文'),
+      )
+
+      d.prepare("INSERT INTO revision_previews VALUES ('p-rep','a','k-rep','t1',NULL,?,0,'replace',?,?,?)").run(
+        dReplace, s3('s-rep'), t0 + 300_000, fp('direct', '字面替换'),
+      )
+      d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally { d.close() }
+  }
+
+  const snap = audit(file)
+  const snapFile = join(dir, 'p1-base.json')
+  writeFileSync(snapFile, JSON.stringify(snap))
+  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', file], { encoding: 'utf8' }).status, 0)
+  assert.equal(snap.previewRecords.find(p => p.keyHash === sha('k-revoked'))?.cancelKind, 'consent_revoked')
+  assert.equal(snap.previewRecords.find(p => p.keyHash === sha('k-post'))?.cancelKind, 'post_preview')
+
+  // Legal transition: active pending rewrite -> consent_revoked (same-tx job failed + call cancelled) passes!
+  const legalRevoke = join(dir, 'p1-legal-revoke.sqlite')
+  copyFileSync(file, legalRevoke)
+  {
+    const d = new DatabaseSync(legalRevoke)
+    try {
+      d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-act'").run(CONSENT_SENTINEL)
+      d.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id='c-act'").run()
+      d.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-act'").run()
+      d.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } finally { d.close() }
+  }
+  assert.equal(spawnSync(process.execPath, ['tests/b043-audit.ts', legalRevoke, snapFile, '--history-only'], { encoding: 'utf8' }).status, 0)
+  assert.equal(audit(legalRevoke, snap, { checkDelta: false }).previewRecords.find(p => p.keyHash === sha('k-act'))?.cancelKind, 'consent_revoked')
+
+  // Adversarial P1 & sentinel-band matrix (ALL MUST reject with audit_conflict on both CLI & API!)
+  const p1Faults: readonly [string, (d: DatabaseSync) => void, boolean][] = [
+    ['unknown-sentinel-MAX-3', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-revoked'").run(UNKNOWN_SENTINEL) }, false],
+    ['unknown-sentinel-9e15', d => { d.prepare("UPDATE revision_previews SET expires=9000000000000000 WHERE id='p-revoked'").run() }, false],
+    ['MAX-2-on-replace-mode', d => { d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-rep'").run(CONSENT_SENTINEL) }, false],
+    ['MAX-2-on-active-pending', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-act'").run(CONSENT_SENTINEL) }, false],
+    ['MAX-2-overwriting-owner-denied', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-deny'").run(CONSENT_SENTINEL) }, false],
+    ['MAX-2-leaked-into-approvals-expires', d => { d.prepare("UPDATE agent_approvals SET expires=? WHERE preview_id='p-deny'").run(CONSENT_SENTINEL) }, false],
+    ['MAX-2-with-call-still-ready', d => { d.prepare("UPDATE agent_calls SET state='ready',output_digest=? WHERE call_id='c-revoked'").run(sha('x')) }, false],
+    ['MAX-2-on-historical-job', d => { d.prepare("INSERT INTO agent_history VALUES ('job','c-revoked')").run() }, false],
+    ['flip-consent-revoked-to-post-preview', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-revoked'").run(MAX_SENTINEL) }, true],
+    ['flip-post-preview-to-consent-revoked', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-post'").run(CONSENT_SENTINEL) }, true],
+    ['flip-consent-revoked-to-pre-preview', d => { d.prepare("UPDATE revision_previews SET expires=? WHERE id='p-revoked'").run(PRE_SENTINEL) }, true],
+    ['flip-consent-revoked-to-superseded', d => { d.prepare("UPDATE revision_previews SET expires=-1 WHERE id='p-revoked'").run() }, true],
+    ['inactive-failed-to-consent-revoked', d => {
+      d.prepare("UPDATE revision_previews SET value_digest=NULL,expires=? WHERE id='p-fail'").run(CONSENT_SENTINEL)
+      d.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id='c-fail'").run()
+    }, true],
+  ]
+
+  for (const [name, mutate, useBase] of p1Faults) {
+    const f = join(dir, `${name}.sqlite`)
+    copyFileSync(file, f)
+    const d = new DatabaseSync(f)
+    try { mutate(d); d.exec('PRAGMA wal_checkpoint(TRUNCATE)') } finally { d.close() }
+    const args = useBase ? ['tests/b043-audit.ts', f, snapFile, '--history-only'] : ['tests/b043-audit.ts', f]
+    const r = spawnSync(process.execPath, args, { encoding: 'utf8' })
+    assert.equal(r.status, 1, `${name}: CLI must reject`)
+    assert.match(r.stderr, /\(audit_conflict\)/u, `${name}: CLI category`)
+    assert.throws(() => audit(f, useBase ? snap : undefined, useBase ? { checkDelta: false } : undefined),
+      e => classifyAuditError(e) === 'audit_conflict', `${name}: API must reject`)
   }
 })

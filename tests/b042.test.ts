@@ -9,7 +9,7 @@ import { call } from '../src/client.ts'
 import { difference } from '../src/difference.ts'
 import { digest } from '../src/site.ts'
 import { expected, phrase, sample } from './b03-fixture.ts'
-import { audit, delta } from './b042-audit.ts'
+import { audit, delta, reconcile as checkWindow } from './b042-audit.ts'
 import { sentContinuation } from './b042-success.ts'
 import { channels, connect, credential, success } from './driver.ts'
 import { approveCandidate, checkDraftAudit, draftSite, preview } from './b041-fixture.ts'
@@ -99,7 +99,8 @@ test('F50 · raw instructions, exact candidate bytes, explicit preview cancellat
   const confirm = await preview(a, 'task.continue', attempt, answer)
   const file = join(site.dir, 'site.sqlite')
   const before = join(site.dir, 'before.json')
-  writeFileSync(before, JSON.stringify(audit(file)))
+  const baseline=audit(file)
+  writeFileSync(before, JSON.stringify(baseline))
   const saved = await a('task.continue', confirm)
   assert.ok(saved.ok && saved.status === 'completed')
   const report = join(site.dir, 'receipt.jsonl')
@@ -109,6 +110,10 @@ test('F50 · raw instructions, exact candidate bytes, explicit preview cancellat
     return spawnSync(process.execPath, ['tests/b042-audit.ts', file, before, report], { encoding: 'utf8' })
   }
   assert.equal(reconcile(entry).status, 0)
+  const current=audit(file)
+  assert.deepEqual(checkWindow(baseline,current,[entry]),delta(baseline,current,1,0))
+  assert.throws(()=>checkWindow(baseline,current,[entry],{newCalls:1}))
+  assert.throws(()=>checkWindow(baseline,current,[{...entry,previewIdHash:digest('other')}]))
   assert.equal(reconcile({ ...entry, grantIdHash: digest('wrong') }).status, 1)
   for (const tamper of [{requestKey:'unrelated'}, {instruction:'different request'}, {author:'writer'},
     {keyHash:digest('unrelated')}, {inputHash:digest('wrong input')}, {ok:false}, {status:'cancelled'},
@@ -282,6 +287,14 @@ test('S16-A2 · per-file compare, exact delegated ending, pending, revoke either
   const confirm = await preview(writer, 'task.continue', exact, edited)
   await approveCandidate(a, writer, 'task.continue', confirm, edited)
   delta(approved, inspect(), 0, 1, 1)
+  const held=inspect()
+  const proofFile=join(site.dir,'preview-base.json')
+  writeFileSync(proofFile,JSON.stringify(approved))
+  const runScope=(extra:string[])=>spawnSync(process.execPath,
+    ['tests/b042-audit.ts',join(site.dir,'site.sqlite'),proofFile,...extra],{encoding:'utf8'})
+  assert.equal(runScope(['--edits','0','--new-calls','1','--new-approvals','1']).status,0)
+  assert.equal(runScope([]).status,1)
+  assert.throws(()=>checkWindow(approved,held))
   const saved = await writers[2]!('task.continue', confirm)
   assert.ok(saved.ok && saved.status === 'completed' && saved.author === 'writer')
   for (const client of writers) assert.deepEqual(await client('task.continue', exact), saved)
@@ -300,6 +313,14 @@ test('S16-A2 · per-file compare, exact delegated ending, pending, revoke either
   })
   const report = check({ grantIdHash })
   assert.equal(report.status, 0)
+  const row={...saved,...proof,previewIdHash:digest(confirm.previewId),actor:'writer',bodyHash:digest(edited),grantIdHash}
+  assert.deepEqual(checkWindow(approved,after,[row]),after)
+  assert.deepEqual(checkWindow(held,after,[row]),delta(held,after,1,0,0))
+  assert.throws(()=>checkWindow(approved,after,[{...row,grantIdHash:undefined}]))
+  assert.equal(runScope([journal,'--new-calls','1','--new-approvals','1']).status,0)
+  writeFileSync(proofFile,JSON.stringify(held))
+  assert.equal(runScope([journal,'--new-calls','0','--new-approvals','0']).status,0)
+  assert.equal(runScope([journal,'--new-approvals','1']).status,1)
   assert.equal(report.stdout.includes(exact.grantId), false)
   assert.equal(JSON.stringify(after).includes(exact.grantId), false)
   assert.equal(after.writes[0]!.grantIdHash, grantIdHash)
@@ -393,4 +414,5 @@ test('Continuation ledger refuses another empty site as its baseline', async t =
     ['tests/b042-audit.ts',join(dir,'site.sqlite'),baseline,ledger],{encoding:'utf8'})
   assert.equal(check(left.dir).status,0)
   assert.equal(check(right.dir).status,1)
+  assert.throws(()=>checkWindow(audit(join(left.dir,'site.sqlite')),audit(join(right.dir,'site.sqlite')),[]))
 })

@@ -66,6 +66,8 @@ BC_TOKEN="$(cat "$BC_DATA/writer.token")" node src/mcp.ts
 5. 本人用 `grant.preview` 传 `{taskId}` 列待批项，再传 `{taskId,grantId,previewId}` 取完整底稿、候选与 `candidateDigest`。`grant.decide` 传 `{grantId,previewId,candidateDigest,approve}` 决定本次候选。仅带 `grantId` 和 `approve` 的原授权决定不能代替此步。审批记录绑定原主体、许可、代次、会话、调用、完整请求、底稿和头版、预览号、期限、原文及拟交付正文。交付事务重验。重签留存旧决定，须重新批准新号。
 6. 本人预览后的「确认」只增一版。受托复核另需逐项有效的操作、稿件和资料许可，读历史另核历史许可。复核永远不能授权写稿。
 
+待审批列表和详情各用一次短只读快照。默认 WAL 下，其他连接尚未提交的变更不会显示。有并发提交时，站点在快照外核对同连接的 `data_version`，丢弃旧结果并重新读取，合计最多三次。连续变化时返回 `unavailable`，请刷新。看到候选不等于已经批准。批准和交付分别在各自的写事务里复核身份、有效期、助手、底稿与候选。
+
 ## 故障、取消与原键重试
 
 客户端等待上限为 15 秒。提交后超时不代表失败。使用原键和原输入核对结果。改稿可先用 `revision.status` 查询，不会认领任务或代确认。原键已交付时按现权返回原回执，旧版历史、原署名和原错误答复均保留。相同键更改输入且授权可比时返回 `conflict`。头版变化时重新选择，原预览失效则保留要求并重新预览。更改要求须另用新键。服务在同一事务中受理新预览请求并取代同范围、不同要求的旧预览。原账号、会话、许可、助手代次、任务、底稿、文件来源与预期头版都须相同。选句改稿还须选区相同，切换逐字替换和改写也算改变要求。续写和缩短各自独立，任何一项交付后都须重新核对头版。
@@ -74,7 +76,15 @@ BC_TOKEN="$(cat "$BC_DATA/writer.token")" node src/mcp.ts
 
 早期联调站中，本人的部分未交付整稿预览只记录会话，无法证明原底稿范围。此类续写和缩短在原会话可取消，继续预览或确认会提示原预览失效。请保留原要求，用新键重新预览后再确认。已交付回执、精确委托及旧选区作业仍按各自的授权与恢复规则处理。
 
-未连接时返回 `disconnected`。处理状态不明时可能返回 `unknown`，只查原调用或等待，不能换键自动重新生成。若已停用并重新授权助手，旧授权下未完成的整理、底稿建议和整稿预览不能继续。确认旧请求失效后保留输入，由本人明确选择是否重新整理、发起建议或预览。站点先持久登记调用，锁外运行助手，结果到达和落库时复核现权及版本。CLI 未提供可证明原调用结果的通用找回接口。若站点没有留存结果且无法按原调用核实，不推测成功。网络断开时取消可能尚未送达，界面保留要求并提示核对。收到明确取消后迟到确认不能交付。若提交已先完成，返回原回执。
+未连接时返回 `disconnected`。处理状态不明时可能返回 `unknown`，只查原调用或等待，不能换键自动重新生成。站点先持久登记调用，锁外运行助手，结果到达和落库时复核现权及版本。CLI 未提供可证明原调用结果的通用找回接口。若站点没有留存结果且无法按原调用核实，不推测成功。网络断开时取消可能尚未送达，界面保留要求并提示核对。收到明确取消后迟到确认不能交付。若提交已先完成，按现权返回原回执。
+
+重新授权助手后，旧授权下未完成的整理、底稿建议、整稿预览、提问和复核原键返回 `409 stale`。只问或只复核可点「原请求重试」核对原键。已经交付的复核会取回原回执。若原请求失效，核对保留的选句或整稿原句、问题和已选资料，可编辑后再点「发送」。站点重新检查引用与许可。暂时断开或结果未知时保留原键。「放弃原请求」只退出本页重试，不会取消已送达的复核。恢复设置不会自动发送。
+
+选句助手改写按先落库的终止事实处理。HTTP、业务 CLI 和 stdio MCP 使用相同错误代码。主动取消或本人拒绝后旧确认返回 `422 clarify`，`revision.status` 为 `cancelled`。被新要求取代返回 `409 stale`。助手停用导致作废时，在途答复、原预览、确认和再取消均为 `503 disconnected`，即使再次启用也不恢复。此时只读 `revision.status` 返回 `409 stale`，表示旧号不能再用。界面首次遇到即只读核对状态和原稿。头版、底稿、文件、原句和选区未变时，可保留引用和要求，必要时打开顶部「助手设置」启用助手，再点「预览改稿」，看到新候选后另行确认。只有目标确已变化才需重新选择。状态或原稿读取失败时保留原键，先核对结果。新受托候选需要本人另行批准。
+
+整稿续写和缩短时，本人已拒绝的受托候选在原许可仍有效时，原号确认固定返回 `422 clarify`。停用、重新启用或重启均不改变该决定。没有这份拒绝记录的候选仍按实际连接及授权状态处理。其他会话停用助手后，本页遇到改写断开会单独刷新顶部助手设置。稿件换版仍需重选，状态核对失败仍保留原请求。
+
+旧站仍按原记录读取。schema 9 仅对 `revision_previews` 的改写行在 `value_digest IS NULL` 时以 `expires=9007199254740989` 标记助手停用等造成的作废。该值不表示日期，不改签发时的审批期限或整稿期限。旧记录若只有关闭标记，无法独证当时原因，保持关闭，不从当前授权倒推。
 
 本机 HTTP/1.1 的 409 状态说明只用于显示取代或历史歧义提示。说明丢失时使用中性提示。JSON、CLI 和 MCP 仍返回 `stale`，不能据文案代替版本检查。可在所有实例统一设置 `BC_CONTINUE_READONLY=1` 暂停新续写，或用 `BC_FINAL_READONLY=1` 暂停新定稿，重启后生效。既有合法回执与历史按当前权限复读。
 
@@ -112,7 +122,20 @@ node tests/b043-audit.ts "$BC_DATA/site.sqlite" > "$RUN_DIR/before.json"
 node tests/b043-audit.ts "$BC_DATA/site.sqlite" "$RUN_DIR/before.json" "$RUN_DIR/success.jsonl" > "$RUN_DIR/after.json"
 ```
 
-工具默认严格。新成功回执按 `receiptId` 对齐，每笔只记一行。响应丢失后首次找回且基线未含该笔时记一次。预览、拒绝、取消和重复重放不另记。主动撤权按 `{"revoked":"许可原字符串的 SHA-256"}` 单列。所有散列均基于 UTF-8 原字节，为 64 位小写十六进制。不要在账本中写业务令牌或原许可。
+按核对目的选择入口。下表的 `file` 是停服副本的 SQLite 路径，`before` 是用同版工具在同站事先封存的快照，`journal` 是客户端逐行解析的独立记录。
+
+| 核对范围 | 在 `node tests/b043-audit.ts` 后传入 | 直接调用 |
+| --- | --- | --- |
+| 单库内部事实 | `site.sqlite` | `audit(file)` |
+| 仅复查历史 | `site.sqlite before.json --history-only` | `audit(file, before, {checkDelta:false})`，也可省略第三参 |
+| 严格核对增量 | `site.sqlite before.json` | `audit(file, before, {checkDelta:true})` |
+| 按独立客户端账本逐笔核对 | `site.sqlite before.json success.jsonl` | `audit(file, before, {journal})` |
+
+带基线的命令行默认检查严格增量。B04.3 窗口限复核与选区改稿，额外整稿交付、未申报的改归、换助手或新增许可均会被拒。缩短和续写另用下文的对应工具。仅核历史时，工具核实改归回执、进度和任务代次，在内存中还原历史归属并比较不可变字段。两次快照无法独证中间每次换助手的身份。`--history-only` 必须带基线，与成功账本互斥，误用报 `witness_invalid`。仅验历史或表增量均不能证明客户端收到的结果及实际许可。逐笔交验须提供独立账本，不能在严格核对失败后改用仅验历史替代。
+
+若窗口内有已计划的消息改归或换助手，客户端另记每次成功的事实。改归行形如 `{"moved":"回执号","messageId":"消息号","fromTaskId":"原任务号","targetTaskId":"目标任务号"}`。换助手行形如 `{"switched":"任务号","helper":"reader","epoch":2}`，按任务从基线下一代起连续记录，助手值取实际的 `writer`、`reader` 或 `none`。保留当时的独立请求和响应，不能用待验库倒填。
+
+新成功回执按 `receiptId` 对齐，每笔只记一行。响应丢失后首次找回且基线未含该笔时记一次。预览、拒绝、取消和重复重放不另记。主动撤权按 `{"revoked":"许可原字符串的 SHA-256"}` 单列。所有散列均基于 UTF-8 原字节，为 64 位小写十六进制。不要在账本中写业务令牌或原许可。
 
 - **改稿**。见 `tests/b043-success.ts`。用发送前完整输入计算 `inputHash`，顺序为 `[taskId,baseVersionId,expectedLatestVersionId,fileId,filename,start,end,excerpt,instruction]`，新逐字替换末尾再加布尔值 true。新受托成功行另附 `grantIdHash`，在发送前对实用的原始 `grantId` 直接取摘要。本人行省略。客户端按预先留存的底稿、候选与范围计算完整交付摘要，不从事后数据库填充。
 - **缩短、定稿和续写**。外围核账 `tests/b041-audit.ts` 和 `tests/b042-audit.ts` 对受托操作仅输出 `grantIdHash`。向后者提交成功清单时，客户端用发送前实际许可原字节独立计算此摘要。本人操作省略该项，清单不含原许可。按 `tests/b042-success.ts` 在发送前计算请求键和输入的 `keyHash`、`inputHash`，确认前按实收预览号计算 `previewIdHash`，成功后按回执号记录成功响应、实际作者与交付正文字节摘要。三项摘要在有助手调用的续写增量中必填。旧版无预览协议的交付按历史来源区分，仍逐项核对原请求键、指令和署名。基线须来自同站，使用同一版核账工具。清单属于本机私密证据，不能外发。
@@ -130,7 +153,13 @@ node tests/b043-audit.ts "$BC_DATA/site.sqlite" "$RUN_DIR/before.json" "$RUN_DIR
 | 收到回执 | `receiptId, versionId, messageId, replyId` 和 `number`，其中 number 来自 resultRevision |
 | 交付当时本人复读 | 按交付 versionId 找到历史 selection.engine 和交付稿正文，保存 `engine, bodyHash`。按同一交付版本找到文件名和附注，保存 `filenameHash, noteHash`。调用号、助手代次和会话须另看原作业、授权及独立记录 |
 
-直接调用可用 `audit(file, before, {journal, legacyWitness, legacyDeliveries})`，其中 legacyDeliveries 传受信清单路径或已解析数组。只检查增量用 `{checkDelta:true}`。复查旧账时显式加 `legacyJournal:true`，所用依据见 `legacyJournalProvenance`。已有快照可用 `reconcile(before, after, journal)`，仅复查旧账才传第四项 `{legacyJournal:true}`。用 `classifyAuditError(error)` 取脱敏分类。
+直接调用可用 `audit(file, before, {journal, legacyWitness, legacyDeliveries})`，其中 legacyDeliveries 传受信清单路径或已解析数组。复查旧账时显式加 `legacyJournal:true`，所用依据见 `legacyJournalProvenance`。已有快照可用 `reconcile(before, after, journal)`，仅复查旧账才传第四项 `{legacyJournal:true}`。用 `classifyAuditError(error)` 取脱敏分类。
+
+### 按业务范围复核旧接口
+
+仅在相应的独立合成站执行。B03 的选区改稿夹具用 `node tests/b03-audit.ts site.sqlite unique-success.jsonl`，或 `audit(db, journalPath)`。按回执号核交付字节及发送前实用许可的 `grantIdHash`，逐字委托同样必填。本人行须省略许可摘要。受托的新助手改写还要附本人所见的 `previewId` 和 `candidateDigest`。缺证报 `insufficient_evidence`，已提供但不符报 `audit_conflict`。不带客户端清单时只检查库内事实，`verifiedClientGrants` 为零。
+
+只核续写时，用同一版 `node tests/b042-audit.ts site.sqlite` 保存基线。窗口结束后用 `node tests/b042-audit.ts site.sqlite before.json success.jsonl`，或调用 `reconcile(before, after, entries, expected)`。同站、版本、历史前缀和固定表均须匹配，每笔新增交付都要有对应的业务记录。已在基线中取得的候选再次确认不新增调用。受托重签可以单独新增批准记录。可以按事先确定的预览、交付范围传 `--edits`、`--new-calls`、`--new-approvals`，分别对应 `expected` 的 `edits`、`newCalls`、`newApprovals`。例如只新增一份受托预览且尚未交付，使用 `--edits 0 --new-calls 1 --new-approvals 1`。只核基线且无客户端记录时，不能证明客户端实收数量或当时实用许可。不可从事后表增量反填预期。
 
 ## 开发自测
 

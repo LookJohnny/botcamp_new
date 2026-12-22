@@ -8,21 +8,28 @@ import { pathToFileURL } from 'node:url'
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 export function audit(db: DatabaseSync, journal?: string) {
+  if (db.isTransaction) return inspect(db,journal)
+  db.exec('BEGIN')
+  try { return inspect(db,journal) } finally { db.exec('ROLLBACK') }
+}
+
+function inspect(db: DatabaseSync, journal?: string) {
   assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
   const count = (table: string) => Number(db.prepare('SELECT count(*) n FROM ' + table).get()!.n)
   const tasks = count('tasks'), writes = count('revisions')
   assert.ok(tasks > 0)
-  const ledger = new Map<string, { delivery: string, approval: string }>()
-  if (journal) {
+  const ledger = new Map<string, { delivery: string, grantIdHash: unknown, previewId: unknown, candidateDigest: unknown }>()
+  let missing=false, delegated=0
+  if (journal!==undefined) {
     for (const line of readFileSync(journal, 'utf8').split(/\r?\n/).filter(Boolean)) {
+      const entry=JSON.parse(line)
       const { receiptId, taskId, versionId, baseVersionId, messageId, replyId, bodyHash,
-        grantIdHash, previewId, candidateDigest } = JSON.parse(line)
-      assert.ok(!ledger.has(receiptId))
+        grantIdHash, previewId, candidateDigest } = entry
+      assert.ok(typeof receiptId==='string' && !ledger.has(receiptId) && !Object.hasOwn(entry,'grantId'),'audit_conflict')
       ledger.set(receiptId, { delivery: JSON.stringify([taskId, versionId, baseVersionId, messageId, replyId, bodyHash]),
-        approval: JSON.stringify([grantIdHash, previewId, candidateDigest]) })
+        grantIdHash, previewId, candidateDigest })
     }
-    assert.equal(ledger.size, writes)
   }
   assert.equal(count('versions'), tasks * 5 + writes)
   assert.equal(count('files'), count('versions'))
@@ -95,27 +102,44 @@ export function audit(db: DatabaseSync, journal?: string) {
           row.request_key, row.request_digest, row.session_digest, row.agent_id, row.generation, row.base, row.expected,
           row.preview_id, row.expires, row.output_digest, digest(base), digest(body)]))
         assert.equal(row.candidate_digest, approved)
-        if (journal) assert.equal(ledger.get(String(row.receipt))?.approval,
-          JSON.stringify([digest(String(row.grant_id)), row.preview_id, approved]))
       }
     }
     assert.equal(row.request_digest, digest(JSON.stringify(fields)))
-    if (journal) {
-      assert.equal(ledger.get(String(row.receipt))?.delivery, JSON.stringify([row.task, row.id, row.base, row.message, row.reply, digest(body)]))
-      ledger.delete(String(row.receipt))
+    if (row.grant_id!==null) delegated++
+    if (journal!==undefined) {
+      const entry=ledger.get(String(row.receipt))
+      if (!entry) missing=true
+      else {
+        assert.ok(entry.delivery===JSON.stringify([row.task,row.id,row.base,row.message,row.reply,digest(body)]),'audit_conflict')
+        // Authorization is independent of whether an assistant produced text.
+        if (row.grant_id===null) assert.ok(entry.grantIdHash===undefined,'audit_conflict')
+        else if (entry.grantIdHash===undefined) missing=true
+        else assert.ok(entry.grantIdHash===digest(String(row.grant_id)),'audit_conflict')
+        if (row.grant_id!==null && !row.historical && row.engine==='model') {
+          if (entry.previewId===undefined || entry.candidateDigest===undefined) missing=true
+          if (entry.previewId!==undefined) assert.ok(entry.previewId===row.preview_id,'audit_conflict')
+          if (entry.candidateDigest!==undefined) assert.ok(entry.candidateDigest===row.candidate_digest,'audit_conflict')
+        }
+        ledger.delete(String(row.receipt))
+      }
     }
     checked++
   }
   assert.equal(checked, writes)
-  assert.equal(ledger.size, 0)
+  assert.equal(ledger.size, 0,'audit_conflict')
+  assert.ok(!missing,'insufficient_evidence')
   return { tasks, writes, checked, historical, messages: count('messages'), jobs: count('revision_jobs'),
     unresolved: count("revision_jobs WHERE state IN ('processing','unknown','ready')"),
-    clientLedger: Boolean(journal), integrity: 'ok' }
+    clientLedger: journal!==undefined, delegated, verifiedClientGrants: journal!==undefined ? delegated : 0, integrity: 'ok' }
 }
 
 if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) {
   const [, , path, journal] = process.argv
   if (!path) throw Error('Usage: node tests/b03-audit.ts <site.sqlite> [unique-success.jsonl]')
-  const db = new DatabaseSync(path, { readOnly: true })
-  try { console.log(audit(db, journal)) } finally { db.close() }
+  const db = new DatabaseSync(path, { readOnly: true, timeout:5000 })
+  try { console.log(audit(db, journal)) }
+  catch (error) {
+    console.error(error instanceof Error && error.message==='insufficient_evidence'?'insufficient_evidence':'audit_conflict')
+    process.exitCode=1
+  } finally { db.close() }
 }

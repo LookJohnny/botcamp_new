@@ -1,6 +1,8 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { join } from 'node:path'
+import { DatabaseSync, constants } from 'node:sqlite'
 import { failure } from '../packages/contracts/index.ts'
 import { call } from '../src/client.ts'
 import { digest } from '../src/site.ts'
@@ -39,6 +41,45 @@ async function pending(t:TestContext,name:Name,channel:Channel='http',ttl=600000
   const proposedBody=name==='task.revise'?body.slice(0,edit.start)+replacement+body.slice(edit.end):replacement
   return {site,requestKey,preview,ref,input,confirm,a,b,helper,body,proposedBody,delta:()=>counts().map((v,i)=>v-before[i]!)}
 }
+
+for (const detail of [false,true]) test('grant.preview · committed WAL '+(detail?'detail':'list'),async t=>{
+  const {site,a,ref,delta}=await pending(t,'task.shorten')
+  const other=new DatabaseSync(join(site.dir,'site.sqlite'))
+  t.after(()=>other.close())
+  const query=detail?ref:{taskId:ref.taskId}
+  const before=await a('grant.preview',query)
+  assert(before.ok && (before.status==='preview' || before.previews.length===1))
+  other.exec('BEGIN IMMEDIATE')
+  try {
+    other.prepare('UPDATE grants SET revoked=1 WHERE id=?').run(ref.grantId)
+    assert.deepEqual(await a('grant.preview',query),before)
+    assert(other.isTransaction)
+  } finally { other.exec('ROLLBACK') }
+  // SQLite prepares this SELECT after reading the identity and task. A
+  // second WAL connection commits while the first snapshot is still open.
+  let commits=0, revoke=false, changed=false
+  site.db.setAuthorizer((op,table,column)=>{
+    if (op===constants.SQLITE_TRANSACTION && table==='BEGIN') changed=false
+    if (!changed && op===constants.SQLITE_READ && table==='agent_approvals' && column==='instruction') {
+      changed=true
+      const result=other.prepare(revoke?'UPDATE grants SET revoked=1 WHERE id=? AND revoked=0':
+        'UPDATE grants SET expires=expires+1 WHERE id=?').run(ref.grantId)
+      commits+=Number(result.changes)
+    }
+    return constants.SQLITE_OK
+  })
+  try {
+    assert.deepEqual(await a('grant.preview',query),failure('unavailable'))
+    assert.equal(commits,3)
+    revoke=true
+    const after=await a('grant.preview',query)
+    assert.equal(commits,4)
+    if (detail) assert.deepEqual(after,failure('forbidden'))
+    else assert(after.ok && after.status==='pending' && after.previews.length===0)
+  } finally { site.db.setAuthorizer(null) }
+  assert.deepEqual(delta(),[0,0,0])
+  assert.equal(site.calls.length,1)
+})
 
 for(const [i,name] of names.entries()) test(name+' · the grantee cannot sign the generated candidate for its owner',async t=>{
   const {site,requestKey,ref,input,confirm,preview,a,b,helper,body,proposedBody,delta}=await pending(t,name,channels[i])

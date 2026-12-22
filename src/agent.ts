@@ -5,8 +5,10 @@ import { failure, input, owners, targetAction, version, type Actor } from '../pa
 import { digest, identify } from './site.ts'
 import type { NativeAgent } from './native.ts'
 
-// Only with a terminal NULL value_digest. This is not a wall clock time.
+// Terminal revision_previews only (NULL value_digest). MAX-1 is the earlier
+// pre-acceptance cancellation. All three exceed Date's upper bound + 5min.
 export const cancelledAfterPreview = Number.MAX_SAFE_INTEGER
+export const cancelledByConsent = Number.MAX_SAFE_INTEGER - 2
 
 const text = z.string().min(1).max(8000)
 const outputs = {
@@ -88,7 +90,7 @@ export function preference(db: DatabaseSync, token: string, agent: NativeAgent |
         db.prepare(`UPDATE revision_previews SET value_digest=NULL,expires=?
           WHERE mode='rewrite' AND value_digest IS NOT NULL AND (actor,request_key) IN (
             SELECT actor,request_key FROM agent_calls WHERE owner=? AND operation='rewrite'
-              AND state IN ('processing','ready','unknown'))`).run(cancelledAfterPreview,actor)
+              AND state IN ('processing','ready','unknown'))`).run(cancelledByConsent,actor)
         db.prepare(`UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id IN (
           SELECT call_id FROM agent_calls WHERE owner=? AND operation='rewrite' AND state IN ('processing','ready','unknown'))`).run(actor)
         db.prepare(`UPDATE agent_calls SET state='cancelled',proposal=NULL

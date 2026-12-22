@@ -92,8 +92,23 @@ export function checkOffer(db:DatabaseSync,p:Offer,agent:NativeAgent|undefined,i
 }
 
 export function ownerDecision(db:DatabaseSync,token:string,name:'grant.preview'|'grant.decide',body:unknown,agent?:NativeAgent) {
+  if (name==='grant.decide') return decisionSnapshot(db,token,name,body,agent)
+  // Another connection can revoke access while the WAL reader still sees
+  // the old snapshot. Sample the same connection outside both boundaries.
   try {
-    db.exec('BEGIN IMMEDIATE')
+    const version=db.prepare('PRAGMA data_version')
+    for (let attempt=0;attempt<3;attempt++) {
+      const before=version.get()!.data_version
+      const read=decisionSnapshot(db,token,name,body,agent)
+      if (!read.ok || before===version.get()!.data_version) return read
+    }
+  } catch { return failure('unavailable') }
+  return failure('unavailable')
+}
+
+function decisionSnapshot(db:DatabaseSync,token:string,name:'grant.preview'|'grant.decide',body:unknown,agent?:NativeAgent) {
+  try {
+    db.exec(name==='grant.preview'?'BEGIN':'BEGIN IMMEDIATE')
     const actor = identify(db,token)
     if (!actor) return failure('unauthenticated')
     if (!owners.some(x=>x===actor)) return denied
@@ -109,6 +124,7 @@ export function ownerDecision(db:DatabaseSync,token:string,name:'grant.preview'|
     const task='taskId' in d ? d.taskId : null
     const id='previewId' in d ? d.previewId : null
     const previews=[]
+    let deadline=Infinity
     for (const r of rows.all(actor,Date.now(),id,task,id,'grantId' in d?d.grantId:null,task)) {
       const shown=candidate(db,r as unknown as Offer,agent)
       if (!shown.ok || shown.candidateDigest!==r.candidate_digest) {
@@ -116,8 +132,9 @@ export function ownerDecision(db:DatabaseSync,token:string,name:'grant.preview'|
         continue
       }
       const {previewId,grantId,operation,expiresAt}=shown
+      deadline=Math.min(deadline,expiresAt,Number(r.grantExpires))
       if (!id) { previews.push({previewId,grantId,operation,expiresAt}); continue }
-      const stillValid=()=>identify(db,token)===actor && expiresAt>Date.now() && Number(r.grantExpires)>Date.now()
+      const stillValid=()=>agent?.current?.()!==false && identify(db,token)===actor && deadline>Date.now()
       if (!stillValid()) return denied
       if (!('approve' in d)) return result['grant.preview'].parse(shown)
       if (!('candidateDigest' in d) || d.candidateDigest!==shown.candidateDigest) return conflict
@@ -136,7 +153,8 @@ export function ownerDecision(db:DatabaseSync,token:string,name:'grant.preview'|
       db.exec('COMMIT')
       return answer
     }
-    if (id || name!=='grant.preview' || identify(db,token)!==actor) return denied
+    if (id || name!=='grant.preview' || (previews.length && agent?.current?.()===false) ||
+        identify(db,token)!==actor || deadline<=Date.now()) return denied
     return result['grant.preview'].parse({...ok,status:'pending',previews})
   } catch { return failure('unavailable') }
   finally { if (db.isTransaction) db.exec('ROLLBACK') }

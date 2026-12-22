@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { callFor, cancelledAfterPreview, hashJson, permission, recordCall, requestCandidate } from './agent.ts'
+import { callFor, cancelledAfterPreview, cancelledByConsent, hashJson, permission, recordCall, requestCandidate } from './agent.ts'
 import type { NativeAgent } from './native.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import {
@@ -127,7 +127,8 @@ export function status(db: DatabaseSync, actor: Actor, d: Query) {
     if (row && (row.epoch !== auth.epoch || row.task !== d.taskId || row.grant_id !== (d.grantId ?? null))) return denied
   }
   const state = previewState(plan)
-  if (state === 'superseded') return failure('stale')
+  // Status reports whether this key can still supply a usable preview.
+  if (state === 'superseded' || state === 'disconnected') return failure('stale')
   if (state === 'cancelled') return { ...ok, status: 'cancelled' }
   // Direct replacements have no generation job. Their binding also carries
   // the expected head so a read-only check cannot promise an obsolete offer.
@@ -201,8 +202,7 @@ const conflict = failure('conflict')
 // Same wire error on every transport. The local HTTP UI can refine its copy.
 export const uncertainPreview = Object.freeze(failure('stale'))
 const lifetime = 5 * 60 * 1000
-// Only for a terminal NULL digest. Both values are outside the representable
-// range of Date.now() + lifetime. Old unchanged jobs could already use zero.
+// Only for a terminal NULL digest. Old unchanged jobs could already use zero.
 const cancelledBeforePreview = Number.MAX_SAFE_INTEGER - 1
 const previewFor = (db: DatabaseSync, actor: Actor, key: string) =>
   db.prepare('SELECT rowid,* FROM revision_previews WHERE actor=? AND request_key=?').get(actor, key)
@@ -220,7 +220,10 @@ function readBinding(plan: NonNullable<ReturnType<typeof previewFor>>) {
 
 function previewState(plan: ReturnType<typeof previewFor>) {
   if (!plan) return 'missing'
-  if (plan.value_digest === null) return Number(plan.expires) < 0 ? 'superseded' : 'cancelled'
+  if (plan.value_digest === null) {
+    if (plan.mode==='rewrite' && plan.expires===cancelledByConsent) return 'disconnected'
+    return Number(plan.expires) < 0 ? 'superseded' : 'cancelled'
+  }
   if (plan.value_digest === '') return plan.expires === 0 ? 'unchanged' : 'preparing'
   return Number(plan.expires) <= Date.now() ? 'expired' : 'ready'
 }
@@ -354,13 +357,10 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
     if (d.previewId && plan.id !== d.previewId) return clarify
     const state = previewState(plan)
     if (state === 'superseded') return failure('stale')
-    if (state === 'cancelled' && d.phase !== 'cancel') {
-      // The owner can also close a live offer by withdrawing assistant consent.
-      // Keep the original disconnection response after a later re-authorization.
-      if (call && call.generation !== db.prepare('SELECT generation FROM agent_consent WHERE owner=?')
-        .get(auth.owner)?.generation) return failure('disconnected')
-      return clarify
-    }
+    if (state === 'disconnected') return failure('disconnected')
+    // Older rows did not record a cause. Keep them closed without inferring
+    // one from the owner's current generation. A retry never retires twice.
+    if (state === 'cancelled') return d.phase === 'cancel' && d.mode ? { ...ok, status:'cancelled' } : clarify
   }
   const tokenOnly = plan && readBinding(plan).tokenOnly && plan.value_digest !== null
   let ambiguous = false
@@ -549,18 +549,27 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
     const source = locate(db, d)
     const plan = previewFor(db, actor, d.requestKey)
     const call = callFor(db,actor,d.requestKey)
-    const currentConsent = auth.ok && !('status' in auth) ? permission(db,auth.owner,options.agent) : undefined
-    const disconnected = !lookup && (!call || !currentConsent || call.agent_id!==currentConsent.id ||
-      call.generation!==currentConsent.generation || call.state!=='processing' || call.call_id!==callId)
-    const discarded = !plan || plan.value_digest === null || disconnected
-    if (!auth.ok || 'status' in auth || current?.epoch !== auth.epoch || !source.ok || discarded ||
-        readBinding(plan).session !== digest(token) || plan.epoch !== auth.epoch) {
+    const stateAtReturn = previewState(plan)
+    const authorized = auth.ok && !('status' in auth) && current?.epoch === auth.epoch &&
+      plan && readBinding(plan).session === digest(token) && plan.epoch === auth.epoch
+    const active = lookup || (call?.call_id===callId && call.state==='processing')
+    const consent = authorized && !lookup && active ? permission(db,auth.owner,options.agent) : undefined
+    const disconnected = authorized && !lookup && active && (!consent ||
+      call?.agent_id!==consent.id || call.generation!==consent.generation)
+    if (!authorized || !source.ok || plan.value_digest === null || !active || disconnected) {
+      // A helper can disappear while the process runs, without configure().
+      // Never replace a cause already committed by a competing transaction.
+      if (disconnected) db.prepare(`UPDATE revision_previews SET value_digest=NULL,expires=?
+        WHERE id=? AND mode='rewrite' AND value_digest IS NOT NULL`).run(cancelledByConsent,plan.id!)
       db.prepare("UPDATE revision_jobs SET state='failed',replacement=NULL WHERE call_id=? AND state IN ('processing','unknown')")
         .run(callId)
       db.prepare("UPDATE agent_calls SET state='cancelled' WHERE call_id=? AND state='processing'").run(callId)
       db.exec('COMMIT')
-      const problem = !auth.ok ? auth : !source.ok ? source :
-        previewState(plan) === 'superseded' ? failure('stale') : discarded ? clarify : denied
+      const problem = !auth.ok ? auth : !authorized ? denied :
+        stateAtReturn === 'superseded' ? failure('stale') :
+        stateAtReturn === 'cancelled' ? clarify :
+        stateAtReturn === 'disconnected' || disconnected ? failure('disconnected') :
+        !source.ok ? source : denied
       trace('discard', problem.error)
       return problem
     }
