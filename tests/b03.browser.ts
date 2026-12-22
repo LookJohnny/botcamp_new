@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright'
 import { fixture } from './fixture.ts'
+import { initSite, openSite } from '../src/site.ts'
+import { enable, production } from './network-site.ts'
 import { connect, credential, success } from './driver.ts'
 import { content, expected, phrase, prefix, replacement, sample } from './b03-fixture.ts'
 
@@ -19,7 +21,11 @@ async function capture(page: Page, name: string) {
 for (const width of [1440, 375]) test('R24/R25 · Chrome V3 second occurrence → V6, ' + width,
   { timeout: 45000 }, async t => {
     const site = await fixture(t)
-    const edit = sample(site.db)
+    const seed = sample(site.db)
+    // The desktop sample deliberately looks like a command. A literal field
+    // preserves its quotes and verb. The narrow sample supplies plain text.
+    const edit = { ...seed, instruction: width === 375 ? replacement : seed.instruction }
+    const literalBody = edit.instruction
     const browser = await chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
     t.after(() => browser.close())
     const touch = width === 375
@@ -66,11 +72,25 @@ for (const width of [1440, 375]) test('R24/R25 · Chrome V3 second occurrence �
     await step('cancel')
     await pick()
     assert.equal(await field().inputValue(), edit.instruction)
+    await press('改稿')
+    await press('逐字替换')
+    const preparing = page.waitForResponse('**/task.revise')
+    await press('预览改稿')
+    const prepared = await preparing
+    const preview = await prepared.json()
+    assert.equal(preview.status, 'preview')
+    assert.equal(preview.replacement, literalBody)
+    assert.deepEqual(prepared.request().postDataJSON(), { ...edit, requestKey: preview.requestKey,
+      phase: 'preview', mode: 'replace', literal: true })
+    assert.equal(await page.getByLabel('替换后').textContent(), literalBody)
+    assert.equal(await page.locator('.versions button').count(), 5)
+    await step('preview')
     const pending = page.waitForResponse(site.url + '/api/v1/task.revise')
-    await press('发送')
+    await press('确认改稿')
     const response = await pending
     const sent = response.request().postDataJSON()
-    assert.deepEqual(sent, { ...edit, requestKey: sent.requestKey })
+    assert.deepEqual(sent, { ...edit, requestKey: preview.requestKey, mode: 'replace',
+      phase: 'confirm', previewId: preview.previewId, literal: true })
     const result = await response.json()
     assert.equal(result.status, 'completed')
     assert.equal(result.requestKey, sent.requestKey)
@@ -81,7 +101,7 @@ for (const width of [1440, 375]) test('R24/R25 · Chrome V3 second occurrence �
       await button('查看 V6').waitFor()
       assert.equal(await article.getAttribute('data-receipt'), result.receiptId)
       assert.equal(await article.getAttribute('data-version'), result.versionId)
-      assert.equal(await article.locator('pre').textContent(), expected(replacement))
+      assert.equal(await article.locator('pre').textContent(), expected(literalBody))
       await page.getByText('基于 V3 只改选中处', { exact: true }).waitFor()
       await page.getByText('附注 · keep 3', { exact: true }).waitFor()
       assert.equal(await article.getAttribute('data-task'), edit.taskId)
@@ -131,8 +151,14 @@ for (const width of [1440, 375]) test('R24/R25 · Chrome V3 second occurrence �
   })
 
 test('R05/R10 · questions, stale selection, lost response and retry keep the instruction', async t => {
-  const site = await fixture(t)
-  const edit = sample(site.db)
+  let selected!: ReturnType<typeof sample>
+  const site = await production(t, dir => {
+    initSite(dir)
+    const { db } = openSite(dir)
+    try { selected = sample(db) } finally { db.close() }
+  })
+  const edit = { ...selected, instruction: replacement }
+  await enable(t, site)
   const browser = await chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -149,20 +175,38 @@ test('R05/R10 · questions, stale selection, lost response and retry keep the in
   }
   await quote()
   const field = page.getByLabel('改稿要求')
-  for (const question of ['字数？', '核实原意']) {
+  await click('问字数或原意')
+  const questions = [['字数？', '含标点共 24 字。'], ['核实原意', '原句指寻找技能互补的创作者。']] as const
+  for (const [question, expectedAnswer] of questions) {
+    site.respond({ answer: expectedAnswer })
     await field.fill(question)
+    const answer = page.waitForResponse('**/task.revise')
     await click('发送')
-    await page.getByRole('alert').waitFor()
+    assert.equal((await answer).request().postDataJSON().phase, 'ask')
+    assert.equal((await (await answer).json()).status, 'readonly')
+    await page.getByRole('alert').filter({ hasText: expectedAnswer }).waitFor()
     assert.equal(await page.locator('.versions button').count(), 5)
   }
+  assert.deepEqual(site.calls(), questions.map(([instruction]) => ({ operation: 'ask', excerpt: phrase, instruction })))
+  assert.equal(site.db.prepare('SELECT count(*) n FROM receipts').get()!.n, 0)
   await field.fill(edit.instruction)
   const cli = await connect(t, site, 'a', 'cli')
-  success(await cli('task.revise', { ...edit, instruction: '改为另一端的结果' }))
-  await click('发送')
+  await click('改稿')
+  await click('逐字替换')
+  const other = { ...edit, mode: 'replace', instruction: '另一端的结果', literal: true }
+  const preview = await cli('task.revise', { ...other, phase: 'preview' })
+  assert.ok(preview.ok && preview.status === 'preview')
+  const saved = await cli('task.revise', { ...other, phase: 'confirm', previewId: preview.previewId })
+  assert.ok(saved.ok && saved.status === 'completed')
+  await click('预览改稿')
   await page.getByText(/稿件或选区已更新/).waitFor()
   assert.equal(await field.inputValue(), edit.instruction)
   await capture(page, 'stale')
   await quote()
+  await click('改稿')
+  await click('逐字替换')
+  await click('预览改稿')
+  assert.equal(await page.getByLabel('替换后').textContent(), replacement)
   const keys: string[] = []
   page.on('request', req => {
     if (req.url().endsWith('/task.revise')) keys.push(req.postDataJSON().requestKey)
@@ -171,7 +215,7 @@ test('R05/R10 · questions, stale selection, lost response and retry keep the in
     await route.fetch()
     await route.abort()
   }, { times: 1 })
-  await click('发送')
+  await click('确认改稿')
   await page.getByRole('alert').waitFor()
   assert.equal(await field.inputValue(), edit.instruction)
   await click('原请求重试')
@@ -193,20 +237,25 @@ test('F51 · from empty account, cancel the first Friday and reselect the second
   await page.getByLabel('开发登录码').fill(credential(site, 'b'))
   await click('进入我的 Agent')
   await page.getByLabel('私聊内容').fill('周五 / 周五')
-  await click('整理成稿')
-  const before = '1. 周五 / 周五'
-  await page.getByText(before, { exact: true }).first().waitFor()
-  await select(page, false, 3, 5)
+  await page.getByLabel('稿件标题').fill('开拍时间')
+  await click('原样保存')
+  const before = '周五 / 周五'
+  await page.locator('article .selectable').waitFor()
+  await select(page, false, 0, 2)
   await click('回复')
   const field = page.getByLabel('改稿要求')
-  await field.fill('改为周六')
+  await field.fill('周六')
   await click('取消引用')
-  await select(page, false, 8, 10)
+  await select(page, false, 5, 7)
   await click('回复')
-  assert.equal(await field.inputValue(), '改为周六')
-  await click('发送')
+  assert.equal(await field.inputValue(), '周六')
+  await click('改稿')
+  await click('逐字替换')
+  await click('预览改稿')
+  assert.equal(await page.getByLabel('替换后').textContent(), '周六')
+  await click('确认改稿')
   await click('查看 V2')
-  assert.equal(await page.locator('article pre').textContent(), '1. 周五 / 周六')
+  assert.equal(await page.locator('article pre').textContent(), '周五 / 周六')
   await capture(page, 'friday')
   await click('查看 V1')
   assert.equal(await page.locator('article pre').textContent(), before)

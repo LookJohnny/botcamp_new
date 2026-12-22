@@ -20,7 +20,7 @@ const instruction = '给「春季口播」补一句「到店请带邀请函」'
 const text = '到店请带邀请函'
 const denied = failure('forbidden')
 const conflict = failure('conflict')
-const newTask = (text: string) => ({ text, action: 'organize', requestKey: randomUUID() })
+const newTask = (title: string, text = title) => ({ title, text, action: 'save', requestKey: randomUUID() })
 const append = ({ taskId, versionId }: Success<'task.submit'>) => ({
   taskId, requestKey: randomUUID(), baseVersionId: versionId, expectedLatestVersionId: versionId, instruction, text,
 })
@@ -37,12 +37,12 @@ test('B02-01/02 · three summaries, exact homonyms, stable pages even after inte
   const b = await connect(context, site, 'b', 'http')
   context.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const entries = []
-  for (const source of [title + '\n周五到店', '招募', title + '\n周一直播', '排班']) {
-    const saved = await a('task.submit', newTask(source))
+  for (const source of [newTask(title, '周五到店'), newTask('招募'), newTask(title, '周一直播'), newTask('排班')]) {
+    const saved = await a('task.submit', source)
     success(saved)
     entries.push(saved)
   }
-  success(await b('task.submit', newTask(title + '\n隐私')))
+  success(await b('task.submit', newTask(title, '隐私')))
   const page = await a('task.list')
   success(page)
   assert.equal(page.tasks.length, 3)
@@ -71,13 +71,16 @@ test('B02-01/02 · three summaries, exact homonyms, stable pages even after inte
 test('B02-03/06 · real append, immutable V1 and live draft, stale concurrent edits do not write', async context => {
   const site = await fixture(context)
   const a = await connect(context, site, 'a', 'http')
-  const visit = await a('task.submit', newTask(title + '\r\n周五到店 '))
-  const live = await a('task.submit', newTask(title + '\n周一直播'))
+  const visit = await a('task.submit', newTask(title, ' 冬季草稿\r\n周五到店 '))
+  const live = await a('task.submit', newTask(title, '周一直播'))
   success(visit)
   success(live)
   const saved = await a('task.read', { taskId: live.taskId })
   const before = await a('task.read', { taskId: visit.taskId })
   success(before)
+  assert.equal(before.title, title)
+  assert.equal(before.history[0].body, ' 冬季草稿\r\n周五到店 ')
+  assert.equal(before.history[0].method, '原样保存')
   const edit = append(visit)
   const attempts = await Promise.all(Array.from({ length: 12 }, () => a('task.append', edit)))
   const result = attempts[0]!
@@ -114,7 +117,7 @@ test('B02-04 · move only this message, even a V1 source, keep provenance and or
   const b = await connect(context, site, 'b', 'http')
   const reader = await connect(context, site, 'reader', 'mcp')
   const writer = await connect(context, site, 'writer', 'cli')
-  const source = await a('task.submit', newTask('私密\n内部材料'))
+  const source = await a('task.submit', newTask('私密', '内部材料'))
   const target = await a('task.submit', newTask('对外口播'))
   const foreign = await b('task.submit', newTask('乙'))
   success(source)
@@ -169,8 +172,8 @@ test('B02-05 · actual HTTP / CLI / MCP choose, append, replay, conflict, denied
   const owners = await Promise.all(channels.map(channel => connect(context, site, 'a', channel)))
   const writers = await Promise.all(channels.map(channel => connect(context, site, 'writer', channel)))
   const a = owners[0]!
-  const visit = await a('task.submit', newTask(title + '\n周五到店'))
-  const live = await a('task.submit', newTask(title + '\n周一直播'))
+  const visit = await a('task.submit', newTask(title, '周五到店'))
+  const live = await a('task.submit', newTask(title, '周一直播'))
   success(visit)
   success(live)
   const choose = { title, instruction }
@@ -287,7 +290,7 @@ test('B02-06 · aborted receipt and process crash roll back, lost response recov
 
 test('B02-03/07 · repeatable fixture V1–V5, two identical lines in V3, many pages without gaps', context => {
   const root = mkdtempSync(join(tmpdir(), 'bc-v5-'))
-  context.after(() => rmSync(root, { recursive: true, force: true }))
+  context.after(() => rmSync(root, { recursive: true }))
   for (const round of ['first', 'repeat']) {
     const dir = join(root, round)
     const info = seed(dir, false, 64)
@@ -298,7 +301,7 @@ test('B02-03/07 · repeatable fixture V1–V5, two identical lines in V3, many p
       const taskId = info.manifest[0]!.visit
       const draft = execute(db, token, 'task.read', { taskId })
       success(draft)
-      assert.equal(draft.history[2]!.body, '1. 春季口播\n2. 周五到店\n到店请带邀请函\n到店请带邀请函')
+      assert.equal(draft.history[2]!.body, '春季口播\n周五到店\n到店请带邀请函\n到店请带邀请函')
       assert.equal(draft.history.at(-1)!.number, 5)
       const ids: string[] = []
       let cursor: Success<'task.list'>['next']

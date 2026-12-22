@@ -6,9 +6,9 @@ import {
   type Actor, type Operation, type RequestFor, type ResponseFor,
 } from '../packages/contracts/index.ts'
 import { compare, issueDraftGrant, rewrite } from './continuation.ts'
-import { deliver, issueDelivery } from './delivery.ts'
+import { deliver, issueDelivery, delegatedDigest, validDraftText } from './delivery.ts'
 import { chat, list, read } from './history.ts'
-import { decide, issueSelection, status } from './revision.ts'
+import { decide, issueSelection, status, reservedEditKey } from './revision.ts'
 import { issueReview, listReviews, readReview, review } from './review.ts'
 import { digest, identify } from './site.ts'
 
@@ -16,13 +16,25 @@ const ok = { version, ok: true } as const
 const denied = failure('forbidden')
 const isOwner = (actor: Actor) => owners.some(owner => owner === actor)
 
+export type DraftProposal = { body: string, title?: string }
+export type DraftPlan = {
+  agent: true
+  owner: string
+  epoch: number
+  hash: string
+  context: { operation: 'organize', text: string } |
+    { operation: 'continue' | 'shorten', body: string, instruction: string }
+}
+type DraftOptions = { plan: true, proposal?: DraftProposal }
+
 type Edit = RequestFor<'task.append' | 'task.note' | 'message.move'>
 type Write = Edit | RequestFor<'task.submit'>
 
-// Share the exact field order between grant issuance and invocation. Keep the
-// B01 digest format for its outstanding one-shot grants.
+// Keep historical request digests stable for replay. A literal save also
+// binds the title and action chosen by the owner.
 function fingerprint(data: Write) {
-  if ('action' in data) return digest(data.text)
+  if ('action' in data) return data.action === 'save' ?
+    digest(JSON.stringify(['save', data.title, data.text])) : digest(data.text)
   if ('messageId' in data) return digest(JSON.stringify([data.taskId, data.messageId, data.targetTaskId]))
   if ('baseVersionId' in data) return digest(JSON.stringify([data.taskId, data.baseVersionId,
     data.expectedLatestVersionId, data.instruction, data.text]))
@@ -73,7 +85,7 @@ function authorize(db: DatabaseSync, actor: Actor, data: RequestFor<'grant.issue
     (id, owner, helper, permission, task, expires, request_key, source_digest)
     VALUES (?,?,?,?,?,?,?,?)`).run(grantId, actor, data.helper, data.permission, taskId, data.expiresAt,
       data.permission === 'read' ? null : data.requestKey,
-      data.permission === 'read' ? null : data.permission === 'submit' ? digest(data.text) : fingerprint(data))
+      data.permission === 'read' ? null : data.permission === 'submit' ? delegatedDigest('submit', digest(data.text)) : fingerprint(data))
   return { ...ok, grantId, taskId }
 }
 
@@ -82,7 +94,7 @@ function progress(db: DatabaseSync, owner: string, taskId: string, now: number) 
     .run(owner, taskId, now, head(db, taskId).id!)
 }
 
-function write(db: DatabaseSync, actor: Actor, data: Write) {
+function write(db: DatabaseSync, actor: Actor, data: Write, proposal?: DraftProposal) {
   const operation = 'action' in data ? 'submit' : 'messageId' in data ? 'move' : 'baseVersionId' in data ? 'append' : 'note'
   const now = Date.now()
   const { requestKey } = data
@@ -90,14 +102,17 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
   const taskId = 'taskId' in data ? data.taskId : randomUUID()
   const hash = fingerprint(data)
   let owner: string = actor
+  let expires: number | undefined
   if (grantId) {
     if (isOwner(actor)) return denied
     const grant = db.prepare(`
-      SELECT owner FROM grants WHERE id=? AND helper=? AND permission=? AND task=?
-        AND request_key=? AND source_digest=? AND expires>? AND revoked=0
-    `).get(grantId, actor, operation, taskId, requestKey, hash, now)
+      SELECT owner,expires FROM grants g WHERE id=? AND helper=? AND permission=? AND task=?
+        AND request_key=? AND expires>? AND revoked=0
+        AND (source_digest=? OR (source_digest=? AND EXISTS (SELECT 1 FROM receipts WHERE grant_id=g.id)))
+    `).get(grantId, actor, operation, taskId, requestKey, now, delegatedDigest(operation, hash), hash)
     if (typeof grant?.owner !== 'string') return denied
     owner = grant.owner
+    expires = Number(grant.expires)
   } else if (!isOwner(actor)) return denied
   if (operation !== 'submit' && !owns(db, owner, taskId)) return denied
   if ('targetTaskId' in data && !owns(db, owner, data.targetTaskId)) return denied
@@ -111,14 +126,15 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
   `).get(actor, requestKey)
   if (previous) {
     if (previous.grantId !== grantId || previous.operation !== operation ||
-        (previous.hash === null ? !('action' in data) || previous.text !== data.text : previous.hash !== hash)) {
+        ('action' in data && previous.text !== data.text) ||
+        (previous.hash === null ? !('action' in data) || data.action !== 'organize' : previous.hash !== hash)) {
       return failure('conflict')
     }
     const { taskId, messageId, versionId, receiptId } = previous
     return { ...ok, taskId, messageId, receiptId, ...(versionId && { versionId }) }
   }
 
-  if (db.prepare('SELECT 1 FROM revision_jobs WHERE actor=? AND request_key=?').get(actor, requestKey)) {
+  if (reservedEditKey(db, actor, requestKey, 'action' in data && data.action === 'organize' ? 'organize' : undefined)) {
     return failure('conflict')
   }
   if (!('action' in data)) {
@@ -136,9 +152,17 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
     let body: string | undefined
     let number = 1
     if ('action' in data) {
-      const lines = data.text.split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean)
-      const title = Array.from(lines[0]!).slice(0, 48).join('')
-      body = lines.map((line, index) => (index + 1) + '. ' + line).join('\n')
+      let title: string
+      if (data.action === 'save') {
+        title = data.title
+        body = data.text
+      } else {
+        if (!proposal) return { agent: true, owner, epoch: 0, hash,
+          context: { operation: 'organize', text: data.text } } satisfies DraftPlan
+        if (!validDraftText(proposal.title, 120) || !validDraftText(proposal.body)) return failure('unavailable')
+        title = proposal.title
+        body = proposal.body
+      }
       db.prepare('INSERT INTO tasks VALUES (?,?,?,?)').run(taskId, owner, title, now)
     } else if ('baseVersionId' in data) {
       const base = db.prepare('SELECT body FROM versions WHERE id=? AND task=?').get(data.baseVersionId, taskId)!
@@ -160,22 +184,37 @@ function write(db: DatabaseSync, actor: Actor, data: Write) {
   progress(db, owner, target, now)
   db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)')
     .run(receiptId, actor, requestKey, grantId, target, operation, messageId, versionId, hash)
+  // The writer lock excludes concurrent revocation, but not the passage of
+  // time. A rejection rolls back the message, assignment, progress and receipt.
+  if (expires !== undefined && expires <= Date.now()) return denied
   return { ...ok, taskId: target, messageId, receiptId, ...(versionId && { versionId }) }
 }
 
 type SyncOperation = Exclude<Operation, 'task.revise'>
-function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknown, key: string) {
+function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknown, key: string, proposal?: DraftProposal) {
   switch (name) {
+    case 'grant.preview':
+    case 'agent.info':
+    case 'agent.configure': return denied
     case 'session.open': {
       const { sessionDigest } = input[name].parse(body)
       if (!isOwner(actor) || !db.prepare('SELECT 1 FROM identities WHERE digest=?').get(key)) return denied
-      db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now())
+      // The caller chooses the digest. Registration is single-use, including
+      // after expiry. Older sites deleted sessions on logout, but the first
+      // segment of an existing preview or call still proves prior use.
+      const known = db.prepare(`SELECT 1 FROM identities WHERE digest=?
+        UNION ALL SELECT 1 FROM sessions WHERE digest=?
+        UNION ALL SELECT 1 FROM revision_previews WHERE session_digest=? OR session_digest GLOB ?
+        UNION ALL SELECT 1 FROM agent_calls WHERE session_digest=? OR session_digest GLOB ?
+        LIMIT 1`)
+      const scoped = sessionDigest + ':*'
+      if (known.get(sessionDigest, sessionDigest, sessionDigest, scoped, sessionDigest, scoped)) return denied
       db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(sessionDigest, actor, Date.now() + 86400000)
       return ok
     }
     case 'session.logout':
       input[name].parse(body)
-      return db.prepare('DELETE FROM sessions WHERE digest=?').run(key).changes ? ok : denied
+      return db.prepare('UPDATE sessions SET expires=0 WHERE digest=?').run(key).changes ? ok : denied
     case 'assistant.switch': {
       const { taskId, helper } = input[name].parse(body)
       if (!isOwner(actor) || !owns(db, actor, taskId)) return denied
@@ -195,6 +234,7 @@ function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknow
     case 'task.choose': {
       if (!isOwner(actor)) return denied
       const data = input[name].parse(body)
+      if ('targets' in data) return failure('disconnected')
       return { ...list(db, actor, data, data.title), status: 'choose', instruction: data.instruction }
     }
     case 'chat.list':
@@ -214,53 +254,69 @@ function route(db: DatabaseSync, actor: Actor, name: SyncOperation, body: unknow
     case 'review.list':
       return listReviews(db, actor, input[name].parse(body))
     case 'task.continue':
-      return rewrite(db, actor, input[name].parse(body))
+      return rewrite(db, actor, input[name].parse(body), proposal)
     case 'task.compare':
       return compare(db, actor, input[name].parse(body))
     case 'task.download':
     case 'task.finalize':
     case 'task.shorten':
-      return deliver(db, actor, input[name].parse(body))
+      return deliver(db, actor, input[name].parse(body), proposal)
     case 'task.read':
       return read(db, actor, input[name].parse(body).taskId)
     case 'task.submit':
     case 'task.append':
     case 'task.note':
     case 'message.move':
-      return write(db, actor, input[name].parse(body))
+      return write(db, actor, input[name].parse(body), proposal)
   }
 }
 
+// Only the network coordinator may request an internal plan. Its transaction
+// also binds the claim or approved candidate to the business receipt.
 export function execute<Name extends SyncOperation>(
   db: DatabaseSync, token: string, name: Name, body: unknown,
-): ResponseFor<Name> {
+): ResponseFor<Name>
+export function execute<Name extends SyncOperation>(
+  db: DatabaseSync, token: string, name: Name, body: unknown, options: DraftOptions,
+): ResponseFor<Name> | DraftPlan
+export function execute<Name extends SyncOperation>(
+  db: DatabaseSync, token: string, name: Name, body: unknown, options?: DraftOptions,
+): ResponseFor<Name> | DraftPlan {
+  if (options) {
+    if (!db.isTransaction || !options.plan) return failure('unavailable')
+    return transaction(false)
+  }
   try {
-    if (name === 'review.read') {
+    if (name === 'review.read' || name === 'revision.status') {
       // A WAL snapshot can outlive a revocation. Check for commits from
       // other connections outside both ends of the transaction. On change,
       // discard the entire response and reauthorize under the writer lock.
       const version = db.prepare('PRAGMA data_version')
       const before = version.get()!.data_version
       const reply = transaction(true)
-      if (!reply.ok || version.get()!.data_version === before) return reply
+      if ('agent' in reply || !reply.ok || version.get()!.data_version === before) return reply
     }
     return transaction(['session.info', 'review.list', 'task.list', 'task.choose', 'chat.list',
-      'task.read', 'task.download', 'task.compare', 'revision.status'].includes(name))
+      'task.read', 'task.download', 'task.compare'].includes(name))
   } catch {
     if (db.isTransaction) db.exec('ROLLBACK')
     return failure('unavailable')
   }
 
-  function transaction(readonly: boolean): ResponseFor<Name> {
-    db.exec(readonly ? 'BEGIN' : 'BEGIN IMMEDIATE')
+  function transaction(readonly: boolean): ResponseFor<Name> | DraftPlan {
+    if (!options) db.exec(readonly ? 'BEGIN' : 'BEGIN IMMEDIATE')
     const identity = identify(db, token)
     if (!identity) {
-      db.exec('ROLLBACK')
+      if (!options) db.exec('ROLLBACK')
       return failure('unauthenticated')
     }
     let value: unknown
     try {
-      value = route(db, identity, name, body, digest(token))
+      const dispatched = route(db, identity, name, body, digest(token), options?.proposal)
+      if ('agent' in dispatched) {
+        if (options && dispatched.context.operation!=='review') return dispatched as DraftPlan
+        value = failure('unavailable')
+      } else value = dispatched
     } catch (error) {
       if (!(error instanceof ZodError)) throw error
       // Keep malformed envelopes invalid. An empty or split UTF-16 excerpt
@@ -272,12 +328,11 @@ export function execute<Name extends SyncOperation>(
       value = failure(badSelection ? 'reselect' : 'invalid')
     }
     const outcome = result[name].parse(value)
-    if (outcome.ok && (name === 'task.review' || name === 'review.read' || name === 'review.list') &&
-        identify(db, token) !== identity) {
-      db.exec('ROLLBACK')
+    if (outcome.ok && name !== 'session.logout' && identify(db, token) !== identity) {
+      if (!options) db.exec('ROLLBACK')
       return failure('unauthenticated')
     }
-    db.exec(outcome.ok ? 'COMMIT' : 'ROLLBACK')
+    if (!options) db.exec(outcome.ok ? 'COMMIT' : 'ROLLBACK')
     return outcome
   }
 }

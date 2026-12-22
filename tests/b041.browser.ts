@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Page } from 'playwright'
-import { digest, initSite } from '../src/site.ts'
+import { digest } from '../src/site.ts'
+import { enable, production } from './network-site.ts'
 import { channels, connect, credential, success } from './driver.ts'
 import { audit } from './b041-audit.ts'
 import { seed } from './b041-fixture.ts'
@@ -13,20 +14,20 @@ import { seed } from './b041-fixture.ts'
 const original = '宣传片口播\n脚本写好了，谁来一起拍？'
 const second = '🎬 把想法告诉你的搭档。\n\n你们聊聊剧本，一起拍出第一条短片。'
 const third = '来吧，今天就开拍！\n'
-const v1 = '1. 宣传片口播\n2. 脚本写好了，谁来一起拍？'
+const v1 = original
 const v2 = v1 + '\n' + second
 const v3 = v2 + '\n' + third
-const v4 = v2 + '\n'
+const v4 = '🎬 带上剧本，和搭档一起开拍！\n'
 const texts = [v1, v2, v3, v4]
 
 for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real saves, failure, cold Chrome ' + width,
   { timeout: 60000 }, async t => {
     const root = mkdtempSync(join(tmpdir(), 'b041-web-'))
-    const dir = join(root, 'site')
-    const evidence = join(process.env.BC_EVIDENCE ?? root, String(width))
+    const site = await production(t)
+    const { dir } = site
+    const evidence = join(process.env.BC_EVIDENCE ?? root, 'b041', String(width))
     mkdirSync(evidence, { recursive: true })
-    initSite(dir)
-    let site = await launch(dir)
+    await enable(t, site)
     const narrow = width === 375
     const viewport = { width, height: narrow ? 812 : 1000 }
     const openChrome = () => chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
@@ -40,8 +41,7 @@ for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real save
     t.after(async () => {
       if (page && !page.isClosed()) await page.screenshot({ path: join(evidence, 'last.png') }).catch(() => {})
       await browser.close()
-      await site.stop()
-      rmSync(root, { recursive: true, force: true })
+      rmSync(root, { recursive: true })
     })
     async function visit() {
       const page = await browser.newPage({ viewport, isMobile: narrow, hasTouch: narrow, locale: 'zh-CN', acceptDownloads: true })
@@ -111,16 +111,12 @@ for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real save
       console.log(width, stage, filename, bytes.length, digest(bytes.toString('utf8')))
       return bytes
     }
-    const field = () => page.getByLabel('任务要求')
-    async function send(instruction: string) {
-      await field().fill(instruction)
-      await press('发送要求')
-    }
     page = await visit()
     await login('a')
     check('empty', 0, 0)
     await page.getByLabel('私聊内容').fill(original)
-    await press('整理成稿')
+    await page.getByLabel('稿件标题').fill('宣传片口播')
+    await press('原样保存')
     await verify(1)
     await download(1, 'new')
     for (const [i, text] of [second, third].entries()) {
@@ -138,19 +134,23 @@ for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real save
     await page.context().setOffline(false)
     const file = await download(3, 'unmarked')
     assert.deepEqual(await download(3, 'repeat'), file)
-    for (const instruction of ['第三版定稿吗', '别把第三版定稿', '“第三版定稿”', '第六版定稿']) {
-      await send(instruction)
-      await page.locator('.draft-command [role=alert]').waitFor()
-      assert.equal(await field().inputValue(), instruction)
-    }
-    assert.deepEqual(check('downloads + unsafe intent', 3, 0), initial)
+    await press('标为定稿')
+    await press('取消')
+    await press('标为定稿')
+    await press('查看 V2')
+    assert.equal(await page.getByRole('button', { name: '确认定稿 V3' }).count(), 0)
+    await press('查看 V3')
+    assert.deepEqual(check('downloads + cancelled and stale confirmation', 3, 0), initial)
+    assert.deepEqual(keys, [])
+    assert.deepEqual(site.calls(), [])
     await capture('03-reselect')
     await page.route('**/task.finalize', async route => {
       const committed = await route.fetch()
       assert.equal(committed.status(), 200)
       await route.abort()
     }, { times: 1 })
-    await send(narrow ? '第三版就定稿吧' : '第三版定稿')
+    await press('标为定稿')
+    await press('确认定稿 V3')
     await page.getByText(/还未核对到回执/).waitFor()
     assert.equal(await page.locator('.chosen').count(), 0)
     const committed = check('commit without browser acknowledgement', 3, 1)
@@ -161,7 +161,17 @@ for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real save
     assert.deepEqual(check('original key replay', 3, 1), committed)
     assert.equal(await page.locator('article .chosen').textContent(), '已定稿')
     await capture('04-personal')
-    await send('把文稿再缩短一点')
+    const instruction = '把文稿再缩短一点，留下开拍的邀请。'
+    site.respond({ body: v4 })
+    await press('缩短稿件')
+    await page.getByLabel('缩短要求', { exact: true }).fill(instruction)
+    await press('预览缩短')
+    assert.equal(await page.getByLabel('预览正文').textContent(), v4)
+    assert.deepEqual(site.calls(), [{ operation: 'shorten', body: v3, instruction }])
+    const proposed = check('V4 preview only', 3, 1)
+    assert.deepEqual(proposed.versions, committed.versions)
+    assert.deepEqual(proposed.actions, committed.actions)
+    await press('确认生成 V4')
     await verify(4)
     await page.getByText('基于 V3 缩短文稿', { exact: true }).waitFor()
     assert.ok(v4.length < v3.length)
@@ -171,8 +181,7 @@ for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real save
     await capture('05-v4')
     await page.context().close()
     await browser.close()
-    await site.stop()
-    site = await launch(dir)
+    await site.restart(false)
     browser = await openChrome()
     page = await visit()
     await login('a')
@@ -222,16 +231,16 @@ for (const width of [1440, 375]) test('S15-A1/A4/R01 · empty account, real save
     await capture('09-switched')
     assert.deepEqual(external, [])
     assert.deepEqual(errors, [])
-    const allowed = ['health','session.info','session.open','session.logout','task.list','chat.list','task.read',
+    const allowed = ['agent.info','health','session.info','session.open','session.logout','task.list','chat.list','task.read',
       'task.submit','task.append','task.download','task.finalize','task.shorten']
     assert.deepEqual(requests.filter(name => !allowed.includes(name)), [])
-    assert.equal(requests.filter(name => name === 'task.shorten').length, 1)
+    assert.equal(requests.filter(name => name === 'task.shorten').length, 2)
+    assert.equal(site.calls().length, 1)
     assert.deepEqual(check('switched', 4, 1).versions, final.versions)
     console.log('S15-R01', browser.version(), viewport, 'unexpected/external', errors.length, external.length, requests)
     writeFileSync(join(evidence, 'ledger.json'), JSON.stringify({ viewport, chrome: browser.version(), requests,
       external, errors, observations }, null, 2))
     await page.context().close()
-    await site.stop()
   })
 
 test('F49 · same title chooser, V5 → personal V3, stale warning, late replay, logout during download', { timeout: 35000 }, async t => {
@@ -244,7 +253,7 @@ test('F49 · same title chooser, V5 → personal V3, stale warning, late replay,
   t.after(async () => {
     await browser.close()
     await site.stop()
-    rmSync(root, { recursive: true, force: true })
+    rmSync(root, { recursive: true })
   })
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   page.setDefaultTimeout(6000)
@@ -266,7 +275,7 @@ test('F49 · same title chooser, V5 → personal V3, stale warning, late replay,
   const before = inspect()
   const original = '「宣传片口播」第三版就定稿吧'
   await page.getByLabel('私聊内容').fill(original)
-  await click('选择任务')
+  await click('选择底稿')
   const candidates = page.locator('dialog .choices button')
   await candidates.first().waitFor()
   assert.equal(await candidates.count(), 2)
@@ -274,13 +283,15 @@ test('F49 · same title chooser, V5 → personal V3, stale warning, late replay,
   await click('取消')
   assert.equal(await page.getByLabel('私聊内容').inputValue(), original)
   assert.deepEqual(inspect(), before)
-  await click('选择任务')
-  await candidates.filter({ hasText: 'V5' }).click()
-  const field = page.getByLabel('任务要求')
-  assert.equal(await field.inputValue(), '第三版就定稿吧')
+  await page.locator('nav [data-task="' + selected.taskId + '"]').click()
+  await click('查看 V3')
   assert.equal(await page.locator('article').getAttribute('data-task'), selected.taskId)
   assert.deepEqual(inspect(), before)
-  await click('发送要求')
+  const chooseDisplayed = async (n: number) => {
+    await click('标为定稿')
+    await click('确认定稿 V' + n)
+  }
+  await chooseDisplayed(3)
   await page.getByRole('status').filter({ hasText: '已把 V3 标为定稿' }).waitFor()
   await page.getByText('最新 V5', { exact: true }).waitFor()
   await capture('v5-personal-v3')
@@ -288,18 +299,18 @@ test('F49 · same title chooser, V5 → personal V3, stale warning, late replay,
   assert.deepEqual(inspect().choices, { [selected.taskId]: { versionId: selected.versions[2]!.versionId, generation: 1 } })
   const choose = async (n: number, expectedGeneration: number) => {
     const changed = await a('task.finalize', { taskId: selected.taskId, versionId: selected.versions[n-1]!.versionId,
-      instruction: 'V' + n + '定稿', requestKey: 'from-cli-' + expectedGeneration, expectedGeneration })
+      confirmed: true, instruction: 'V' + n + '定稿', requestKey: 'from-cli-' + expectedGeneration, expectedGeneration })
     success(changed)
   }
   await choose(2, 1)
-  await field.fill('第五版定稿')
-  await click('发送要求')
+  await click('查看 V5')
+  await chooseDisplayed(5)
   await page.getByText(/版本或定稿已更新/).waitFor()
   await capture('choice-conflict')
-  assert.equal(await field.inputValue(), '第五版定稿')
+  assert.equal(await page.locator('article').getAttribute('data-version'), selected.versions[4]!.versionId)
   assert.equal(inspect().choices[selected.taskId]!.generation, 2)
   await page.route('**/task.finalize', async route => { await route.fetch(); await route.abort() }, { times: 1 })
-  await click('发送要求')
+  await chooseDisplayed(5)
   await page.getByText(/还未核对到回执/).waitFor()
   await choose(3, 3)
   await click('原请求重试')

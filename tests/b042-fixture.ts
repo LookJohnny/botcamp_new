@@ -22,7 +22,7 @@ export function seed(dir: string, perOwner = 2) {
         db.prepare('UPDATE versions SET base=(SELECT id FROM versions WHERE task=? AND number=2) WHERE id=?')
           .run(taskId, expectedLatestVersionId)
         const choice = execute(db, token, 'task.finalize', { taskId, versionId: baseVersionId,
-          instruction: '第三版定稿', requestKey: 'mark-' + i, expectedGeneration: 0 })
+          instruction: '第三版定稿', requestKey: 'mark-' + i, expectedGeneration: 0, confirmed: true })
         assert.ok(choice.ok && choice.status === 'completed')
         const read = execute(db, token, 'task.read', { taskId })
         assert.ok(read.ok && read.personalFinal?.number === 3)

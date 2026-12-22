@@ -17,7 +17,7 @@ import { connect, credential, success } from './driver.ts'
 
 function temporary(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'bc-wal-default-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  t.after(() => rmSync(root, { recursive: true }))
   return join(root, 'site #1? 中文')
 }
 
@@ -27,6 +27,7 @@ function inspect(dir: string, stage: string) {
     db.exec('BEGIN')
     const mode = db.prepare('PRAGMA journal_mode').get()!.journal_mode
     const schema = db.prepare('PRAGMA user_version').get()!.user_version
+    assert.equal(schema, stage === 'site:init' ? 1 : 9)
     assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
     console.log(stage, 'journal_mode', mode, 'schema', schema, 'integrity ok, foreign_key_check 0')
@@ -47,7 +48,7 @@ test('B04.3 · public site:init, simultaneous first start, active reader, three 
   modes.push(inspect(dir, 'first pair'))
   const http = await connect(t, one, 'a', 'http')
   const cli = await connect(t, two, 'a', 'cli')
-  const first = await http('task.submit', { action: 'organize', text: '首稿', requestKey: 'first' })
+  const first = await http('task.submit', { action: 'save', title: '初稿标题', text: '首稿', requestKey: 'first' })
   success(first)
   const { taskId } = first
   const pinned = new DatabaseSync(join(dir, 'site.sqlite'), { readOnly: true })
@@ -73,7 +74,7 @@ test('B04.3 · public site:init, simultaneous first start, active reader, three 
   modes.push(inspect(dir, 'cold start'))
   assert.deepEqual(modes, ['wal','wal','wal','wal'])
   const mcp = await connect(t, cold, 'a', 'mcp')
-  assert.deepEqual(await mcp('task.submit', { action: 'organize', text: '首稿', requestKey: 'first' }), first)
+  assert.deepEqual(await mcp('task.submit', { action: 'save', title: '初稿标题', text: '首稿', requestKey: 'first' }), first)
   const latest = await mcp('task.read', { taskId })
   assert.ok(latest.ok && latest.history.length === 2)
   await cold.stop()
@@ -97,7 +98,7 @@ function isolated(t: TestContext) {
   const path = join(dir, 'site.sqlite')
   try {
     const token = readFileSync(join(origin, 'a.token'), 'utf8')
-    const saved = execute(db, token, 'task.submit', { action: 'organize', text: '保留原文', requestKey: 'saved' })
+    const saved = execute(db, token, 'task.submit', { action: 'save', title: '存档', text: '保留原文', requestKey: 'saved' })
     assert.ok(saved.ok)
     mkdirSync(dir)
     copyFileSync(join(origin, 'site.id'), join(dir, 'site.id'))
@@ -118,8 +119,12 @@ function checkOriginal(path: string) {
 }
 
 for (const [name, sql] of [
-  ['unsupported version', 'PRAGMA user_version=8'],
+  ['unsupported version', 'PRAGMA user_version=10'],
+  ['missing agent history', 'DROP TABLE agent_history'],
+  ['missing agent consent', 'DROP TABLE agent_consent'],
+  ['incomplete call ledger', 'ALTER TABLE agent_calls DROP COLUMN output_digest'],
   ['populated site disguised as bootstrap', 'PRAGMA user_version=1'],
+  ['missing confirmation table', 'DROP TABLE revision_previews'],
   ['missing review table', 'DROP TABLE reviews'],
   ['incomplete session layout', 'ALTER TABLE sessions DROP COLUMN actor'],
   ['dangling task', "PRAGMA foreign_keys=OFF; UPDATE tasks SET owner='unknown'"],
@@ -238,7 +243,7 @@ test('WAL shutdown releases unused browser connections and finishes a started re
     let stopped: Promise<void> | undefined
     try {
       await Promise.all([once(unused, 'connect'), once(active, 'connect')])
-      const payload = JSON.stringify({ action: 'organize', text: '停服前的在途原稿', requestKey: 'drain' })
+      const payload = JSON.stringify({ action: 'save', title: '在途', text: '停服前的在途原稿', requestKey: 'drain' })
       const accepted = once(active, 'data')
       active.write('POST /api/v1/task.submit HTTP/1.1\r\nHost: ' + host + ':' + port +
         '\r\nAuthorization: Bearer ' + credential(site, 'a') + '\r\nContent-Type: application/json' +

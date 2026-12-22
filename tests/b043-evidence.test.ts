@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
-import { isReviewQuestion } from '../packages/contracts/review.ts'
+import { reviewSite } from './protocol-site.ts'
 import { digest } from '../src/site.ts'
 import { audit, delta, reconcile } from './b043-audit.ts'
 import { example } from './b043-fixture.ts'
@@ -54,9 +54,9 @@ const cases = [
 
 for (const [index, [focus, question, records, expected]] of cases.entries()) {
   test('F52-02 · ' + (index + 1) + ' ' + question + ' → ' + expected, async t => {
-    const site = await fixture(t)
+    const site = await reviewSite(t,expected)
     const call = await connect(t, site, 'a', 'http')
-    const draft = await call('task.submit', { action: 'organize', text: '博物馆更新', requestKey: 'v1' })
+    const draft = await call('task.submit', { action: 'save', title:'合成稿件', text: '博物馆更新', requestKey: 'v1' })
     success(draft)
     const { taskId } = draft
     const next = await call('task.append', { taskId, text: focus, instruction: '补一条',
@@ -99,26 +99,22 @@ for (const [index, [focus, question, records, expected]] of cases.entries()) {
       assert.equal(entry.focus, focus)
       journal.push({ reviewId, taskId, versionId, fileId, number: 2, owner: 'a', actor: 'a', helper: 'writer',
         createdAt, receiptId, messageId, replyId, kind: scope.kind, start: scope.start ?? null, end: scope.end ?? null,
-        outcome: expected, materialIds, sourceHashes: sources.map(s => digest(s.text)),
+        outcome: entry.outcome, materialIds, citations:entry.citations,
+        contextDigest:digest(JSON.stringify({operation:'review',excerpt:scope.kind==='selection'?scope.excerpt:body,
+          focus,question,materials:sources.map(s=>s.text)})),
+        outputDigest:digest(JSON.stringify({outcome:entry.outcome,answer,citations:entry.citations})), sourceHashes: sources.map(s => digest(s.text)),
         inputHash: digest(JSON.stringify(['review', taskId, versionId, fileId, scope, focus, question, materialIds])),
         keyHash: digest(requestKey), answerHash: digest(answer), authorityHash: digest('{"sourceGrantIds":[]}') })
       const observed = audit(path, before)
       assert.equal(entry.outcome, expected)
-      assert.equal(isReviewQuestion(question, focus), true)
+      assert.deepEqual(site.calls.at(-1),{operation:'review',excerpt:scope.kind==='selection'?focus:body,
+        focus,question,materials:sources.map(s=>s.text)})
       reconcile(before, observed, journal)
       assert.throws(() => reconcile(before, observed, journal.map(row => ({ ...row, outcome: 'invented' }))))
       delta(before, observed, journal.length)
     }
   })
 }
-
-test('F52 · a quoted subject is not an action, even before the reader selects a scope', () => {
-  for (const question of ['「支持统计字数」这句话属实吗？', '“支持定时发送周报”是否真的？']) {
-    assert.equal(isReviewQuestion(question), true)
-  }
-  assert.equal(isReviewQuestion('统计一下这段的字数'), false)
-  assert.equal(isReviewQuestion('请发送「这句话是真的吗？」'), false)
-})
 
 test('A2 · malformed UTF-16 or empty selection requests reselect without a write', async t => {
   const site = await fixture(t)

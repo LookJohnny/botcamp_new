@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { audit, delta } from './b043-audit.ts'
-import { seed } from './b043-fixture.ts'
+import { digest } from '../src/site.ts'
+import { ledger, storage } from './wal-legacy-storage.ts'
+import { seed } from './b041-fixture.ts'
 import { launch } from './chrome-service.ts'
 import { connect, credential } from './driver.ts'
 
@@ -16,19 +17,44 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) test(
   { timeout: 15000 }, async t => {
     const root = mkdtempSync(join(tmpdir(), 'bc-wal-shutdown-'))
     const dir = join(root, 'site')
-    t.after(() => rmSync(root, { recursive: true, force: true }))
-    const { ask, whole } = seed(dir, 1)[0]!
-    const file = join(dir, 'site.sqlite')
-    const before = audit(file)
-    assert.equal(before.journalMode, 'wal')
-
-    const child = spawn(process.execPath, ['src/server.ts'], { env: { BC_DATA: dir, PORT: '0' } })
+    t.after(() => rmSync(root, { recursive: true }))
+    const { taskId, versions } = seed(dir, 1)[0]!
+    const { versionId, fileId } = versions[2]!
+    assert.deepEqual(storage(dir), { mode: 'wal', schema: 9 })
+    // Use the production server, shutdown handling and subprocess protocol.
+    // This synthetic executable accepts only a review and has no network code.
+    const executable = join(root, 'review-fixture.cjs')
+    writeFileSync(executable, `#!${process.execPath}
+      const input = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
+      if (input.operation !== 'review' || input.materials.length) process.exit(1)
+      process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false,
+        structured_output: { outcome: 'unverified', answer: '本次没有指定资料，未核实。', citations: [] } }))
+    `, { mode: 0o700, flag: 'wx' })
+    const child = spawn(process.execPath, ['src/server.ts'], { env: {
+      BC_DATA: dir, PORT: '0', BC_AGENT_CLAUDE: executable, BC_AGENT_CLAUDE_AUTH_HELPER: '/usr/bin/false', TMPDIR: root,
+    } })
     const exit = once(child, 'exit')
     const sockets: Socket[] = []
     try {
       const [line] = await Promise.race([once(child.stdout, 'data'), exit.then(() => { throw Error('startup') })])
       const url = String(line).trim()
       assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/)
+      const owner = await connect(t, { dir, url }, 'a', 'http')
+      const info = await owner('agent.info')
+      assert.ok(info.ok && info.available && info.agentId && !info.enabled)
+      const authorized = await owner('agent.configure', { enabled: true, agentId: info.agentId })
+      assert.ok(authorized.ok && authorized.enabled)
+      const source = await owner('task.read', { taskId })
+      assert.ok(source.ok)
+      const body = source.history[2]!.body
+      const focus = '镜头 3，出发！'
+      const offset = body.indexOf(focus)
+      assert.ok(offset >= 0)
+      const common = { taskId, versionId, fileId, focus, question: '请核对片场计划。', materialIds: [] }
+      const ask = { ...common, requestKey: 'selection',
+        scope: { kind: 'selection', start: offset, end: offset + focus.length, excerpt: focus } }
+      const whole = { ...common, requestKey: 'whole', scope: { kind: 'whole', bodyDigest: digest(body) } }
+      const before = ledger(dir)
       const { hostname: host, port } = new URL(url)
       const dial = () => {
         const socket = createConnection({ host, port: Number(port) })
@@ -79,18 +105,29 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) test(
       assert.deepEqual(accepted, [1, 1])
       assert.ok(elapsed < 3000, 'drain waited for keep-alive timeout')
       for (const r of requests) assert.match(r.response(), /\r\nConnection: close\r\n/i)
-      const after = delta(before, audit(file, before), 2)
+      const after = ledger(dir)
+      const changes = Object.fromEntries(Object.keys(after.counts).map(key =>
+        [key, after.counts[key]! - before.counts[key]!]).filter(([, delta]) => delta))
+      assert.deepEqual(changes, { agent_calls: 2, reviews: 2, messages: 4, receipts: 2 })
+      for (const [name, hash] of Object.entries(before.hashes)) {
+        if (!Object.hasOwn(changes, name)) assert.equal(after.hashes[name], hash, name)
+      }
+      assert.deepEqual(storage(dir), { mode: 'wal', schema: 9 })
       const cold = await launch(dir)
       try {
         const replay = await connect(t, cold, 'a', 'http')
         for (const [i, input] of [ask, whole].entries()) {
           const result = await replay('task.review', input)
           assert.ok(result.ok && result.status === 'reviewed' && result.replayed)
+          assert.equal(result.versionId, versionId)
+          assert.equal(result.outcome, 'unverified')
+          assert.deepEqual(result.scope, input.scope)
+          assert.equal(result.method, '用户授权助手')
           const response = requests[i]!.response()
           assert.ok(response.includes(result.receiptId) && response.includes(result.reviewId))
           assert.match(response, /"replayed":false/)
         }
-        assert.deepEqual(audit(file, before), after)
+        assert.deepEqual(ledger(dir), after)
         console.log(signal, 'WAL, +2 reviews, +4 messages, +2 receipts, no new versions, both cold replays unchanged')
       } finally { await cold.stop() }
     } finally {
@@ -104,7 +141,7 @@ test('WAL shutdown releases idle keep-alive and incomplete headers without waiti
   { timeout: 10000 }, async t => {
     const root = mkdtempSync(join(tmpdir(), 'bc-wal-idle-'))
     const dir = join(root, 'site')
-    t.after(() => rmSync(root, { recursive: true, force: true }))
+    t.after(() => rmSync(root, { recursive: true }))
     seed(dir, 1)
     const site = await launch(dir)
     const { hostname: host, port } = new URL(site.url)

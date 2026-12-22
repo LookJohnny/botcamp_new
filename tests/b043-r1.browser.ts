@@ -5,29 +5,30 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { chromium, type APIResponse, type Locator, type Page } from 'playwright'
-import { digest, initSite } from '../src/site.ts'
-import { launch, revokeBefore } from './chrome-service.ts'
+import { digest } from '../src/site.ts'
+import { revokeBefore } from './chrome-service.ts'
 import { select } from './selection.ts'
 import { reviewLedger } from './b043-browser-observer.ts'
 import { result } from '../packages/contracts/index.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit } from './b042-audit.ts'
-import { audit as auditReviews, delta } from './b043-audit.ts'
+import { enable, production } from './network-site.ts'
 
 const phrase = '周五'
 const question = '这句话属实吗？'
 const proof = '验证通过：周五'
-const body = '1. 开场安排\n2. 周五见。'
+const body = '开场安排\n周五见。'
+const supported = { outcome: 'supported', answer: '合成答复，材料与引用相符。', citations: [0] }
 
 async function open(t: TestContext, width: number) {
   const cleanup = new AsyncDisposableStack()
   t.after(() => cleanup.disposeAsync())
   const root = mkdtempSync(join(tmpdir(), 'b043-r1-'))
-  cleanup.defer(() => rmSync(root, { recursive: true, force: true }))
-  const dir = join(root, 'site')
-  initSite(dir)
-  const site = await launch(dir)
-  cleanup.defer(site.stop)
+  cleanup.defer(() => rmSync(root, { recursive: true }))
+  const site = await production(t)
+  const { dir } = site
+  await enable(t, site)
+  site.respond(supported)
   const browser = await chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
   cleanup.defer(() => browser.close())
   const touch = width === 375, viewport = { width, height: touch ? 812 : 900 }
@@ -59,12 +60,13 @@ async function open(t: TestContext, width: number) {
       [...document.querySelectorAll('.room,article,.revise,.quotation')].every(el => el.scrollWidth <= el.clientWidth)))
     await page.screenshot({ path: join(evidence, name + '.png') })
   }
-  console.log('src/server.ts', site.url, browser.version(), viewport, 'touch emulation', touch)
+  console.log('pnpm start, isolated CLI reply', site.url, browser.version(), viewport, 'touch emulation', touch)
   await page.goto(site.url)
   await page.getByLabel('开发登录码').fill(credential(site, 'a'))
   await press('进入我的 Agent')
-  await page.getByLabel('私聊内容').fill('开场安排\n周五见。')
-  await press('整理成稿')
+  await page.getByLabel('私聊内容').fill(body)
+  await page.getByLabel('稿件标题').fill('开场安排')
+  await press('原样保存')
   assert.equal(await page.locator('article pre').textContent(), body)
   async function add(text: string) {
     await press('补充文字资料')
@@ -135,10 +137,11 @@ for (const width of [1440, 375]) {
   for (const kind of ['whole', 'selection']) test('F52-03 · ' + kind + ' across retry states ' + width,
     { timeout: 35000 }, async t => {
       const { page, touch, button, press, click, field, focus, quote, note, capture, pick,
-        database, attempts, material, inspect } = await open(t, width)
+        database, attempts, material, inspect, site } = await open(t, width)
       const before = inspect()
       if (kind === 'whole') {
         await press('引用整稿')
+        await press('只复核')
         await focus.fill(phrase)
       } else {
         await pick()
@@ -202,13 +205,15 @@ for (const width of [1440, 375]) {
       assert.deepEqual(await (await replay).json(), { ...saved, replayed: true })
       await page.locator('[aria-label="复核结论"][data-receipt="' + saved.receiptId + '"]').waitFor()
       assert.deepEqual(inspect(), committed)
+      assert.deepEqual(site.calls(), [{ operation: 'review', excerpt: kind === 'whole' ? body : phrase,
+        focus: phrase, question, materials: [proof] }])
       assert.equal(attempts.length, 3)
       assert.equal(new Set(attempts).size, 1, 'The entire request including its key must be unchanged')
       console.log(kind, 'offline → committed and held → lost → replay: 3 identical requests, 1 receipt, 0 new versions')
     })
 
-  test('F52-01 · clarify mixed commands before sending, then review and edit separately ' + width, { timeout: 60000 }, async t => {
-    const { page, press, click, pick, quote, focus, note, field, attempts, button, inspect, capture, database, material } = await open(t, width)
+  test('F52-01 · explicit scope, simulated clarification, read-only review and literal edit ' + width, { timeout: 60000 }, async t => {
+    const { page, press, click, pick, quote, focus, note, field, attempts, button, inspect, capture, database, material, site } = await open(t, width)
     const mixed = [
       '改为周六，请主助手查上线记录', '改为周六，让主助手看证据', '改为周六，顺带查资料', '改为周六，一起查资料',
       '改为周六，上线没有', '改为周六，另外，查资料',
@@ -221,37 +226,51 @@ for (const width of [1440, 375]) {
       '改成日落前并确认一下', '请先核实再把这句改为山路封闭',
       '改为周六，证据给我看', '改为周六，查原文', '改为周六有无上线记录', '改为周六，先别改',
     ]
-    const before = inspect()
-    for (const kind of ['selection', 'whole']) {
-      if (kind === 'selection') await pick()
-      else {
+    const initial = inspect()
+    await pick()
+    const original = await quote.innerText()
+    // These are independent user inputs, not a list of patterns to recognize.
+    // With no chosen action nothing may be submitted. With review chosen,
+    // only the configured CLI reply can ask the user for clarification.
+    for (const instruction of mixed) {
+      await field.fill(instruction)
+      assert.ok(await button('发送').isDisabled())
+      assert.equal(await field.inputValue(), instruction)
+      assert.equal(await quote.innerText(), original)
+    }
+    assert.deepEqual(attempts, [])
+    assert.deepEqual(inspect(), initial)
+    site.respond({ clarify: true })
+    for (const [index, scope] of ['selection', 'whole'].entries()) {
+      if (scope === 'whole') {
         await press('引用整稿')
         await focus.fill(phrase)
-        await click(note)
       }
-      const original = await quote.innerText()
-      for (const [index, instruction] of mixed.entries()) {
-        await field.fill(instruction)
-        await press('发送')
-        const alert = page.getByRole('alert')
-        await alert.or(button('查看 V2')).first().waitFor()
-        if (attempts.length) console.log('Unexpected submissions', attempts.length, 'versions after mixed command', inspect().counts.versions)
-        if ([0, 3, 7, 13, 16].includes(index)) await capture('mixed-' + kind + '-' + index)
-        assert.equal(attempts.length, 0, kind + ' mixed command reached the service: ' + instruction)
-        assert.match(await alert.innerText(), /分开|单独/)
-        assert.equal(await field.inputValue(), instruction)
-        assert.equal(await quote.innerText(), original)
-        assert.equal(await quote.locator('div').textContent(), kind === 'whole' ? body : phrase)
-        assert.equal(await page.locator('article pre').textContent(), body)
-        if (kind === 'whole') {
-          assert.equal(await focus.inputValue(), phrase)
-          assert.ok(await note.isChecked())
-        }
-        assert.deepEqual(inspect(), before)
-      }
-      console.log(kind, mixed.length, 'mixed instructions: 0 review/revise requests, 0 writes')
+      await press('只复核')
+      await click(note)
+      const instruction = mixed[index]!
+      await field.fill(instruction)
+      const sent = page.waitForResponse('**/task.review')
+      await press('发送')
+      const reply = await sent
+      assert.equal(reply.request().postDataJSON().question, instruction)
+      assert.equal((await reply.json()).error, 'clarify')
+      await page.getByRole('alert').filter({ hasText: /单独/ }).waitFor()
+      assert.equal(await field.inputValue(), instruction)
+      assert.equal(await quote.locator('div').textContent(), scope === 'whole' ? body : phrase)
+      assert.ok(await note.isChecked())
+      assert.deepEqual(site.calls().at(-1), { operation: 'review', excerpt: scope === 'whole' ? body : phrase,
+        focus: phrase, question: instruction, materials: [proof] })
+      await capture('clarify-' + scope)
     }
+    const before = inspect()
+    for (const [table, hash] of Object.entries(initial.hashes)) {
+      if (table !== 'agent_calls') assert.equal(before.hashes[table], hash, table)
+    }
+    assert.equal(attempts.length, 2)
+    site.respond(supported)
     await pick()
+    await press('只复核')
     await field.fill(question)
     await click(note)
     const sent = page.waitForResponse('**/task.review')
@@ -264,18 +283,18 @@ for (const width of [1440, 375]) {
     assert.equal(checked.counts.versions, 1)
     assert.equal(checked.counts.reviews, 1)
     assert.deepEqual(checked.versions, before.versions)
-    const replacements = [
-      ['改为周六', '周六'], ['改为「查资料」', '查资料'], ['替换成下周一发布', '下周一发布'],
-      ['改为资料核对窗口在西侧', '资料核对窗口在西侧'],
-      ['改为「请先确认资料，再看看上线了没？」', '请先确认资料，再看看上线了没？'],
-    ] as const
+    const replacements = ['周六', '查资料', '下周一发布', '资料核对窗口在西侧', '请先确认资料，再看看上线了没？']
     let previous = phrase
-    for (const [index, [instruction, literal]] of replacements.entries()) {
+    for (const [index, literal] of replacements.entries()) {
       const i = index + 2
       if (index) await pick(previous)
-      await field.fill(instruction)
+      await field.fill(literal)
+      await press('改稿')
+      await press('逐字替换')
+      await press('预览改稿')
+      assert.equal(await page.getByLabel('替换后').textContent(), literal)
       const revised = page.waitForResponse('**/task.revise')
-      await press('发送')
+      await press('确认改稿')
       assert.equal((await revised).status(), 200)
       await button('查看 V' + i).waitFor()
       assert.equal(await page.locator('article pre').textContent(), body.replace(phrase, literal))
@@ -286,7 +305,8 @@ for (const width of [1440, 375]) {
       previous = literal
       await capture('explicit-v' + i)
     }
-    assert.equal(attempts.length, 1 + replacements.length)
+    assert.equal(attempts.length, 3 + 2 * replacements.length)
+    assert.equal(site.calls().length, 3)
     console.log(replacements.length, 'explicit replacements, original review unchanged')
   })
 
@@ -297,8 +317,14 @@ for (const width of [1440, 375]) {
       const draft = '下一次会议的私聊草稿，尚未发送。'
       await hideDraft(draft)
       await pick()
-      await field.fill('改为周六')
+      await field.fill('周六')
+      await press('改稿')
+      await press('逐字替换')
       const before = inspect()
+      if (stage === 'readback') {
+        await press('预览改稿')
+        assert.equal(await page.getByLabel('替换后').textContent(), '周六')
+      }
       const read = stage === 'readback' || stage === 'reselect'
       if (stage === 'expired') await revokeBefore(page, site.url, 'task.revise')
       else {
@@ -312,7 +338,7 @@ for (const width of [1440, 375]) {
       }
       const edit = page.waitForResponse('**/task.revise')
       const refresh = read && page.waitForResponse('**/task.read')
-      await press('发送')
+      await press(stage === 'readback' ? '确认改稿' : '预览改稿')
       const result = await edit
       if (refresh) assert.equal((await refresh).status(), 403)
       if (stage === 'expired') {
@@ -342,8 +368,8 @@ for (const width of [1440, 375]) {
     })
   }
 
-  test('F52 R2 · natural questions with exact quotes and authorized sources ' + width, { timeout: 60000 }, async t => {
-    const { page, press, click, pick, focus, field, add, button, inspect, database, capture, attempts } = await open(t, width)
+  test('F52 R2 · synthetic CLI responses with exact quotes and authorized sources ' + width, { timeout: 60000 }, async t => {
+    const { page, press, click, pick, focus, field, add, button, inspect, database, capture, attempts, site } = await open(t, width)
     const live = '预约功能已经上线', ticket = '入馆需出示纸质票'
     const offline = '支持离线使用', nested = '点击「离线模式」开关', command = '改为周五'
     const extra = [live, ticket, offline, nested, command, live].join('\n')
@@ -372,15 +398,21 @@ for (const width of [1440, 375]) {
     for (const [, , , sources] of questions) {
       for (const text of sources) if (!notes.has(text)) notes.set(text, (await add(text)).messageId)
     }
-    const baseline = auditReviews(database)
+    const baseline = inspect()
     for (const [index, [kind, text, query, sources, outcome]] of questions.entries()) {
       const start = full.lastIndexOf(text)
+      const candidate = { outcome, answer: '合成复核答复 ' + (index + 1), citations: sources.map((_, n) => n) }
+      site.respond(candidate)
       if (kind === 'whole') {
         await press('引用整稿')
+        await press('只复核')
         await focus.fill(text)
-      } else await pick(text, true)
+      } else {
+        await pick(text, true)
+        await press('只复核')
+      }
       await field.fill(query)
-      assert.match(await page.locator('.review-intent').innerText(), /本次只复核/)
+      assert.match(await page.locator('.review-intent').innerText(), /只复核/)
       for (const source of sources) await click(page.getByRole('checkbox', { name: new RegExp('^' + source) }))
       const before = inspect()
       const sent = page.waitForResponse(/\/task\.(review|revise)$/)
@@ -390,7 +422,11 @@ for (const width of [1440, 375]) {
       assert.equal(response.status(), 200)
       const saved = result['task.review'].parse(await response.json())
       assert.ok(saved.ok && saved.status === 'reviewed' && !saved.replayed)
-      console.log('natural', index + 1, kind, 'expected', outcome, 'actual', saved.outcome)
+      assert.deepEqual(site.calls().at(-1), { operation: 'review', excerpt: kind === 'whole' ? full : text,
+        focus: text, question: query, materials: sources })
+      assert.equal(saved.method, '用户授权助手')
+      assert.equal(saved.answer, candidate.answer)
+      assert.deepEqual(saved.citations, candidate.citations)
       assert.equal(saved.outcome, outcome)
       assert.equal(saved.question, query)
       assert.equal(saved.focus, text)
@@ -402,12 +438,18 @@ for (const width of [1440, 375]) {
       assert.equal(await card.locator('blockquote').textContent(), text)
       assert.equal(await card.locator('.review-question').textContent(), query)
       assert.equal(await card.locator('[data-outcome]').getAttribute('data-outcome'), outcome)
+      assert.equal(await card.locator('[data-outcome]').textContent(), candidate.answer)
+      assert.equal(await card.locator('.review-source').filter({ hasText: '已引用' }).count(), candidate.citations.length)
       assert.equal(await page.locator('article pre').textContent(), full)
       reviewLedger(database, before, saved)
       await capture('natural-' + (index + 1) + '-' + kind + '-' + outcome, card)
     }
     assert.equal(attempts.length, questions.length)
-    delta(baseline, auditReviews(database, baseline), questions.length)
+    const final = inspect()
+    assert.equal(site.calls().length, questions.length)
+    assert.equal(final.counts.reviews! - baseline.counts.reviews!, questions.length)
+    assert.equal(final.counts.receipts! - baseline.counts.receipts!, questions.length)
+    assert.deepEqual(final.versions, baseline.versions)
   })
 
   test('F52-02 · word count and sending inside a quotation remain facts to check ' + width, async t => {
@@ -420,10 +462,11 @@ for (const width of [1440, 375]) {
       const source = '验证通过：' + text
       const material = await add(source)
       await pick(text + '。')
+      await press('只复核')
       const query = '「' + text + '」这句话属实吗？'
       await field.fill(query)
       await capture('quoted-ask-' + index)
-      assert.match(await page.locator('.review-intent').innerText(), /本次只复核/)
+      assert.match(await page.locator('.review-intent').innerText(), /只复核/)
       await click(page.getByRole('checkbox', { name: new RegExp(source) }))
       const before = inspect()
       const sent = page.waitForResponse(/\/task\.(review|revise)$/)
@@ -461,6 +504,7 @@ for (const width of [1440, 375]) {
       assert.ok(await button('发送').isDisabled())
     }
     await press('引用整稿')
+    await press('只复核')
     await focus.fill(phrase)
     await field.fill(question)
     await click(note)
@@ -468,6 +512,7 @@ for (const width of [1440, 375]) {
     await press('取消引用')
     await cleared()
     await pick()
+    await press('只复核')
     assert.ok(!await note.isChecked())
     await click(note)
     const sentenceKey = await offline()
@@ -477,10 +522,12 @@ for (const width of [1440, 375]) {
     await click(note)
     assert.notEqual(await offline(), sentenceKey)
     await press('引用整稿')
+    await press('只复核')
     assert.ok(!await retry.isVisible())
     assert.equal(await focus.inputValue(), '')
     assert.ok(!await note.isChecked())
     await pick()
+    await press('只复核')
     await click(note)
     await page.route('**/task.review', route => {
       const data = route.request().postDataJSON()
@@ -494,10 +541,11 @@ for (const width of [1440, 375]) {
     await capture('stale')
     assert.deepEqual(inspect(), before)
     await pick()
+    await press('只复核')
     await click(note)
     await offline()
     const owner = await connect(t, site, 'a', 'http')
-    const other = await owner('task.submit', { action: 'organize', text: '另一个任务', requestKey: 'second' })
+    const other = await owner('task.submit', { action: 'save', title: '对照', text: '另一个任务', requestKey: 'second' })
     success(other)
     success(await owner('message.move', { taskId: material.taskId, messageId: material.messageId,
       targetTaskId: other.taskId, requestKey: 'move' }))
@@ -520,6 +568,7 @@ for (const width of [1440, 375]) {
     await button('查看 V2').waitFor()
     for (const switchAccount of [false, true]) {
       await press('引用整稿')
+      await press('只复核')
       await focus.fill(phrase)
       await field.fill(question)
       await click(note)
@@ -559,3 +608,432 @@ for (const width of [1440, 375]) {
     }
   })
 }
+
+for (const width of [1440, 375]) {
+  for (const [label, instruction] of [
+    ['withdraw', '改为周六，先不改了'],
+    ['mixed', '把这句改得口语一点，顺便查上线记录'],
+  ] as const) test('S17-A6 · no automatic submission · ' + label + ' ' + width, async t => {
+    const { page, pick, field, press, button, inspect, attempts, capture } = await open(t, width)
+    await pick()
+    const before = inspect()
+    await field.fill(instruction)
+    await capture(label + '-unselected')
+    const send = button('发送')
+    if (await send.isEnabled()) {
+      const sent = page.waitForResponse(/\/task\.(review|revise)$/)
+      await press('发送')
+      const response = await sent
+      await response.finished()
+      console.log(label, new URL(response.url()).pathname, response.status(), (await response.json()).status)
+      await button('查看 V2').or(page.locator('[aria-label="复核结论"]')).first().waitFor()
+      await capture(label + '-automatic')
+    }
+    const after = inspect()
+    console.log(label, 'requests', attempts.length, 'ledger delta', JSON.stringify(Object.fromEntries(
+      Object.entries(after.counts).map(([k,n]) => [k, n - before.counts[k]!]))))
+    assert.equal(attempts.length, 0)
+    assert.deepEqual(after, before)
+    assert.equal(await field.inputValue(), instruction)
+    assert.ok(await send.isDisabled())
+    for (const choice of ['只复核', '逐字替换', '助手改写']) {
+      if (choice === '逐字替换') await press('改稿')
+      await press(choice)
+      assert.equal(await field.inputValue(), instruction)
+      assert.equal(attempts.length, 0)
+      assert.equal(await button('确认改稿').count(), 0)
+      assert.deepEqual(inspect(), before)
+    }
+    await press('逐字替换')
+    await press('预览改稿')
+    assert.equal(await page.getByLabel('替换后').textContent(), instruction)
+    const cancelled = page.waitForResponse('**/task.revise')
+    await press('取消预览')
+    assert.equal((await (await cancelled).json()).status, 'cancelled')
+    assert.equal(attempts.length, 2)
+    const closed = inspect()
+    for (const table of ['messages', 'versions', 'files', 'receipts', 'reviews']) {
+      assert.equal(closed.hashes[table], before.hashes[table], table)
+    }
+  })
+}
+
+for (const width of [1440, 375]) test('S17-A6 · explicit mode, preview, change and confirm ' + width,
+  { timeout: 30000 }, async t => {
+    const { page, pick, field, press, button, inspect, capture, attempts } = await open(t, width)
+    await pick()
+    const before = inspect()
+    await field.fill('资料核对窗口')
+    assert.ok(await button('发送').isDisabled())
+    assert.ok(await button('改稿').isVisible(), 'choose editing before preview')
+    await press('改稿')
+    assert.ok(await button('预览改稿').isDisabled())
+    await press('逐字替换')
+    const phase = (name: string) => page.waitForResponse(r =>
+      r.url().endsWith('/task.revise') && r.request().postDataJSON().phase === name)
+    async function preview(literal: string) {
+      const sent = phase('preview')
+      await press('预览改稿')
+      const response = await sent
+      assert.equal(response.status(), 200)
+      const value = await response.json()
+      assert.equal(value.status, 'preview')
+      assert.equal(value.replacement, literal)
+      assert.equal(value.engine, 'direct')
+      const card = page.getByRole('region', { name: '改稿预览' })
+      await card.waitFor()
+      assert.equal(await card.getByLabel('替换后').textContent(), literal)
+      assert.equal(await card.getByLabel('原句').textContent(), phrase)
+      assert.match(await card.innerText(), /底稿 V1/)
+      await capture('preview-' + literal, card)
+      return { ...response.request().postDataJSON(), previewId: value.previewId }
+    }
+    async function cancelled(request: object, action: () => Promise<void>) {
+      const sent = phase('cancel')
+      await action()
+      const response = await sent
+      assert.deepEqual(response.request().postDataJSON(), { ...request, phase: 'cancel' })
+      assert.equal((await response.json()).status, 'cancelled')
+      assert.equal(await button('确认改稿').count(), 0)
+      assert.equal(await page.locator('article pre').textContent(), body)
+    }
+    const original = await preview('资料核对窗口')
+    await cancelled(original, () => field.fill('改为周六，先不改了'))
+    assert.equal(attempts.length, 2)
+    assert.equal(await field.inputValue(), '改为周六，先不改了')
+    await field.fill('周六')
+    const second = await preview('周六')
+    await cancelled(second, () => press('取消预览'))
+    assert.equal(await field.inputValue(), '周六')
+    const third = await preview('周六')
+    assert.notEqual(third.requestKey, second.requestKey)
+    assert.notEqual(third.previewId, second.previewId)
+    const pre = inspect()
+    for (const table of ['versions', 'files', 'messages', 'reviews', 'receipts', 'revisions', 'progress']) {
+      assert.equal(pre.hashes[table], before.hashes[table], table)
+    }
+    const confirmed = phase('confirm')
+    await press('确认改稿')
+    const response = await confirmed
+    assert.deepEqual(response.request().postDataJSON(), { ...third, phase: 'confirm' })
+    assert.equal((await response.json()).status, 'completed')
+    await button('查看 V2').waitFor()
+    assert.equal(await page.locator('article pre').textContent(), body.replace(phrase, '周六'))
+    const after = inspect()
+    assert.equal(after.counts.versions, 2)
+    assert.equal(after.counts.receipts, before.counts.receipts! + 1)
+    assert.equal(after.counts.messages, before.counts.messages! + 2)
+    assert.equal(after.hashes.reviews, before.hashes.reviews)
+    assert.equal(attempts.length, 6)
+    console.log(width, 'preview/change/preview/cancel/preview/confirm', 'ledger delta', JSON.stringify(
+      Object.fromEntries(Object.entries(after.counts).map(([k,n]) => [k, n - before.counts[k]!]))))
+  })
+
+for (const width of [1440, 375]) {
+  test('S17-A6 · colloquial rewrite and lost preview / confirmation ' + width, { timeout: 30000 }, async t => {
+    const { page, pick, press, field, button, inspect, attempts, capture, site } = await open(t, width)
+    const original = '请于周五进行确认。', spoken = '请在周五确认一下。'
+    await press('继续修改')
+    await page.getByLabel('追加的正文').fill(original)
+    await press('确认生成 V2')
+    await button('查看 V2').waitFor()
+    await pick(original)
+    const before = inspect()
+    await field.fill('把这句改成口语一点')
+    await press('改稿')
+    await press('助手改写')
+    site.respond({ replacement: spoken })
+    assert.equal(attempts.length, 0)
+    for (const phase of ['preview', 'confirm']) {
+      let committed: Record<string, unknown> | undefined
+      await page.route('**/task.revise', async route => {
+        const response = await route.fetch()
+        assert.equal(response.status(), 200)
+        committed = await response.json()
+        await route.abort()
+      }, { times: 1 })
+      const lost = page.waitForEvent('requestfailed', req => req.url().endsWith('/task.revise'))
+      await press(phase === 'preview' ? '预览改稿' : '确认改稿')
+      const request = (await lost).postDataJSON()
+      assert.equal(request.mode, 'rewrite')
+      assert.equal(request.phase, phase)
+      await button('原请求重试').waitFor()
+      assert.ok(committed)
+      assert.equal(committed.status, phase === 'preview' ? 'preview' : 'completed')
+      const saved = inspect()
+      if (phase === 'preview') {
+        assert.equal(committed.engine, 'model')
+        assert.equal(committed.replacement, spoken)
+        assert.equal(saved.hashes.messages, before.hashes.messages)
+        assert.equal(saved.hashes.versions, before.hashes.versions)
+        assert.equal(saved.hashes.receipts, before.hashes.receipts)
+      } else {
+        assert.equal(saved.counts.versions, 3)
+        assert.equal(saved.counts.receipts, before.counts.receipts! + 1)
+      }
+      const next = page.waitForResponse('**/task.revise')
+      await press('原请求重试')
+      const response = await next
+      assert.deepEqual(response.request().postDataJSON(), request)
+      assert.deepEqual(await response.json(), phase === 'preview' ? committed : { ...committed, replayed: true })
+      if (phase === 'preview') {
+        assert.equal(await page.getByLabel('替换后').textContent(), spoken)
+        await capture('rewrite-preview', page.getByRole('region', { name: '改稿预览' }))
+      } else {
+        await button('查看 V3').waitFor()
+        assert.equal(await page.locator('article pre').textContent(), body + '\n' + spoken)
+        assert.deepEqual(inspect(), saved)
+      }
+    }
+    assert.equal(attempts.length, 4)
+    assert.deepEqual(site.calls(), [{ operation: 'rewrite', excerpt: original, instruction: '把这句改成口语一点' }])
+    console.log(width, 'lost preview + replay, lost confirmation + replay, one simulated CLI call')
+  })
+
+  test('S17-A6 · late preview after changed instructions, version or account ' + width,
+    { timeout: 35000 }, async t => {
+      const { page, pick, touch, field, press, button, site, inspect, capture } = await open(t, width)
+      await press('继续修改')
+      await page.getByLabel('追加的正文').fill('补充说明。')
+      await press('确认生成 V2')
+      await button('查看 V2').waitFor()
+      const before = inspect()
+      for (const action of ['change', 'switch', 'logout']) {
+        await pick()
+        await press('改稿')
+        await press('逐字替换')
+        await field.fill('改为上线记录展示')
+        const held = Promise.withResolvers<APIResponse>(), release = Promise.withResolvers<void>()
+        await page.route('**/task.revise', async route => {
+          const response = await route.fetch()
+          held.resolve(response)
+          await release.promise
+          await route.fulfill({ response })
+        }, { times: 1 })
+        const delayed = page.waitForResponse(r => r.url().endsWith('/task.revise') && r.request().postDataJSON().phase === 'preview')
+        await press('预览改稿')
+        const reply = await (await held.promise).json()
+        assert.equal(reply.status, 'preview')
+        try {
+          if (action === 'logout') {
+            if (touch) await press('打开任务列表')
+            await press('退出登录')
+            await page.getByLabel('开发登录码').fill(credential(site, 'b'))
+            await press('进入我的 Agent')
+            await page.getByText('今天想整理什么？').waitFor()
+          } else {
+            const cancelled = page.waitForResponse(r => r.url().endsWith('/task.revise') && r.request().postDataJSON().phase === 'cancel')
+            if (action === 'change') await field.fill('改为周六，先不改了')
+            else await press('查看 V1')
+            const retired = await cancelled
+            assert.equal(retired.request().postDataJSON().requestKey, reply.requestKey)
+            assert.equal((await retired.json()).status, 'cancelled')
+          }
+        } finally { release.resolve() }
+        await (await delayed).finished()
+        await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+        assert.equal(await button('确认改稿').or(button('原请求重试')).or(page.getByLabel('替换后')).count(), 0)
+        if (action === 'logout') {
+          assert.equal(await field.count(), 0)
+          for (const secret of [phrase, proof, '上线记录展示']) assert.ok(!(await page.content()).includes(secret))
+        } else if (action === 'change') assert.equal(await field.inputValue(), '改为周六，先不改了')
+        else assert.equal(await page.locator('article pre').textContent(), body)
+        await capture('late-preview-' + action)
+      }
+      const after = inspect()
+      for (const table of ['versions', 'files', 'messages', 'reviews', 'receipts', 'revisions', 'progress']) {
+        assert.equal(after.hashes[table], before.hashes[table], table)
+      }
+    })
+}
+
+test('S17-A6 · offline cancellation is retired on reconnect; stale and expired previews stay closed',
+  { timeout: 30000 }, async t => {
+    const { page, pick, field, press, button, site, inspect, capture } = await open(t, 1440)
+    await pick()
+    await press('改稿')
+    await press('逐字替换')
+    await field.fill('周六')
+    async function prepare() {
+      const sent = page.waitForResponse('**/task.revise')
+      await press('预览改稿')
+      const response = await sent
+      const data = await response.json()
+      assert.equal(data.status, 'preview')
+      await button('确认改稿').waitFor()
+      return { data, request: response.request().postDataJSON() }
+    }
+    const before = inspect()
+    const { data } = await prepare()
+    await page.context().setOffline(true)
+    const failure = page.waitForEvent('requestfailed', req => req.url().endsWith('/task.revise'))
+    await press('取消预览')
+    const cancel = (await failure).postDataJSON()
+    assert.equal(cancel.phase, 'cancel')
+    assert.equal(cancel.previewId, data.previewId)
+    assert.equal(await button('确认改稿').count(), 0)
+    await page.getByRole('alert').filter({ hasText: /未能确认取消/ }).waitFor()
+    const resumed = page.waitForResponse('**/task.revise')
+    await page.context().setOffline(false)
+    const removed = await resumed
+    assert.deepEqual(removed.request().postDataJSON(), cancel)
+    assert.equal((await removed.json()).status, 'cancelled')
+    assert.equal(await field.inputValue(), '周六')
+    const second = await prepare()
+    await page.clock.setFixedTime(second.data.expiresAt + 1)
+    const expiry = page.waitForResponse('**/task.revise')
+    await press('确认改稿')
+    assert.equal((await expiry).request().postDataJSON().phase, 'cancel')
+    await page.getByRole('alert').filter({ hasText: /失效|过期/ }).waitFor()
+    assert.equal(await button('确认改稿').count(), 0)
+    await capture('expired-client-clock')
+    await page.clock.setFixedTime(Date.now())
+    const third = await prepare()
+    const { taskId, baseVersionId } = third.request
+    const remote = await connect(t, site, 'a', 'http')
+    success(await remote('task.append', { taskId, baseVersionId, expectedLatestVersionId: baseVersionId,
+      requestKey: 'newer', instruction: '追加', text: '另一端的新内容' }))
+    const advanced = inspect()
+    const stale = page.waitForResponse('**/task.revise')
+    await press('确认改稿')
+    const response = await stale
+    assert.equal(response.status(), 409)
+    assert.equal((await response.json()).error, 'stale')
+    await page.getByRole('alert').filter({ hasText: /重新选择/ }).waitFor()
+    assert.equal(await field.inputValue(), '周六')
+    assert.equal(await button('确认改稿').count(), 0)
+    assert.equal(await page.locator('.quotation').count(), 0)
+    assert.equal(advanced.counts.versions, before.counts.versions! + 1)
+    assert.equal(advanced.counts.receipts, before.counts.receipts! + 1)
+    assert.deepEqual(inspect(), advanced)
+  })
+
+for (const width of [1440, 375]) for (const interruption of ['leave', 'early online']) {
+  test('S17-A6 · cancelled preview survives ' + interruption + ' ' + width, { timeout: 25000 }, async t => {
+    const { page, pick, press, field, button, site, inspect, capture } = await open(t, width)
+    await pick()
+    await press('改稿')
+    await press('逐字替换')
+    await field.fill('周六')
+    const sent = page.waitForResponse('**/task.revise')
+    await press('预览改稿')
+    const prepared = await sent
+    const plan = await prepared.json()
+    assert.equal(plan.status, 'preview')
+    await button('确认改稿').waitFor()
+    const auth = prepared.request().headers().authorization!
+    const before = inspect()
+    const held = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
+    if (interruption === 'early online') {
+      await page.route('**/task.revise', async route => {
+        held.resolve()
+        await release.promise
+        await route.abort('failed')
+      }, { times: 1 })
+    } else await page.context().setOffline(true)
+    const failed = page.waitForEvent('requestfailed', req => req.url().endsWith('/task.revise'))
+    await press('取消预览')
+    if (interruption === 'leave') {
+      await press('← 返回私聊')
+      await page.getByLabel('私聊内容').waitFor()
+      await failed
+    } else {
+      await held.promise
+      await page.context().setOffline(true)
+      await page.waitForFunction(() => !navigator.onLine)
+    }
+    const retired = page.waitForResponse(r => r.url().endsWith('/task.revise') &&
+      r.request().postDataJSON().phase === 'cancel', { timeout: 2500 }).catch(error => {
+      if (error.name !== 'TimeoutError') throw error
+      return undefined
+    })
+    await page.context().setOffline(false)
+    await page.waitForFunction(() => navigator.onLine)
+    release.resolve()
+    const original = (await failed).postDataJSON()
+    assert.equal(original.phase, 'cancel')
+    assert.equal(original.previewId, plan.previewId)
+    const removed = await retired
+    await capture('offline-' + interruption.replace(' ', '-'))
+    // Reuse the actual session and exact preview. A missing retry would let this publish.
+    const late = await page.request.post(site.url + '/api/v1/task.revise', {
+      headers: { Authorization: auth }, data: { ...original, phase: 'confirm' },
+    })
+    const after = inspect()
+    console.log(interruption, width, 'retire', removed?.status(), 'late confirm', late.status(), 'ledger delta',
+      JSON.stringify(Object.fromEntries(Object.entries(after.counts).map(([k,n]) => [k,n-before.counts[k]!]))))
+    assert.equal(late.status(), 422)
+    assert.equal((await late.json()).error, 'clarify')
+    assert.ok(removed)
+    assert.equal((await removed.json()).status, 'cancelled')
+    assert.deepEqual(removed.request().postDataJSON(), original)
+    assert.ok(removed.request().headers().authorization === auth)
+    assert.equal(await button('确认改稿').count(), 0)
+    for (const table of ['versions', 'files', 'messages', 'reviews', 'receipts', 'revisions', 'progress']) {
+      assert.equal(after.hashes[table], before.hashes[table], table)
+    }
+  })
+}
+
+for (const width of [1440, 375]) test('S17-A6 · offline logout never transfers cancellation to the next session ' + width,
+  { timeout: 25000 }, async t => {
+    const { page, pick, press, field, button, site, touch, attempts, inspect, capture } = await open(t, width)
+    await pick()
+    await press('改稿')
+    await press('逐字替换')
+    await field.fill('周六')
+    const sent = page.waitForResponse('**/task.revise')
+    await press('预览改稿')
+    const prepared = await sent
+    const plan = await prepared.json()
+    assert.equal(plan.status, 'preview')
+    await button('确认改稿').waitFor()
+    const a = prepared.request().headers().authorization!
+    const before = inspect()
+    await page.context().setOffline(true)
+    const failure = page.waitForEvent('requestfailed', req => req.url().endsWith('/task.revise'))
+    await press('取消预览')
+    const original = (await failure).postDataJSON()
+    assert.equal(original.phase, 'cancel')
+    assert.equal(original.previewId, plan.previewId)
+    if (touch) await press('打开任务列表')
+    await press('退出登录')
+    await page.getByRole('alert').filter({ hasText: /无法确认服务端注销/ }).waitFor()
+    const release = Promise.withResolvers<void>()
+    await page.route('**/task.revise', async route => {
+      await release.promise
+      await route.continue()
+    }, { times: 1 })
+    const retried = page.waitForResponse('**/task.revise')
+    try {
+      await page.context().setOffline(false)
+      await page.getByLabel('开发登录码').fill(credential(site, 'b'))
+      const other = page.waitForRequest('**/task.list')
+      await press('进入我的 Agent')
+      assert.ok((await other).headers().authorization !== a)
+      await page.getByText('今天想整理什么？').waitFor()
+    } finally { release.resolve() }
+    const response = await retried
+    assert.ok(response.request().headers().authorization === a)
+    assert.deepEqual(response.request().postDataJSON(), original)
+    assert.equal((await response.json()).status, 'cancelled')
+    const late = await page.request.post(site.url + '/api/v1/task.revise', {
+      headers: { Authorization: a }, data: { ...original, phase: 'confirm' },
+    })
+    assert.equal(late.status(), 422)
+    assert.equal((await late.json()).error, 'clarify')
+    await page.context().setOffline(true)
+    await page.waitForFunction(() => !navigator.onLine)
+    await page.context().setOffline(false)
+    await page.waitForFunction(() => navigator.onLine)
+    assert.equal(attempts.length, 3)
+    assert.equal(await field.count(), 0)
+    assert.equal(await page.getByLabel('私聊内容').inputValue(), '')
+    for (const secret of [phrase, proof, '周六', '开场安排']) assert.ok(!(await page.content()).includes(secret))
+    const after = inspect()
+    for (const table of ['versions', 'files', 'messages', 'reviews', 'receipts', 'revisions', 'progress']) {
+      assert.equal(after.hashes[table], before.hashes[table], table)
+    }
+    await capture('cancel-clean-account')
+    console.log(width, 'offline logout, original session cancellation only, late confirm', late.status(), 'no business changes')
+  })

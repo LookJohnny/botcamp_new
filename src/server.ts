@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openSite, siteDir, type Site } from './site.ts'
 import type { Options } from './revision.ts'
+import { nativeAgent } from './native.ts'
 import { handle } from './api.ts'
 import { failure } from '../packages/contracts/index.ts'
 
@@ -58,6 +59,7 @@ export function start(site: Site, port = 0, options: Options = {}) {
 if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) {
   const site = openSite(siteDir)
   const server = start(site, Number(process.env.PORT ?? 4317), {
+    agent: nativeAgent(process.env.BC_AGENT_CLAUDE,process.env.BC_AGENT_CLAUDE_AUTH_HELPER),
     trace: process.env.BC_TRACE === '1' ? event => console.error(JSON.stringify(event)) : undefined,
   })
   server.once('listening', () => {

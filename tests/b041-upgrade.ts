@@ -21,7 +21,7 @@ const rows = (db: DatabaseSync) => tables.map(table => db.prepare('SELECT rowid,
 
 test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-only switch and isolated rollback', async t => {
   const root = mkdtempSync(join(tmpdir(), 'b041-upgrade-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  t.after(() => rmSync(root, { recursive: true }))
   for (const file of ['package.json','packages/contracts/index.ts','src/site.ts','src/schema.ts','src/service.ts',
     'src/history.ts','src/revision.ts','tests/b03-fixture.ts']) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
@@ -71,21 +71,26 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   }
   await verifyLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 7)
-  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
+  assert.equal(schema(db), 9)
+  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   const upgraded = rows(db)
-  // Existing jobs predate the expected-head column. Verify the new default
-  // and compare every original cell, including the physical rowid.
-  for (const row of upgraded[tables.indexOf('revision_jobs')]!) {
-    assert.equal(row.expected, null)
-    delete row.expected
-  }
-  assert.deepEqual(upgraded, before)
-  assert.deepEqual(execute(db, a, 'task.read', { taskId }), history)
+  // The one completed call acquired its V5 head when the column was
+  // created. Compare every original cell, including the physical rowid.
+  const jobs = before[tables.indexOf('revision_jobs')]!
+  assert.equal(jobs.length,1)
+  assert.equal(jobs[0]!.state,'completed')
+  const revisionRow = before[tables.indexOf('revisions')]![0]!
+  assert.equal(revisionRow.call_id,jobs[0]!.call_id)
+  assert.equal(revisionRow.expected,edit.expectedLatestVersionId)
+  assert.equal(revisionRow.version,prior.versionId)
+  const expected = before.map((rows,i)=>tables[i]==='revision_jobs'
+    ? rows.map(row=>Object.assign(Object.create(null),row,{expected:edit.expectedLatestVersionId})) : rows)
+  assert.deepEqual(upgraded,expected)
+  assert.deepEqual(execute(db, a, 'task.read', { taskId }), { ...history, reviewExplicitOnly: true })
   assert.equal(db.prepare('SELECT count(*) n FROM draft_actions').get()!.n, 0)
   const download = { taskId, versionId, fileId }
-  const choice = { taskId, versionId, instruction: '第三版定稿', expectedGeneration: 0, requestKey: 'final' }
+  const choice = { taskId, versionId, instruction: '第三版定稿', confirmed: true, expectedGeneration: 0, requestKey: 'final' }
   assert.deepEqual(await revise(db, writer, exact, {}), { ...prior, replayed: true })
   success(execute(db, reader, 'task.read', { taskId }))
   for (const [user, grantId] of [[writer, grant.grantId],[reader, read.grantId]] as const) {
@@ -100,7 +105,7 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   process.env.BC_FINAL_READONLY = '1'
   const reopened = openSite(dir)
   try {
-    assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
+    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
     const current = execute(reopened.db, a, 'task.read', { taskId })
     success(current)
     assert.equal(current.personalFinal?.number, 3)
@@ -125,6 +130,6 @@ test('S15-A6 · B03 producer, protected DDL failure, legacy grants, V6, read-onl
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   await verifyLegacy(backup)
   await verifyLegacy(restored)
-  console.log(parent, '4 → 7', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
+  console.log(parent, '4 → 9', JSON.stringify(Object.fromEntries(tables.map((name, i) => [name, before[i]!.length]))),
     'DDL rollback, manual backup + automatic snapshot read by B03, previous V6 receipt replayed, new choices disabled')
 })

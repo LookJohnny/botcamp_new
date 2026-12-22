@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium, type Locator } from 'playwright'
-import { digest, initSite } from '../src/site.ts'
-import { launch, revokeBefore } from './chrome-service.ts'
+import { digest } from '../src/site.ts'
+import { production } from './network-site.ts'
+import { revokeBefore } from './chrome-service.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit } from './b042-audit.ts'
 import { reviewLedger, type Review } from './b043-browser-observer.ts'
@@ -27,22 +28,24 @@ const proof = '验证通过：支持离线使用'
 const negative = '验证未通过：支持离线使用'
 const description = '功能说明：支持离线使用'
 const other = '验证通过：仅周六放映'
-const v4 = v3.slice(0, start) + '请先下载离线包。'
+const original = title + '\n' + phrase + '。'
 
 for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome ' + width,
   { timeout: 80000 }, async t => {
     const cleanup = new AsyncDisposableStack()
     t.after(() => cleanup.disposeAsync())
     const root = mkdtempSync(join(tmpdir(), 'b043-browser-'))
-    cleanup.defer(() => rmSync(root, { recursive: true, force: true }))
-    const dir = join(root, 'site')
+    cleanup.defer(() => rmSync(root, { recursive: true }))
+    const site = await production(t)
+    const {dir} = site
+    const replacement = width===1440 ? '请先下载离线包' : '出发前，请在有网时下载离线包'
+    const conflictAnswer = width===1440 ? '指定记录互相矛盾。' : '第二份资料验证未通过，第一份资料验证通过。两份记录相互矛盾，无法据此确认离线可用。'
+    const citationOrder = width===1440 ? [0,1] : [1,0]
+    const v4 = v3.slice(0, start) + replacement + v3.slice(selection.end)
     const evidence = join(process.env.BC_EVIDENCE ?? root, 'b043', String(width))
     mkdirSync(evidence, { recursive: true })
-    initSite(dir)
     const database = join(dir, 'site.sqlite')
     const inspect = () => audit(database)
-    let site = await launch(dir)
-    cleanup.defer(site.stop)
     const browser = await chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
     cleanup.defer(() => browser.close())
     const touch = width === 375, viewport = { width, height: touch ? 812 : 900 }
@@ -142,6 +145,7 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     }
     async function send(scope: Review['scope'], focus: string, ask: string, sources: string[],
       outcome: Review['outcome'], before = inspect(), retry = false) {
+      if (!retry) site.respond({outcome,answer:outcome==='conflict'?conflictAnswer:outcome==='unverified'?'未核实，未指定资料。':'合成记录支持这句话。',citations:outcome==='conflict'?citationOrder:sources.map((_,i)=>i)})
       const sent = page.waitForResponse(/\/task\.(review|revise)$/)
       const checked = page.waitForResponse('**/review.read')
       await press(retry ? '原请求重试' : '发送')
@@ -176,8 +180,20 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     await login('a')
     await page.getByText('今天想整理什么？').waitFor()
     assert.equal(inspect().counts.tasks, 0)
-    await page.getByLabel('私聊内容').fill(title + '\n' + phrase + '。')
+    await page.getByLabel('私聊内容').fill(original)
     await press('整理成稿')
+    await page.getByRole('alert').filter({hasText:'助手未连接'}).waitFor()
+    assert.equal(await page.getByLabel('私聊内容').inputValue(),original)
+    assert.equal(site.calls().length,0)
+    await press('助手设置')
+    await press('授权并启用 Claude Code')
+    await button('停用助手').waitFor()
+    await capture('00-authorized')
+    await press('关闭设置')
+    site.respond({title,body:v1})
+    await press('重试整理')
+    await site.waitCount(1)
+    assert.deepEqual(site.calls(),[{operation:'organize',text:original}])
     await verify(1, v1)
     await append(2, middle)
     await append(3, closing)
@@ -189,19 +205,25 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     success(draft)
     const fileId = draft.files.find(file => file.versionId === versionId)!.fileId
     await pick(v3.indexOf(phrase))
+    await press('问字数或原意')
     for (const query of ['这份资料有多少字', '请帮我核实一下这句的原意']) {
       const before = inspect()
+      site.respond({answer:'合成助手的只读回答。'})
       await field.fill(query)
       const reply = page.waitForResponse(/\/task\.(review|revise)$/)
       await press('发送')
+      assert.equal((await reply).request().postDataJSON().phase, 'ask')
       assert.equal((await (await reply).json()).status, 'readonly')
-      assert.deepEqual(inspect(), before)
+      const after = inspect()
+      assert.deepEqual(site.calls().at(-1),{operation:'ask',excerpt:phrase,instruction:query})
+      for (const table in before.hashes) if(table!=='agent_calls') assert.equal(after.hashes[table],before.hashes[table])
     }
     await field.fill(question)
     await press('取消引用')
     assert.equal(await field.inputValue(), question)
     assert.ok(await button('发送').isDisabled())
     await pick(start)
+    await press('只复核')
     assert.equal(await field.inputValue(), question)
     await capture('01-quote', quote)
     const first = await send(selection, phrase, question, [], 'unverified')
@@ -229,6 +251,9 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     await press('引用整稿')
     await page.getByLabel('核对原句').fill(phrase)
     await field.fill(launchQuestion)
+    assert.ok(await button('发送').isDisabled())
+    assert.equal(await button('只复核').getAttribute('aria-pressed'), 'false')
+    await press('只复核')
     await choose(description)
     assert.equal(await quote.locator('div').textContent(), v3)
     const label = await quote.innerText()
@@ -242,6 +267,7 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     assert.deepEqual(inspect(), baseline)
     await capture('06-offline', button('原请求重试'))
     await page.context().setOffline(false)
+    site.respond({outcome:'unverified',answer:'未核实，功能说明不能替代上线记录。',citations:[0]})
     let lost: Review | undefined
     await page.route('**/task.review', async route => {
       const response = await route.fetch()
@@ -271,11 +297,15 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     // Corrupt the anchor in transit once. The real server must reject it
     // and the browser must require a new selection without broadening scope.
     await pick(start)
+    await press('只复核')
     await field.fill('这句话属实吗？改为另一句。')
+    site.respond({clarify:true})
     const beforeClarify = inspect()
     await press('发送')
     await page.getByRole('alert').filter({ hasText: /单独|分开/ }).waitFor()
-    assert.deepEqual(inspect(), beforeClarify)
+    const clarified = inspect()
+    assert.equal(clarified.counts.agent_calls,beforeClarify.counts.agent_calls!+1)
+    for(const table in beforeClarify.hashes) if(table!=='agent_calls') assert.equal(clarified.hashes[table],beforeClarify.hashes[table])
     await field.fill(question)
     const beforeStale = inspect()
     await page.route('**/task.review', async route => {
@@ -292,12 +322,19 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     assert.deepEqual(inspect(), beforeStale)
     await capture('08-reselect', field)
     await pick(start)
+    await press('只复核')
     await choose(proof, negative)
     const conflict = await send(selection, phrase, question, [proof, negative], 'conflict')
-    assert.match(conflict.answer, /矛盾/)
+    assert.equal(conflict.answer,conflictAnswer)
+    assert.deepEqual(conflict.citations,citationOrder)
+    assert.deepEqual(site.calls().at(-1),{operation:'review',excerpt:phrase,focus:phrase,question,materials:[proof,negative]})
+    assert.equal(await card(conflict).locator('[data-outcome]').textContent(),conflictAnswer)
+    assert.equal(await card(conflict).getByText('引用顺序 · '+citationOrder.map(i=>'资料 '+(i+1)).join(' → '),{exact:true}).count(),1)
+    console.log('Synthetic outputs',width,{conflictAnswer,citationOrder,replacement})
     await capture('09-conflict', card(conflict))
 
     await pick(start)
+    await press('只复核')
     await field.fill(question)
     await choose(proof)
     const confirmed = await send(selection, phrase, question, [proof], 'supported')
@@ -306,19 +343,47 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     assert.equal(beforeEdit.counts.versions, 3)
     assert.equal(beforeEdit.counts.reviews, 4)
     assert.equal(await field.inputValue(), '')
-    await field.fill('改为『请先下载离线包』')
+    site.respond({replacement})
+    const instruction = '提醒用户提前下载'
+    await field.fill(instruction)
+    assert.ok(await button('发送').isDisabled())
+    await press('改稿')
+    await press('助手改写')
+    const preparing = page.waitForResponse(/\/task\.(review|revise)$/)
+    await press('预览改稿')
+    const prepared = await preparing
+    assert.ok(prepared.url().endsWith('/task.revise'))
+    const preview = await prepared.json()
+    assert.equal(preview.status, 'preview')
+    assert.equal(preview.replacement, replacement)
+    assert.deepEqual(site.calls().at(-1),{operation:'rewrite',excerpt:phrase,instruction})
+    const total = site.calls().length
+    assert.equal(total,9)
+    assert.deepEqual(site.calls()[4],{operation:'review',excerpt:v3,focus:phrase,question:launchQuestion,materials:[description]})
+    assert.equal(await page.getByLabel('替换后').textContent(), preview.replacement)
+    assert.equal(await page.getByLabel('原句', { exact: true }).textContent(), phrase)
+    assert.equal(prepared.request().postDataJSON().phase, 'preview')
+    assert.equal(prepared.request().postDataJSON().mode, 'rewrite')
+    const previewState = inspect()
+    for (const table of ['versions', 'messages', 'files', 'reviews', 'receipts', 'revisions', 'progress']) {
+      assert.equal(previewState.hashes[table], beforeEdit.hashes[table], table)
+    }
+    await capture('10b-preview', page.getByRole('region', { name: '改稿预览' }))
     const changed = page.waitForResponse(/\/task\.(review|revise)$/)
-    await press('发送')
+    await press('确认改稿')
     const edit = await changed
     assert.ok(edit.url().endsWith('/task.revise'))
     assert.equal(edit.status(), 200)
     const editBody = edit.request().postDataJSON()
+    assert.deepEqual(editBody, { ...prepared.request().postDataJSON(), phase: 'confirm', previewId: preview.previewId })
     assert.notEqual(editBody.requestKey, confirmed.requestKey)
     assert.equal(editBody.baseVersionId, versionId)
     assert.equal(editBody.start, selection.start)
     assert.equal(editBody.end, selection.end)
     await verify(4, v4)
     const afterEdit = inspect()
+    assert.equal(site.calls().length,total)
+    console.log('pnpm start / Chrome',width,'agent calls',total,'V4 sha256',digest(v4))
     assert.equal(afterEdit.counts.versions, 4)
     assert.equal(afterEdit.hashes.reviews, beforeEdit.hashes.reviews)
     assert.deepEqual(afterEdit.versions.slice(0, 3), beforeEdit.versions)
@@ -336,13 +401,11 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     }
     assert.deepEqual(inspect(), afterEdit)
 
-    // Reopen the same persisted V4 under the explicit-only fallback.
+    // Cold reopen the same persisted V4 with no configured process.
     await menu()
     await press('退出登录')
     await page.getByLabel('开发登录码').waitFor()
-    await site.stop()
-    site = await launch(dir, { explicitReview: true })
-    cleanup.defer(site.stop)
+    await site.restart(false)
     await page.goto(site.url)
     await loginAndOpen()
     await verify(4, v4)
@@ -358,10 +421,26 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     await pick(offset, statement)
     const beforeExplicit = inspect()
     await field.fill(question)
-    await press('发送')
+    assert.ok(await button('发送').isDisabled())
+    await field.press('Control+Enter')
     await page.getByRole('alert').filter({ hasText: /只复核/ }).waitFor()
     assert.deepEqual(inspect(), beforeExplicit)
     await press('只复核')
+    await choose(other)
+    await press('发送')
+    await page.getByRole('alert').filter({hasText:'助手未连接'}).waitFor()
+    assert.equal(await field.inputValue(),question)
+    assert.deepEqual(inspect(),beforeExplicit)
+    assert.equal(site.calls().length,total)
+    await capture('13-disconnected',field)
+    await site.restart()
+    await page.goto(site.url)
+    await loginAndOpen()
+    await press('查看 V3')
+    await verify(3,v3)
+    await pick(offset,statement)
+    await press('只复核')
+    await field.fill(question)
     await choose(other)
     const old = await send({ kind: 'selection', start: offset, end: offset + statement.length, excerpt: statement },
       statement, question, [other], 'supported')
@@ -409,7 +488,7 @@ for (const width of [1440, 375]) test('F52 · V3 review before revision, Chrome 
     // Only move the test owner's note, via another real client. Reading
     // the earlier conclusion should fail and clear any sensitive UI.
     const owner = await connect(t, site, 'a', 'cli')
-    const sameTitle = await owner('task.submit', { action: 'organize', text: title + '\n同名的另一个任务', requestKey: 'second' })
+    const sameTitle = await owner('task.submit', { action: 'save', title, text: title + '\n同名的另一个任务', requestKey: 'second' })
     success(sameTitle)
     const releasePrivate = await holdRead(confirmed)
     success(await owner('message.move', { taskId, messageId: notes.get(proof), targetTaskId: sameTitle.taskId, requestKey: 'move' }))

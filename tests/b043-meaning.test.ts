@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
-import { audit } from './b043-audit.ts'
+import { audit } from './b042-audit.ts'
+import { reviewSite } from './protocol-site.ts'
 import { example } from './b043-fixture.ts'
+import { confirm, preview } from './confirm.ts'
 import { channels, connect, success } from './driver.ts'
 import { fixture } from './fixture.ts'
 
@@ -26,13 +28,13 @@ for (const channel of channels) test('F52-01 · ' + channel + ' mixed requests n
   const before = audit(file)
   for (const instruction of mixed) {
     const requestKey = randomUUID()
-    assert.deepEqual(await call('task.review', { ...ask, question: instruction, requestKey }), failure('clarify'), instruction)
-    const outcome = await call('task.revise', { ...edit, instruction, requestKey })
+    assert.deepEqual(await call('task.review', { ...ask, question: instruction, requestKey }), failure('disconnected'), instruction)
+    const outcome = await call('task.revise', preview({ ...edit, literal:undefined, instruction, requestKey }, 'replace'))
     if (outcome.ok) console.log(channel, instruction, outcome.status, 'versions', audit(file).counts.versions)
     assert.deepEqual(outcome, failure('clarify'), instruction)
     assert.deepEqual(audit(file), before)
   }
-  console.log(channel, mixed.length, 'mixed x 2 endpoints: clarify, all 16 tables unchanged')
+  console.log(channel, mixed.length, 'disconnected review and unmarked replace, all tables unchanged')
 })
 
 for (const [instruction, literal] of [
@@ -42,12 +44,14 @@ for (const [instruction, literal] of [
   ['将这句替换为「请先确认资料，再看看上线了没？」', '请先确认资料，再看看上线了没？'],
   ['改为“他说，明天见。”', '他说，明天见。'],
 ] as const) test('F52-01 · explicit copy remains literal: ' + instruction, async t => {
-  const site = await fixture(t)
+  const site = await reviewSite(t)
   const { edit, ask, body, taskId } = example(site.db, site.dir)
   const call = await connect(t, site, 'a', 'http')
   const fact = await call('task.review', ask)
   assert.ok(fact.ok && fact.status === 'reviewed' && fact.outcome === 'supported')
-  const saved = await call('task.revise', { ...edit, instruction })
+  const request = preview({ ...edit, instruction:literal }, 'replace')
+  const confirmed = confirm(request, await call('task.revise', request), literal)
+  const saved = await call('task.revise', confirmed)
   assert.ok(saved.ok && saved.status === 'completed' && saved.resultRevision === 4)
   const after = await call('task.read', { taskId })
   success(after)

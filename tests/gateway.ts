@@ -3,8 +3,8 @@ import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { type TestContext } from 'node:test'
 
-export async function launch(t: TestContext, dir: string, mode: string, audit = 'delivery') {
-  const child = fork('tests/b041-gateway.ts', [], { env: { BC_DATA: dir, MODE: mode, BC_AUDIT: audit }, silent: true })
+export async function launch(t: TestContext, dir: string, mode: string, audit = 'delivery', cwd?: string) {
+  const child = fork('tests/b041-gateway.ts', [], { cwd, env: { BC_DATA: dir, MODE: mode, BC_AUDIT: audit }, silent: true })
   let log = ''
   child.stderr!.on('data', data => { log += data })
   const closed = once(child, 'exit')

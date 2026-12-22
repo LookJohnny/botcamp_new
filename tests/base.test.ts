@@ -18,9 +18,19 @@ test('S01-R01 · v1 success, refusal and malformed input', () => {
   assert.equal(input['task.submit'].safeParse({ ...samples['task.submit'].request, text: '  ' }).success, false)
 })
 
+test('S01-R01 · only explicit owner saves accept a title, without a delegated target or agent output', () => {
+  const draft = { action: 'save', title: ' 原样 ', text: ' 逐字\r\n存档 ', requestKey: 'once' }
+  assert.deepEqual(input['task.submit'].parse(draft), draft)
+  for (const change of [{ title: '  ' }, { title: '长'.repeat(121) }, { action: 'organize' },
+    { taskId: samples['task.read'].request.taskId, grantId: samples['grant.revoke'].request.grantId },
+    { proposal: { body: '伪造候选' } }]) {
+    assert.equal(input['task.submit'].safeParse({ ...draft, ...change }).success, false)
+  }
+})
+
 test('S01-R01 · explicit init, stable reopen, fail closed', context => {
   const root = mkdtempSync(join(tmpdir(), 'bc-base-'))
-  context.after(() => rmSync(root, { recursive: true, force: true }))
+  context.after(() => rmSync(root, { recursive: true }))
   const dir = join(root, 'site')
   assert.throws(() => openSite(dir))
   initSite(dir)

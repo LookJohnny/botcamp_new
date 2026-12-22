@@ -11,21 +11,25 @@ const text = z.string().min(1).max(8000).refine(value => value.trim() !== '' &&
   value.isWellFormed() && !value.includes('\0'))
 const strict = z.strictObject
 const recipient = { helper: z.enum(helpers), expiresAt: z.int().positive() }
+const save = strict({ requestKey, text, title: text.refine(value => value.length <= 120), action: z.literal('save') })
+const preview = { phase: z.enum(['preview','confirm','cancel']).optional(), previewId: id.optional() }
 const draft = { requestKey, text, action: z.literal('organize') }
 const cursor = strict({ snapshot: z.int().positive(), before: z.int().positive() })
+export const targetAction = z.enum(['open','continue','shorten','finalize','note'])
+const target = strict({taskId:id,versionId:id})
 const page = { cursor: cursor.optional(), limit: z.int().min(1).max(50).optional() }
 const append = { taskId: id, requestKey, baseVersionId: id, expectedLatestVersionId: id, instruction: text, text }
 const note = { taskId: id, requestKey, text }
 const move = { taskId: id, requestKey, targetTaskId: id, messageId: id }
 const delegation = { grantId: id.optional() }
-const selection = { taskId: id, baseVersionId: id, expectedLatestVersionId: id, fileId: id,
+const selection = { literal: z.literal(true).optional(), taskId: id, baseVersionId: id, expectedLatestVersionId: id, fileId: id,
   filename: text, start: z.int().nonnegative(), end: z.int().positive(), excerpt: text, instruction: text, requestKey }
 const file = { versionId: id, fileId: id }
 const download = { taskId: id, ...file }
 const side = strict({ ...file, ...delegation })
 const rewrite = { taskId: id, baseVersionId: id, sourceId: id, fileId: id, expectedLatestVersionId: id, instruction: text, requestKey }
 const shorten = { taskId: id, versionId: id, instruction: text, requestKey }
-const finalize = { ...shorten, expectedGeneration: z.int().nonnegative() }
+const finalize = { ...shorten, confirmed: z.literal(true).optional(), expectedGeneration: z.int().nonnegative() }
 const approval = { ...recipient, pending: z.boolean().optional() }
 const selectionGrant = { ...recipient, ...selection }
 const quote = z.discriminatedUnion('kind', [
@@ -35,26 +39,34 @@ const quote = z.discriminatedUnion('kind', [
 const review = { ...download, scope: quote, focus: text, question: text, materialIds: z.array(id).max(8), requestKey }
 const reviewAccess = { ...delegation, draftGrantId: id.optional(), sourceGrantIds: z.array(id).max(8).optional() }
 const reviewRef = { taskId: id, reviewId: id }
+const agentId = z.string().regex(/^[0-9a-f]{64}$/)
 export const input = {
+  'agent.info': strict({}),
+  'agent.configure': strict({ enabled: z.boolean(), agentId: agentId.optional() }),
   'task.review': strict({ ...review, ...reviewAccess }),
   'review.read': strict({ ...reviewRef, ...reviewAccess }),
   'review.list': strict({ taskId: id, before: z.int().positive().optional() }),
   'session.open': strict({ sessionDigest: z.string().regex(/^[a-f0-9]{64}$/) }),
   'session.logout': strict({}),
-  'task.continue': strict({ ...rewrite, ...delegation }),
+  'task.continue': strict({ ...rewrite, ...delegation, ...preview }),
   'task.compare': strict({ taskId: id, right: side, left: side.optional(), baseGrantId: id.optional() }),
   'task.download': strict({ ...download, ...delegation }),
   'task.finalize': strict({ ...finalize, ...delegation }),
-  'task.shorten': strict({ ...shorten, ...delegation }),
-  'task.revise': strict({ ...selection, ...delegation }),
+  'task.shorten': strict({ ...shorten, ...delegation, ...preview }),
+  'task.revise': strict({ ...selection, ...delegation,
+    phase: z.enum(['preview', 'confirm', 'cancel', 'ask']).optional(),
+    mode: z.enum(['replace', 'rewrite']).optional(), previewId: id.optional() }),
   'revision.status': strict({ taskId: id, requestKey, ...delegation }),
   'assistant.switch': strict({ taskId: id, helper: z.enum(helpers) }),
-  'grant.decide': strict({ grantId: id, approve: z.boolean() }),
+  'grant.preview': z.union([strict({taskId:id}), strict({taskId:id,grantId:id,previewId:id})]),
+  'grant.decide': z.union([strict({grantId:id,approve:z.boolean()}),
+    strict({grantId:id,previewId:id,candidateDigest:agentId,approve:z.boolean()})]),
   'session.info': strict({}),
   'task.list': strict(page),
-  'task.choose': strict({ ...page, title: text.optional(), instruction: text }),
+  'task.choose': z.union([strict({ ...page, title: text.optional(), instruction: text }),
+    strict({instruction:text,requestKey,targets:z.array(target).min(1).max(8)})]),
   'chat.list': strict({ before: z.int().positive().optional() }),
-  'task.submit': z.union([strict(draft), strict({ ...draft, taskId: id, grantId: id })]),
+  'task.submit': z.union([save, strict(draft), strict({ ...draft, taskId: id, grantId: id })]),
   'task.read': strict({ taskId: id }),
   'task.append': strict({ ...append, ...delegation }),
   'task.note': strict({ ...note, ...delegation }),
@@ -83,7 +95,7 @@ export type Operation = keyof typeof input
 export type RequestFor<Name extends Operation> = z.infer<typeof input[Name]>
 export const denied = strict({
   version: z.literal(version), ok: z.literal(false),
-  error: z.enum(['invalid', 'unauthenticated', 'forbidden', 'conflict', 'unavailable', 'reselect', 'stale', 'clarify']),
+  error: z.enum(['invalid', 'unauthenticated', 'forbidden', 'conflict', 'unavailable', 'reselect', 'stale', 'clarify', 'disconnected', 'unknown']),
 })
 export type Failure = z.infer<typeof denied>
 export function failure(error: Failure['error']): Failure {
@@ -98,8 +110,8 @@ const listing = { ...success, tasks: z.array(item), next: cursor.optional() }
 const message = strict({ reviewId: id.optional(), messageId: id, taskId: id, originTaskId: id, title: z.string(), text,
   kind: z.enum(['organize', 'append', 'note', 'revise', 'reply', 'finalize', 'shorten', 'continue', 'review', 'review_reply']), author: z.enum(actors), createdAt: z.int(),
   versionId: id.nullable(), number: z.int().nullable(), addition: text.nullable() })
-const initial = strict({ versionId: id, number: z.literal(1), sourceId: id, method: z.literal(method), body: z.string() })
-const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.enum(['本地文字追加', '选区改稿', '历史快照', '本地缩短', '改写结尾']),
+const initial = strict({ versionId: id, number: z.literal(1), sourceId: id, method: z.enum([method,'原样保存','用户授权助手']), body: z.string() })
+const revision = strict({ versionId: id, number: z.int().min(2), sourceId: id, method: z.enum(['本地文字追加', '选区改稿', '历史快照', '本地缩短', '改写结尾', '助手缩短', '助手续写']),
   continuation: strict({ expectedLatestVersionId: id, replyId: id }).optional(),
   selection: strict({ start: z.int(), end: z.int(), excerpt: text, expectedLatestVersionId: id, replyId: id,
     engine: z.enum(['direct', 'builtin', 'model']) }).optional(),
@@ -120,12 +132,18 @@ const reviewEntry = { reviewId: id, number: z.int().positive(), createdAt: z.int
 const reviewed = strict({ ...success, ...identifiers, ...reviewEntry, fileId: id, scope: quote, focus: text,
   question: text, sources: z.array(strict({ messageId: id, text })).max(8),
   outcome: z.enum(['supported','contradicted','unverified','conflict']), answer: text,
-  method: z.literal('本地资料核对'), status: z.literal('reviewed'), author: z.enum(actors), replyId: id, requestKey })
+  method: z.enum(['本地资料核对','用户授权助手']), citations: z.array(z.int().nonnegative()).max(8).optional(), status: z.literal('reviewed'), author: z.enum(actors), replyId: id, requestKey })
+const agentInfo = strict({ ...success, available: z.boolean(), enabled: z.boolean(), agentId: agentId.optional() })
+const offered = strict({ ...success, status:z.literal('preview'), previewId:id, body:text.optional(), expiresAt:z.int() })
+const cancelled = strict({ ...success, status:z.literal('cancelled') })
+const candidateRef = {previewId:id,grantId:id,operation:z.enum(['rewrite','continue','shorten']),expiresAt:z.int()}
 const data = {
+  'agent.info': agentInfo,
+  'agent.configure': agentInfo,
   'task.review': z.union([reviewed.extend({ replayed: z.boolean() }), pending]),
   'review.read': z.union([reviewed, pending]),
   'review.list': strict({ ...success, reviews: z.array(strict(reviewEntry)), next: z.int().positive().optional() }),
-  'task.continue': z.union([pending, strict({ ...success, ...identifiers, status: z.literal('completed'), replyId: id,
+  'task.continue': z.union([pending, offered, cancelled, strict({ ...success, ...identifiers, status: z.literal('completed'), replyId: id,
     baseVersionId: id, expectedLatestVersionId: id, sourceRevision: z.int(), resultRevision: z.int(),
     instruction: text, author: z.enum(actors), requestKey })]),
   'task.compare': z.union([pending, strict({ ...success, status: z.literal('no_base') }),
@@ -133,16 +151,23 @@ const data = {
       sourceNumber: z.int().positive().optional(), changes: z.array(fragment) })]),
   'task.download': z.union([pending, strict({ ...success, status: z.literal('ready'), filename: text, body: z.string() })]),
   'task.finalize': delivery,
-  'task.shorten': delivery,
+  'task.shorten': z.union([delivery,offered,cancelled]),
   'session.open': strict(success),
   'session.logout': strict(success),
   'assistant.switch': strict({ ...success, taskId: id }),
+  'grant.preview': z.union([strict({...success,status:z.literal('pending'),previews:z.array(strict(candidateRef))}),
+    strict({...success,status:z.literal('preview'),...candidateRef,actor:z.enum(helpers),baseVersionId:id,
+      expectedLatestVersionId:id,instruction:text,body:z.string(),proposedBody:z.string(),candidateDigest:agentId})]),
   'grant.decide': strict({ ...success, grantId: id }),
-  'revision.status': state,
-  'task.revise': z.union([state, strict({ ...success, status: z.literal('readonly'), answer: text })]),
+  'revision.status': z.union([state, strict({ ...success, status: z.enum(['ready','expired','cancelled','missing']) })]),
+  'task.revise': z.union([state, strict({ ...success, status: z.literal('readonly'), answer: text }),
+    strict({ ...success, status: z.literal('preview'), requestKey, previewId: id, expiresAt: z.int(),
+      engine: z.enum(['builtin', 'direct', 'model']), replacement: text.optional() }),
+    strict({ ...success, status: z.literal('cancelled') })]),
   'session.info': strict({ ...success, actor: z.enum(actors) }),
   'task.list': strict(listing),
-  'task.choose': strict({ ...listing, status: z.literal('choose'), instruction: text }),
+  'task.choose': strict({ ...listing, status: z.literal('choose'), instruction: text,
+    suggestions:z.array(target.extend({index:z.int().nonnegative(),number:z.int().positive(),action:targetAction})).min(1).max(8).optional() }),
   'chat.list': strict({ ...success, messages: z.array(message), next: z.int().positive().optional() }),
   'task.submit': strict({ ...success, ...identifiers }),
   'task.read': strict({ ...success, ...summary, message: strict({ messageId: id, text }), author: z.enum(actors),
@@ -159,6 +184,8 @@ const data = {
 export type Success<Name extends Operation> = z.infer<typeof data[Name]>
 export type ResponseFor<Name extends Operation> = Success<Name> | Failure
 export const result: { [Name in Operation]: z.ZodType<ResponseFor<Name>> } = {
+  'agent.info': z.union([agentInfo,denied]),
+  'agent.configure': z.union([agentInfo,denied]),
   'task.review': z.union([data['task.review'], denied]),
   'review.read': z.union([data['review.read'], denied]),
   'review.list': z.union([data['review.list'], denied]),
@@ -170,6 +197,7 @@ export const result: { [Name in Operation]: z.ZodType<ResponseFor<Name>> } = {
   'session.open': z.union([data['session.open'], denied]),
   'session.logout': z.union([data['session.logout'], denied]),
   'assistant.switch': z.union([data['assistant.switch'], denied]),
+  'grant.preview': z.union([data['grant.preview'], denied]),
   'grant.decide': z.union([data['grant.decide'], denied]),
   'task.revise': z.union([data['task.revise'], denied]),
   'revision.status': z.union([data['revision.status'], denied]),
@@ -195,12 +223,14 @@ const ok = { version, ok: true } as const
 const refusal = failure('forbidden')
 const task = { taskId, title: '周五前交第一版', createdAt: 1800000000000 }
 const source = '周五前交第一版\n下周一复核'
-const exampleQuote = { kind: 'selection', start: 3, end: 5, excerpt: '周五' } as const
+const exampleQuote = { kind: 'selection', start: 0, end: 2, excerpt: '周五' } as const
 const exampleReview = { ...ok, taskId, versionId, fileId: grantId, scope: exampleQuote, focus: '周五', question: '属实吗？',
   reviewId: receiptId, number: 1, createdAt: task.createdAt, sources: [], outcome: 'unverified',
-  answer: '未核实，未指定资料。', method: '本地资料核对', status: 'reviewed', author: 'a',
+  answer: '没有指定资料，无法核实。', citations: [] as number[], method: '用户授权助手', status: 'reviewed', author: 'a',
   receiptId, messageId, replyId: grantId, requestKey: 'verify' } as const
 export const samples = {
+  'agent.info': { request:{}, success:{ ...ok,available:false,enabled:false }, denied:refusal },
+  'agent.configure': { request:{enabled:false}, success:{ ...ok,available:false,enabled:false }, denied:refusal },
   'task.review': { request: { taskId, versionId, fileId: grantId, scope: exampleQuote, focus: '周五',
     question: '属实吗？', materialIds: [], requestKey: 'verify' }, success: { ...exampleReview, replayed: false }, denied: refusal },
   'review.read': { request: { taskId, reviewId: receiptId }, success: exampleReview, denied: refusal },
@@ -208,24 +238,25 @@ export const samples = {
   'task.compare': { request: { taskId, right: { versionId, fileId: grantId } },
     success: { ...ok, status: 'no_base' }, denied: refusal },
   'task.continue': { request: { taskId, baseVersionId: versionId, expectedLatestVersionId: versionId,
-    fileId: grantId, sourceId: messageId, instruction: '把结尾改为『再见！』', requestKey: 'ending' },
+    fileId: grantId, sourceId: messageId, instruction: '把结尾改为『再见！』', phase:'confirm', previewId:grantId, requestKey: 'ending' },
     success: { ...ok, taskId, messageId, receiptId, versionId: grantId, replyId: receiptId, status: 'completed',
       baseVersionId: versionId, expectedLatestVersionId: versionId, sourceRevision: 1, resultRevision: 2,
       instruction: '把结尾改为『再见！』', author: 'a', requestKey: 'ending' }, denied: refusal },
   'task.download': { request: { taskId, versionId, fileId: grantId },
     success: { ...ok, status: 'ready', filename: '周五前交第一版-V1-467e9c11.txt', body: source }, denied: refusal },
-  'task.finalize': { request: { taskId, versionId, expectedGeneration: 0, instruction: '第一版定稿', requestKey: 'final' },
+  'task.finalize': { request: { taskId, versionId, expectedGeneration: 0, confirmed:true, instruction: '第一版定稿', requestKey: 'final' },
     success: { ...ok, status: 'completed', versionId, number: 1, receiptId }, denied: refusal },
-  'task.shorten': { request: { taskId, versionId, instruction: '再短一点', requestKey: 'shorten' },
+  'task.shorten': { request: { taskId, versionId, instruction: '再短一点', phase:'confirm', previewId:grantId, requestKey: 'shorten' },
     success: { ...ok, status: 'completed', versionId: grantId, number: 2, receiptId }, denied: refusal },
   'session.open': { request: { sessionDigest: '1'.repeat(64) }, success: ok, denied: refusal },
   'session.logout': { request: {}, success: ok, denied: refusal },
   'assistant.switch': { request: { taskId, helper: 'writer' }, success: { ...ok, taskId }, denied: refusal },
+  'grant.preview': { request: {taskId}, success: {...ok,status:'pending',previews:[]}, denied:refusal },
   'grant.decide': { request: { grantId, approve: true }, success: { ...ok, grantId }, denied: refusal },
   'revision.status': { request: { taskId, requestKey: 'revise' },
     success: { ...ok, status: 'processing', callId: messageId }, denied: refusal },
   'task.revise': { request: { taskId, baseVersionId: versionId, expectedLatestVersionId: versionId,
-    fileId: grantId, filename: '正文.txt', start: 3, end: 5, excerpt: '周五', instruction: '改为周六', requestKey: 'revise' },
+    fileId: grantId, filename: '正文.txt', start: 0, end: 2, excerpt: '周五', instruction: '周六', literal:true, requestKey: 'revise', phase: 'confirm', mode: 'replace', previewId: grantId },
     success: { ...ok, status: 'completed', requestKey: 'revise', taskId, messageId, receiptId, replyId: grantId,
       baseVersionId: versionId, expectedLatestVersionId: versionId, versionId, sourceRevision: 1, resultRevision: 2,
       replayed: false }, denied: refusal },
@@ -234,7 +265,7 @@ export const samples = {
   'task.submit': { request: { action: 'organize', text: source, requestKey: 'example' },
     success: { ...ok, taskId, messageId, versionId, receiptId }, denied: refusal },
   'task.read': { request: { taskId }, success: { ...ok, ...task, author: 'a', discussion: [], files: [{ versionId, fileId: grantId, filename: '正文.txt', noteId: messageId, note: '' }], message: { messageId, text: source },
-    history: [{ versionId, sourceId: messageId, number: 1, method, body: '1. 周五前交第一版\n2. 下周一复核' }],
+    history: [{ versionId, sourceId: messageId, number: 1, method:'用户授权助手', body: '请在周五前交第一版，下周一复核。' }],
     receiptId }, denied: refusal },
   'task.choose': { request: { instruction: '继续' },
     success: { ...ok, status: 'choose', instruction: '继续', tasks: [] }, denied: refusal },

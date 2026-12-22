@@ -11,7 +11,10 @@ import { failure } from '../packages/contracts/index.ts'
 import { execute } from '../src/service.ts'
 import { openSite } from '../src/site.ts'
 import { storage } from './wal-legacy-storage.ts'
-import { success } from './driver.ts'
+import { connect, success } from './driver.ts'
+import { once } from 'node:events'
+import { start } from '../src/server.ts'
+import { agentId, consent, preview } from './b041-fixture.ts'
 import { audit } from './b042-audit.ts'
 
 const parent = '99253dd46f845ede318ad71ec2e33a19adbd8ec7'
@@ -19,7 +22,7 @@ const schema = (db: DatabaseSync) => db.prepare('PRAGMA user_version').get()!.us
 
 test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download', async t => {
   const root = mkdtempSync(join(tmpdir(), 'b042-upgrade-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  t.after(() => rmSync(root, { recursive: true }))
   for (const file of ['package.json','packages/contracts/index.ts','packages/contracts/draft.ts',
     'src/site.ts','src/schema.ts','src/service.ts','src/history.ts','src/revision.ts','src/delivery.ts','tests/b03-fixture.ts']) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
@@ -82,14 +85,15 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
     restored.db.close()
   }
   verifyLegacy(failed)
-  const { db } = openSite(dir)
-  assert.equal(schema(db), 7)
-  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
+  const upgraded = openSite(dir)
+  const { db } = upgraded
+  assert.equal(schema(db), 9)
+  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
   assert.equal(db.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1)
   assert.deepEqual(rows(db), before)
   const read = execute(db, token, 'task.read', { taskId })
   success(read)
-  assert.deepEqual(read, history)
+  assert.deepEqual(read, { ...history, reviewExplicitOnly: true })
   const side = (n: number) => ({ versionId: read.history[n-1]!.versionId, fileId: read.files[n-1]!.fileId })
   for (const [n, source] of [[6,3],[7,3],[8,7]] as const) {
     const result = execute(db, token, 'task.compare', { taskId, right: side(n) })
@@ -103,7 +107,30 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
     left: { ...side(3), grantId: issued.grantId } }), failure('forbidden'))
   const request = { taskId, fileId, baseVersionId, sourceId: read.history[2]!.sourceId, requestKey: 'next',
     expectedLatestVersionId: v8.versionId, instruction: '把结尾改为『周五，一起开拍！』' }
-  const saved = execute(db, token, 'task.continue', request)
+  // The upgraded old site has no assistant consent. The new action requires
+  // an owner opt-in and a distinct confirmation even with a fixed test reply.
+  const body = '🎬 开场。\n从选定的第三版继续。\n周五，一起开拍！\n'
+  const received: object[] = []
+  const server = start(upgraded, 0, { agent: { id: agentId, async run(context) {
+    received.push(context)
+    return { body }
+  } } })
+  let saved
+  try {
+    await once(server, 'listening')
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const owner = await connect(t, { dir, url: 'http://127.0.0.1:' + address.port }, 'a', 'http')
+    assert.deepEqual(await owner('task.continue', { ...request, phase: 'preview' }), failure('disconnected'))
+    assert.deepEqual(received, [])
+    await consent(owner)
+    const confirm = await preview(owner, 'task.continue', request, body)
+    assert.deepEqual(await owner('task.read', { taskId }), read)
+    saved = await owner('task.continue', confirm)
+    assert.deepEqual(received, [{ operation: 'continue', body: read.history[2]!.body, instruction: request.instruction }])
+  } finally {
+    await new Promise<void>(finish => server.close(() => finish()))
+  }
   assert.ok(saved.ok && saved.status === 'completed' && saved.resultRevision === 9)
   db.close()
   assert.throws(() => old.openSite(dir), /Incompatible site/)
@@ -111,13 +138,15 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   process.env.BC_CONTINUE_READONLY = '1'
   const reopened = openSite(dir)
   try {
-    assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
+    assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
     const current = execute(reopened.db, token, 'task.read', { taskId })
     success(current)
     assert.equal(current.continuationPaused, true)
     assert.equal(current.personalFinal?.number, 3)
     assert.deepEqual(current.history.slice(0,8), history.history)
     assert.deepEqual(current.files.slice(0,8), history.files)
+    assert.equal(current.history[8]!.body, body)
+    assert.equal(current.history[8]!.method, '助手续写')
     assert.deepEqual(execute(reopened.db, token, 'task.continue', request), saved)
     assert.deepEqual(execute(reopened.db, token, 'task.continue', { ...request, requestKey: 'disabled',
       expectedLatestVersionId: saved.versionId }), failure('forbidden'))
@@ -139,6 +168,6 @@ test('S16-A6 · schema 5 producer, rollback, old sources, V9, pause and download
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   verifyLegacy(backup)
   verifyLegacy(restored)
-  console.log(parent, 'schema 5 → 7, 15 tables, rowids, grant, 3→6 selection, 3→7 append, 7→8 shorten, 3→9 continue')
+  console.log(parent, 'schema 5 → 9, 15 tables, rowids, grant, 3→6 selection, 3→7 append, 7→8 shorten, 3→9 continue')
   console.log('DDL rollback and both backups read by B04.1, pause blocks new edits, replay, historical marker, compare and download retained')
 })

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
-import { isReviewQuestion } from '../packages/contracts/review.ts'
+import { reviewSite } from './protocol-site.ts'
 import { digest } from '../src/site.ts'
 import { audit, delta } from './b043-audit.ts'
 import { connect, success } from './driver.ts'
@@ -74,9 +74,9 @@ const cases = [
 
 for (const [i, [focus, question, labels, expected]] of cases.entries()) {
   test('F52 R2 · ' + (i + 1) + ' · ' + question.replaceAll('\n', ' ') + ' → ' + expected, async t => {
-    const site = await fixture(t)
+    const site = await reviewSite(t,expected)
     const call = await connect(t, site, 'a', 'http')
-    const v1 = await call('task.submit', { action: 'organize', text: '新稿\n开场', requestKey: 'v1' })
+    const v1 = await call('task.submit', { action: 'save', title:'合成稿件', text: '新稿\n开场', requestKey: 'v1' })
     success(v1)
     const { taskId } = v1
     const draft = await call('task.append', { taskId, text: focus + '\n' + focus, instruction: '加入两处',
@@ -129,24 +129,6 @@ for (const [i, [focus, question, labels, expected]] of cases.entries()) {
   })
 }
 
-test('F52 · opinions still give wording advice, while a fact predicate wins over 你觉得', async t => {
-  const site = await fixture(t)
-  const call = await connect(t, site, 'a', 'http')
-  const { ask } = example(site.db, site.dir)
-  const file = join(site.dir, 'site.sqlite')
-  const before = audit(file)
-  for (const question of ['你觉得这句话可以吗？', '你觉得呢？', '你觉得这句话可靠吗？']) {
-    const entry = await call('task.review', { ...ask, question, requestKey: randomUUID() })
-    assert.ok(entry.ok && entry.status === 'reviewed')
-    if (question.includes('可靠')) assert.equal(entry.outcome, 'supported')
-    else {
-      assert.equal(entry.outcome, 'unverified')
-      assert.match(entry.answer, /仅看措辞.*原稿未改/u)
-    }
-  }
-  delta(before, audit(file, before), 3)
-})
-
 test('F52 · quote type errors and oversize input are invalid, not expired ranges', async t => {
   const site = await fixture(t)
   const call = await connect(t, site, 'a', 'http')
@@ -158,9 +140,4 @@ test('F52 · quote type errors and oversize input are invalid, not expired range
     assert.deepEqual(await call('task.review', { ...ask, scope }), failure('invalid'))
   }
   assert.deepEqual(audit(file), before)
-})
-
-test('F52 · a prefixed quoted title does not request sending or editing', () => {
-  assert.equal(isReviewQuestion('请核实「支持定时发送周报」属实吗？'), true)
-  assert.equal(isReviewQuestion('请发送「支持定时发送周报」'), false)
 })

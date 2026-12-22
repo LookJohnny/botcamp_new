@@ -5,10 +5,10 @@ import { test, type TestContext } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
 import { example } from './b043-fixture.ts'
 import { connect, success } from './driver.ts'
-import { fixture } from './fixture.ts'
+import { reviewSite } from './protocol-site.ts'
 
 async function setup(t: TestContext) {
-  const site = await fixture(t)
+  const site = await reviewSite(t)
   const { taskId, ask } = example(site.db, site.dir)
   const owner = await connect(t, site, 'a', 'http')
   const entry = await owner('task.review', ask)

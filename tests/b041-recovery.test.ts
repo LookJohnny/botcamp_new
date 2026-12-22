@@ -9,19 +9,30 @@ import { test, type TestContext } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit } from './b041-audit.ts'
-import { seed } from './b041-fixture.ts'
+import { consent, preview, seed, shortBody } from './b041-fixture.ts'
 
-function prepare(t: TestContext) {
+async function prepare(t: TestContext, shortening: boolean) {
   const root = mkdtempSync(join(tmpdir(), 'b041-fault-'))
   const dir = join(root, 'site')
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  t.after(() => rmSync(root, { recursive: true }))
   const { taskId, versions } = seed(dir, 1)[0]!
   const versionId = versions[2]!.versionId
-  const mark = { taskId, versionId, requestKey: 'mark', instruction: '第三版定稿', expectedGeneration: 0 }
-  const trim = { taskId, versionId, requestKey: 'trim', instruction: '再短一点' }
+  const mark = { taskId, versionId, requestKey: 'mark', instruction: '第三版定稿', expectedGeneration: 0, confirmed: true }
+  const request = { taskId, versionId, requestKey: 'trim', instruction: '再短一点' }
+  const gateway = shortening ? 'draft-shortening' : 'delivery'
+  let trim = request
+  if (shortening) {
+    const offering = await launch(t, dir, 'draft-preview', gateway)
+    const client = await connect(t, offering, 'a', 'http')
+    await consent(client)
+    trim = await preview(client, 'task.shorten', request, shortBody)
+    await offering.close()
+  }
   const other = { ...mark, versionId: versions[1]!.versionId, instruction: '第二版定稿' }
   const inspect = () => audit(join(dir, 'site.sqlite'))
   const before = inspect()
+  assert.equal(before.counts.agent_calls, Number(shortening))
+  assert.equal(before.actions.length, 0)
   const check = (choices: number, edits: number) => {
     const now = inspect()
     const delta = Object.fromEntries(Object.entries(now.counts).map(([k, v]) => [k, v - before.counts[k]!]))
@@ -33,15 +44,15 @@ function prepare(t: TestContext) {
     assert.deepEqual(now.versions.filter(v => Number(v.number) <= 3), before.versions)
     return now
   }
-  return { dir, taskId, mark, trim, other, check, before }
+  return { dir, taskId, mark, trim, other, check, before, gateway }
 }
 
 for (const operation of ['task.finalize', 'task.shorten'] as const) for (const mode of ['abort','kill','loss']) {
   test('S15-A3 · ' + operation + ' ' + mode + ', cold recovery and cross-channel replay', { timeout: 20000 }, async t => {
-    const { dir, before, mark, trim, check } = prepare(t)
     const choice = operation === 'task.finalize'
+    const { dir, before, mark, trim, check, gateway } = await prepare(t, !choice)
     const body = choice ? mark : trim
-    const first = await launch(t, dir, mode)
+    const first = await launch(t, dir, mode, gateway)
     const loss = mode === 'loss'
     const dropped = loss ? once(first.child, 'message') : undefined
     const response = fetch(first.url + '/api/v1/' + operation, { method: 'POST', headers: {
@@ -60,7 +71,7 @@ for (const operation of ['task.finalize', 'task.shorten'] as const) for (const m
       assert.deepEqual(cut.staged, { actions: 1, messages: 8, versions: choice ? 6 : 7 })
     }
     console.log(operation, mode, loss ? '200 lost before response' : first.log().trim(), 'baseline', JSON.stringify(before.counts))
-    const restarted = await launch(t, dir, 'retry')
+    const restarted = await launch(t, dir, 'retry', gateway)
     const prior = check(Number(loss && choice), Number(loss && !choice))
     const cli = await connect(t, restarted, 'a', 'cli')
     const saved = await cli(operation, body)
@@ -75,6 +86,7 @@ for (const operation of ['task.finalize', 'task.shorten'] as const) for (const m
     success(read)
     assert.equal(read.personalFinal?.number, choice ? 3 : undefined)
     assert.equal(read.history.length, choice ? 3 : 4)
+    if (!choice) assert.equal(read.history[3]!.body, shortBody)
     console.log('CLI=MCP', saved)
     await restarted.close()
   })
@@ -82,10 +94,10 @@ for (const operation of ['task.finalize', 'task.shorten'] as const) for (const m
 
 for (const mode of ['same','changed','compete','interleave','same-shortening']) {
   test('S15-A3 · synchronized two-process ' + mode, { timeout: 15000 }, async t => {
-    const { dir, taskId, mark, trim, other, check } = prepare(t)
-    const servers = await Promise.all([launch(t, dir, 'barrier'), launch(t, dir, 'barrier')])
     const sameEdit = mode === 'same-shortening'
     const interleave = mode === 'interleave'
+    const { dir, taskId, mark, trim, other, check, gateway } = await prepare(t, sameEdit || interleave)
+    const servers = await Promise.all([launch(t, dir, 'barrier', gateway), launch(t, dir, 'barrier', gateway)])
     const bodies = [sameEdit ? trim : mark, interleave || sameEdit ? trim :
       mode === 'same' ? mark : { ...other, requestKey: mode === 'compete' ? 'competing' : mark.requestKey }]
     // Both processes must have accepted headers and be waiting for the body

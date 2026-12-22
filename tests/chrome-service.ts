@@ -14,10 +14,9 @@ export async function revokeBefore(page: Page, url: string, operation: string) {
   }, { times: 1 })
 }
 
-export async function launch(dir: string, { pauseContinuation = false, explicitReview = false } = {}) {
+export async function launch(dir: string, { pauseContinuation = false } = {}) {
   const child = spawn(process.execPath, ['--import', './tests/b041-observer.ts', 'src/server.ts'], {
-    env: { BC_DATA: dir, PORT: '0', BC_CONTINUE_READONLY: pauseContinuation ? '1' : undefined,
-      BC_REVIEW_EXPLICIT_ONLY: explicitReview ? '1' : undefined },
+    env: { BC_DATA: dir, PORT: '0', BC_CONTINUE_READONLY: pauseContinuation ? '1' : undefined },
   })
   let outbound = ''
   child.stderr.on('data', bytes => { outbound += bytes })

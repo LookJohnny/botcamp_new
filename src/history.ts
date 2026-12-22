@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { digest } from './site.ts'
 import { failure, method, version, type Actor, type RequestFor } from '../packages/contracts/index.ts'
 
 const ok = { version, ok: true } as const
@@ -62,15 +63,27 @@ export function read(db: DatabaseSync, actor: Actor, taskId: string) {
   const rows = db.prepare(`
     SELECT v.id AS versionId, v.number, v.body, v.base AS baseVersionId, m.id AS sourceId,
       m.text AS instruction, m.kind, m.author, m.created AS createdAt, r.id AS receiptId,
+      r.request_digest AS requestDigest, h.id AS legacy, c.receipt AS generated,
       a.expected AS previous, a.reply AS answer, e.expected, e.start, e.end, e.excerpt, e.reply, e.engine
     FROM versions v JOIN messages m ON m.id=v.message LEFT JOIN receipts r ON r.version=v.id
+    LEFT JOIN agent_history h ON h.kind='receipt' AND h.id=r.id
+    LEFT JOIN agent_calls c ON c.receipt=r.id
     LEFT JOIN draft_actions a ON a.receipt=r.id
     LEFT JOIN revisions e ON e.version=v.id
     WHERE v.task=? ORDER BY v.number`).all(taskId)
   const first = rows[0]!
-  const history = rows.map(({ receiptId, kind, previous, answer, expected, start, end, excerpt, reply, engine, ...row }) => row.number === 1 ?
-    { versionId: row.versionId, number: 1, method, sourceId: row.sourceId, body: row.body } :
-    { ...row, method: previous ? '改写结尾' : expected ? '选区改稿' : kind === 'shorten' ? '本地缩短' : receiptId ? '本地文字追加' : '历史快照',
+  // A legacy receipt proves the original method. Missing call provenance
+  // for a new generated draft must not silently relabel it as a legacy one.
+  const saved = first.requestDigest === digest(JSON.stringify(['save', task.title, first.instruction])) &&
+    first.body === first.instruction
+  if (rows.some(row => row.receiptId && !row.legacy && !row.generated &&
+      (row.number === 1 ? !saved : row.kind === 'continue' || row.kind === 'shorten'))) return failure('unavailable')
+  const history = rows.map(({ receiptId, requestDigest, legacy, generated, kind, previous, answer, expected,
+    start, end, excerpt, reply, engine, ...row }) => row.number === 1 ?
+    { versionId: row.versionId, number: 1, method: generated ? '用户授权助手' : saved ? '原样保存' : method,
+      sourceId: row.sourceId, body: row.body } :
+    { ...row, method: previous ? (generated ? '助手续写' : '改写结尾') : expected ? '选区改稿' :
+      kind === 'shorten' ? (generated ? '助手缩短' : '本地缩短') : receiptId ? '本地文字追加' : '历史快照',
       ...(previous && { continuation: { expectedLatestVersionId: previous, replyId: answer } }),
       ...(expected && { selection: { expectedLatestVersionId: expected, start, end, excerpt, replyId: reply, engine } }),
       ...(owner === actor && receiptId && { receiptId }) })
@@ -87,7 +100,7 @@ export function read(db: DatabaseSync, actor: Actor, taskId: string) {
     FROM draft_actions d JOIN versions v ON v.id=d.version
     WHERE d.task=? AND d.generation IS NOT NULL ORDER BY d.generation DESC LIMIT 1`).get(taskId)
   return { ...ok, ...summary, ...(process.env.BC_CONTINUE_READONLY === '1' && { continuationPaused: true }),
-    ...(process.env.BC_REVIEW_EXPLICIT_ONLY === '1' && { reviewExplicitOnly: true }),
+    reviewExplicitOnly: true,
     ...(personalFinal && { personalFinal }), author: first.author, history, files, discussion,
     message: { messageId: first.sourceId, text: first.instruction },
     ...(owner === actor && first.receiptId && { receiptId: first.receiptId }) }

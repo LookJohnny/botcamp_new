@@ -1,6 +1,7 @@
 // Read from a separate, read-only SQLite connection. Never emit a token,
 // request key, private source or user text in the browser evidence.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import type { Success } from '../packages/contracts/index.ts'
 import { audit } from './b042-audit.ts'
@@ -15,7 +16,7 @@ export function reviewLedger(path: string, before: ReturnType<typeof audit>, res
     if (difference) delta[name] = difference
     else assert.equal(after.hashes[name], before.hashes[name], name + ' changed during review')
   }
-  assert.deepEqual(delta, { messages: 2, receipts: 1, reviews: 1 })
+  assert.deepEqual(delta, { agent_calls: 1, messages: 2, receipts: 1, reviews: 1 })
   const db = new DatabaseSync(path, { readOnly: true })
   try {
     const record = db.prepare(`
@@ -35,6 +36,16 @@ export function reviewLedger(path: string, before: ReturnType<typeof audit>, res
       receipt: result.receiptId, message: result.messageId, reply: result.replyId, request_key: result.requestKey })
     assert.deepEqual(JSON.parse(String(scope)), result.scope)
     assert.deepEqual(JSON.parse(String(materials)), result.sources.map(s => s.messageId))
+    const call = db.prepare(`SELECT c.output_digest,c.context_digest,c.citations,v.body
+      FROM agent_calls c JOIN versions v ON v.id=? WHERE c.receipt=? AND c.state='completed'
+        AND c.actor='a' AND c.operation='review' AND c.request_key=?`).get(result.versionId,result.receiptId,result.requestKey)
+    assert.ok(call)
+    const sha = (value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+    const {outcome,answer,citations,question,focus} = result
+    const excerpt = result.scope.kind==='whole' ? call.body : result.scope.excerpt
+    assert.deepEqual(JSON.parse(String(call.citations)),citations)
+    assert.equal(call.context_digest,sha({operation:'review',excerpt,focus,question,materials:result.sources.map(s=>s.text)}))
+    assert.equal(call.output_digest,sha({outcome,answer,citations}))
     console.log('review ledger', 'V' + result.number, result.scope.kind, result.outcome,
       'sources', result.sources.length, 'versions', after.counts.versions, 'delta', JSON.stringify(delta))
   } finally { db.close() }

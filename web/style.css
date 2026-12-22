@@ -95,6 +95,10 @@ nav button[aria-current] { background: #dceae0; color: #154f40 }
 .mobile, .shade { display: none }
 .room, aside { min-width: 0; min-height: 0 }
 .room { display: flex; flex-direction: column; overflow-y: auto }
+.edit-notices { flex-shrink: 0; position: sticky; top: 70px; z-index: 1; max-height: 24vh; overflow: auto }
+.edit-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 16px; margin: 0; font-size: 14px; color: var(--pine); background: #edf5ee }
+.edit-notice[role=alert] { color: #794519; background: #fff4dc }
+.edit-notice button { flex-shrink: 0; padding: 6px }
 header { padding: 0 32px; min-height: 70px; gap: 10px; border-bottom: 1px solid #eeeee8 }
 header h1 { font-size: 17px; font-weight: 600 }
 header svg { color: var(--pine) }
@@ -139,6 +143,7 @@ dd { font: 12px/1.6 monospace }
   aside.open { display: flex }
   .shade, .shade:hover:not(:disabled) { display: block; z-index: 1; position: fixed; inset: 0; background: #19332a4a; border-radius: 0 }
   header { min-height: 60px; padding: 0 16px 0 9px; gap: 6px }
+  .edit-notices { top: 60px }
   header h1 { font-size: 16px }
   .compose, .thread { width: calc(100% - 32px) }
   .paper { width: 110px }
@@ -353,3 +358,33 @@ dialog textarea:focus { border-color: var(--pine); box-shadow: 0 0 0 3px #17634f
   .review-intent { display: block; margin-top: 6px }
   .review-result { padding: 12px }
 }
+
+.reply-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px }
+.reply-options button { margin: 0; padding: 7px 10px }
+.reply-options [aria-pressed=true] { background: var(--pine); color: white; border-color: var(--pine) }
+.reply-options [aria-pressed=true]:hover:not(:disabled) { background: #185440 }
+.edit-preview { scroll-margin-block: 72px; margin: 8px 0; padding: 12px; border: 1px solid #c9dacf; border-radius: 10px; font-size: 14px }
+.edit-preview strong { color: var(--pine) }
+.edit-preview small { margin-top: 7px }
+.edit-preview div { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; line-height: 1.6 }
+.edit-preview [aria-label="替换后"] { background: #eff6f0; padding: 5px 8px; border-radius: 6px }
+
+.agent-settings { color: var(--pine); font-size: 13px; background: #e8f1e9 }
+header dialog p { margin-top: 12px }
+header dialog strong { color: var(--pine) }
+.draft-title { display: block; width: 100%; padding: 5px 2px 12px; margin-bottom: 8px; border: 0; border-bottom: 1px solid var(--line); outline: 0; font-size: 15px }
+@media (max-width: 520px) {
+  header > span { display: none }
+  .agent-settings { margin-left: auto }
+}
+.draft-command > div { justify-content: space-between; color: var(--pine); font-size: 14px }
+
+.target-picker { margin: 12px 0; padding: 8px 14px; border: 1px solid #d8e2dc; border-radius: 12px }
+.target-picker summary { font-weight: 600; color: var(--pine) }
+.target-picker p { margin-block: 8px }
+.target-picker label { display: flex; align-items: flex-start; gap: 9px; padding: 9px 0; border-top: 1px solid var(--line); color: #20332f }
+.target-picker input { flex: none; width: 18px; height: 18px; margin: 1px 0; accent-color: var(--pine) }
+.target-picker label span { white-space: pre-wrap; min-width: 0 }
+.target-picker .primary { width: 100%; margin-bottom: 6px }
+.target-picker [role=group] button { width: 100%; justify-content: space-between; text-align: left; background: #edf6ef; padding: 12px; margin-bottom: 6px }
+.target-picker [role=group] span { min-width: 0 }

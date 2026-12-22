@@ -11,7 +11,7 @@ import type { RequestFor } from '../packages/contracts/index.ts'
 export function example(db: DatabaseSync, dir: string, owner = 'a', index = 0) {
   const token = readFileSync(join(dir, owner + '.token'), 'utf8')
   const key = (type: string) => type + '-' + index
-  const original = execute(db, token, 'task.submit', { action: 'organize',
+  const original = execute(db, token, 'task.submit', { action: 'save', title:'宣传片口播',
     text: '宣传片口播\n🎬 场次 ' + index + '。', requestKey: key('draft') })
   assert.ok(original.ok)
   const { taskId } = original
@@ -23,7 +23,7 @@ export function example(db: DatabaseSync, dir: string, owner = 'a', index = 0) {
     assert.ok(next.ok)
     versionId = next.versionId
   }
-  const choice = execute(db, token, 'task.finalize', { taskId, versionId, expectedGeneration: 0,
+  const choice = execute(db, token, 'task.finalize', { taskId, versionId, confirmed:true, expectedGeneration: 0,
     instruction: '第三版定稿', requestKey: key('mark') })
   assert.ok(choice.ok && choice.status === 'completed')
   const materials = ['功能说明：', '验证通过：', '验证未通过：', '上线记录：', '未上线记录：', '验证通过：只在周末'].map((prefix, i) => {
@@ -43,7 +43,7 @@ export function example(db: DatabaseSync, dir: string, owner = 'a', index = 0) {
     question: '这个功能上线了吗？', materialIds: [materials[0]!], requestKey: key('whole') }
   const edit = { taskId, baseVersionId: versionId, expectedLatestVersionId: versionId,
     fileId, filename: read.files[2]!.filename, start, end: scope.end, excerpt: focus,
-    instruction: '改为「计划支持离线使用」', requestKey: key('edit') }
+    literal:true as const, instruction: '计划支持离线使用', requestKey: key('edit') }
   return { owner, taskId, body, ask, whole, edit, materials }
 }
 

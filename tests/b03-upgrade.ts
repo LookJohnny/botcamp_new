@@ -21,7 +21,7 @@ function rows(db: DatabaseSync) {
 }
 test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original reader restore', async t => {
   const root = mkdtempSync(join(tmpdir(), 'b03-upgrade-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  t.after(() => rmSync(root, { recursive: true }))
   for (const path of ['package.json', 'packages/contracts/index.ts', 'src/site.ts', 'src/history.ts', 'src/schema.ts',
     'src/service.ts', 'tests/driver.ts', 'tests/b02-fixture.ts']) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -75,13 +75,13 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   }
   checkLegacy(failed)
   const { db } = openSite(dir)
-  assert.equal(schema(db), 7)
-  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
+  assert.equal(schema(db), 9)
+  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
   assert.deepEqual(rows(db), before)
   const current = execute(db, a, 'task.read', { taskId })
   success(current)
   const { files, ...projection } = current
-  assert.deepEqual(projection, history)
+  assert.deepEqual(projection, { ...history, reviewExplicitOnly: true })
   assert.equal(files.length, 5)
   assert.deepEqual(execute(db, writer, 'task.note', exact), written)
   assert.deepEqual(execute(db, a, 'message.move', move), moved)
@@ -92,14 +92,17 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   const excerpt = '到店请带邀请函'
   const offset = current.history[2]!.body.lastIndexOf(excerpt)
   const edit = { taskId, baseVersionId: versions[2], expectedLatestVersionId: versions[4], fileId: files[2]!.fileId,
-    filename: files[2]!.filename, start: offset, end: offset + excerpt.length, excerpt, instruction: '改为请带证件', requestKey: 'new' }
+    filename: files[2]!.filename, start: offset, end: offset + excerpt.length, excerpt, instruction: '请带证件', literal: true, requestKey: 'new' }
   assert.deepEqual(await revise(db, writer, { ...edit, grantId: permission.grantId }, {}), failure('forbidden'))
-  const saved = await revise(db, a, edit, {})
+  const request = { ...edit, phase: 'preview', mode: 'replace' }
+  const preview = await revise(db, a, request, {})
+  assert.ok(preview.ok && preview.status === 'preview' && preview.replacement === '请带证件')
+  const saved = await revise(db, a, { ...request, phase: 'confirm', previewId: preview.previewId }, {})
   assert.ok(saved.ok && saved.status === 'completed')
   db.close()
   assert.throws(() => old.openSite(dir), /Incompatible site/)
   const reopened = openSite(dir)
-  assert.deepEqual(storage(dir), { schema: 7, mode: 'wal' })
+  assert.deepEqual(storage(dir), { schema: 9, mode: 'wal' })
   assert.deepEqual(await revise(reopened.db, a, edit, {}), { ...saved, replayed: true })
   const checked = execute(reopened.db, a, 'task.read', { taskId })
   success(checked)
@@ -115,6 +118,6 @@ test('B03 · B02 real V5 + grants, replay, migration DDL rollback and original r
   copyFileSync(join(dir, snapshots[0]!), join(restored, 'site.sqlite'))
   checkLegacy(backup)
   checkLegacy(restored)
-  console.log(parent, '3 → 7, tasks/messages/versions/receipts/grants/progress', before.map(t => t.length),
+  console.log(parent, '3 → 9, tasks/messages/versions/receipts/grants/progress', before.map(t => t.length),
     'DDL rollback + whole backup + automatic snapshot verified by B02; cold V6 replay verified by B03')
 })

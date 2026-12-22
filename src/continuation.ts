@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, version, type Actor, type RequestFor } from '../packages/contracts/index.ts'
-import { endingRange, newEnding } from '../packages/contracts/draft.ts'
-import { authorize, recordGrant } from './delivery.ts'
-import { assistant } from './revision.ts'
+import type { DraftPlan, DraftProposal } from './service.ts'
+import { authorize, recordGrant, validDraftText } from './delivery.ts'
+import { assistant, reservedEditKey } from './revision.ts'
 import { digest } from './site.ts'
 import { difference } from './difference.ts'
 
@@ -24,17 +24,6 @@ function comparison(task: string, side: File) {
   return { permission: 'compare', key: null, hash: digest(JSON.stringify(['compare', task, side.versionId, side.fileId])) }
 }
 
-// Preserve every byte around the last sentence, including indentation,
-// a local organizer's number, closing punctuation on the previous sentence,
-// blank lines and the original line terminators.
-export function replaceEnding(body: string, instruction: string) {
-  const ending = newEnding(instruction)
-  if (!ending) return
-  const { start, end, excerpt } = endingRange(body)
-  if (!excerpt || excerpt === ending) return
-  return body.slice(0, start) + ending + body.slice(end)
-}
-
 function locate(db: DatabaseSync, d: Rewrite) {
   const base = db.prepare(`SELECT v.body,v.number,f.filename,f.note FROM versions v
     JOIN files f ON f.version=v.id JOIN messages m ON m.id=v.message AND m.task=v.task
@@ -42,9 +31,8 @@ function locate(db: DatabaseSync, d: Rewrite) {
   if (!base) return reselect
   const head = db.prepare('SELECT id,number FROM versions WHERE task=? ORDER BY number DESC LIMIT 1').get(d.taskId)!
   if (head.id !== d.expectedLatestVersionId) return failure('stale')
-  const body = replaceEnding(String(base.body), d.instruction)
-  if (!body) return failure('clarify')
-  return { ...ok, body, filename: String(base.filename), note: String(base.note), number: Number(head.number) + 1 }
+  return { ...ok, body: String(base.body), filename: String(base.filename), note: String(base.note),
+    number: Number(head.number) + 1 }
 }
 
 function metadata(db: DatabaseSync, task: string, id: string) {
@@ -80,30 +68,39 @@ function receipt(db: DatabaseSync, actor: Actor, d: Rewrite, hash: string) {
 
 // execute() holds BEGIN IMMEDIATE across live authorization, idempotency,
 // expected-head check and the final receipt. A replay never needs today's head.
-export function rewrite(db: DatabaseSync, actor: Actor, d: Rewrite) {
+export function rewrite(db: DatabaseSync, actor: Actor, d: Rewrite, proposal?: DraftProposal) {
   const binding = scope(d)
   const auth = authorize(db, actor, d, binding)
   if (!auth.ok || 'status' in auth) return auth
   const saved = receipt(db, actor, d, binding.hash)
   if (saved) return saved
   if (process.env.BC_CONTINUE_READONLY === '1') return denied
-  if (db.prepare('SELECT 1 FROM revision_jobs WHERE actor=? AND request_key=?').get(actor, d.requestKey)) {
+  if (reservedEditKey(db, actor, d.requestKey, 'continue')) {
     return failure('conflict')
   }
   const source = locate(db, d)
   if (!source.ok) return d.grantId && source.error === 'reselect' ? denied : source
   const { taskId } = d
+  const active = assistant(db, taskId)
+  if (!proposal) return { agent: true, owner: auth.owner, epoch: active.epoch, hash: binding.hash,
+    context: { operation: 'continue', body: source.body, instruction: d.instruction } } satisfies DraftPlan
+  if (d.phase !== 'confirm' || !d.previewId) return failure('invalid')
+  if (!validDraftText(proposal.body) || proposal.body === source.body) return failure('unavailable')
   const message = randomUUID(), reply = randomUUID(), id = randomUUID(), receiptId = randomUUID(), now = Date.now()
   const insert = db.prepare('INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,NULL)')
   insert.run(message, taskId, taskId, auth.owner, actor, now, 'continue', d.instruction)
-  insert.run(reply, taskId, taskId, auth.owner, assistant(db, taskId).helper, now, 'reply',
-    '已修改结尾，另存为 V' + source.number + '。')
-  db.prepare('INSERT INTO versions VALUES (?,?,?,?,?,?)').run(id, taskId, source.number, message, d.baseVersionId, source.body)
+  insert.run(reply, taskId, taskId, auth.owner, active.helper, now, 'reply',
+    '已按要求续写，另存为 V' + source.number + '。')
+  db.prepare('INSERT INTO versions VALUES (?,?,?,?,?,?)').run(id, taskId, source.number, message, d.baseVersionId, proposal.body)
   db.prepare('INSERT INTO files VALUES (?,?,?,?,?)').run(id, randomUUID(), source.filename, randomUUID(), source.note)
   db.prepare('INSERT INTO progress(owner,task,updated,version) VALUES (?,?,?,?)').run(auth.owner, taskId, now, id)
   db.prepare('INSERT INTO draft_actions VALUES (?,?,?,?,NULL,?)').run(receiptId, taskId, id, reply, d.expectedLatestVersionId)
   db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)')
     .run(receiptId, actor, d.requestKey, d.grantId ?? null, taskId, 'continue', message, id, binding.hash)
+  if (d.grantId) {
+    const live=authorize(db,actor,d,binding)
+    if (!live.ok || 'status' in live) return denied
+  }
   return receipt(db, actor, d, binding.hash)!
 }
 

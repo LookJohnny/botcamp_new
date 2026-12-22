@@ -10,14 +10,21 @@ export type Access = { token: string, actor: string, logout: () => void, denied:
 type Listing = Success<'review.list'>
 type Answer = Extract<Success<'review.read'>, { status: 'reviewed' }>
 
+const outcomeLabel = { supported: '有依据支持', contradicted: '有相反依据', conflict: '依据冲突', unverified: '未核实' }
+
 export async function digest(body: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+function validCitations(answer: Answer) {
+  return !answer.citations || answer.citations.every(index =>
+    Number.isInteger(index) && index >= 0 && index < answer.sources.length)
+}
+
 export function matchesRequest(result: Answer, request: Review) {
   const { scope } = result
-  return result.requestKey === request.requestKey && result.taskId === request.taskId &&
+  return validCitations(result) && result.requestKey === request.requestKey && result.taskId === request.taskId &&
     result.versionId === request.versionId && result.fileId === request.fileId &&
     result.question === request.question && result.focus === request.focus &&
     result.sources.length === request.materialIds.length &&
@@ -50,8 +57,8 @@ export function ReviewSources({ draft, actor, ids, change, busy }: {
           onChange={() => change(checked ? ids.filter(item => item !== id) : [...ids, id])}/>
         <span>{note.text}<small>{date(note.createdAt)} · {id.slice(0, 8)}</small></span>
       </label>
-    })}</div> : <small>点上方「补充文字资料」可添加依据和查看记录格式。</small>}
-    <small>只核对勾选的本人资料，不联网。无依据时会标明未核实。</small>
+    })}</div> : <small>点上方「补充文字资料」可添加依据。</small>}
+    <small>仅勾选本次允许助手核对的资料。缺乏依据的事实将标明未核实。</small>
   </fieldset>
 }
 
@@ -81,7 +88,7 @@ export function ReviewDetail({ taskId, entry, token, actor, logout, denied, clos
         return setError('暂时无法读取复核记录，请重试。')
       }
       if (response.status === 'pending') return setError('等待本人批准，尚未核实。')
-      if (response.taskId !== taskId || response.reviewId !== reviewId ||
+      if (!validCitations(response) || response.taskId !== taskId || response.reviewId !== reviewId ||
           (receiptId && receiptId !== response.receiptId)) return setError('记录与回执不符，请重新核对。')
       // A successful read can be held in transit while a note is moved or
       // this session is revoked. Recheck the live draft before rendering it.
@@ -132,10 +139,13 @@ export function ReviewDetail({ taskId, entry, token, actor, logout, denied, clos
       <strong>V{answer.number} · {answer.location}</strong>
       <blockquote>{scope.kind === 'selection' ? scope.excerpt : answer.focus}</blockquote>
       <div className="review-question">{answer.question}</div>
+      <strong>{outcomeLabel[answer.outcome]}</strong>
       <p data-outcome={answer.outcome}>{answer.answer}</p>
-      <small>{answer.method} · {date(answer.createdAt)} · {answer.sources.length ? '使用以下资料' : '未指定资料'}</small>
-      {answer.sources.map(source => <div className="review-source" key={source.messageId}>
-        {source.text}<small>资料 {source.messageId.slice(0, 8)}</small>
+      <small>{answer.method} · {date(answer.createdAt)} · {answer.sources.length ? '本次获准资料' : '未指定资料'}</small>
+      {!!answer.citations?.length && <small>引用顺序 · {answer.citations.map(i=>'资料 '+(i+1)).join(' → ')}</small>}
+      {answer.sources.map((source, index) => <div className="review-source" key={source.messageId}>
+        {source.text}<small>资料 {index + 1} · {source.messageId.slice(0, 8)}
+          {answer.citations && (answer.citations.includes(index) ? ' · 已引用' : ' · 未引用')}</small>
       </div>)}
       <small>只读复核 · 未改稿 · 回执 {answer.receiptId.slice(0, 8)}</small>
     </> : error ? <p role="alert">{error}<button onClick={() => setRetry(n => n + 1)}>重试查看</button></p> :

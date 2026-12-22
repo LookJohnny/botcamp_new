@@ -10,18 +10,22 @@ import { failure } from '../packages/contracts/index.ts'
 import { channels, connect, credential, success } from './driver.ts'
 import { fixture } from './fixture.ts'
 import { sample, content } from './b03-fixture.ts'
+import { audit } from './b041-audit.ts'
+import { approveCandidate, checkDraftAudit, draftSite, preview, shortBody } from './b041-fixture.ts'
 
 for (const operation of ['task.download', 'task.finalize', 'task.shorten'] as const) {
   test('S15 · ' + operation + ' on the actual private HTTP service', async t => {
-    const site = await fixture(t)
+    const site = await draftSite(t, shortBody)
     const { taskId, baseVersionId, fileId, expectedLatestVersionId } = sample(site.db)
     const body = operation === 'task.download' ? { taskId, versionId: baseVersionId, fileId } :
       operation === 'task.finalize' ? { taskId, versionId: baseVersionId, requestKey: 'choice',
-        instruction: '第三版就定稿吧', expectedGeneration: 0 } :
+        instruction: '第三版就定稿吧', expectedGeneration: 0, confirmed: true } :
         { taskId, versionId: expectedLatestVersionId, requestKey: 'short', instruction: '再短一点' }
+    const owner = await connect(t, site, 'a', 'http')
+    const submission = operation === 'task.shorten' ? await preview(owner, operation, body, shortBody) : body
     const response = await fetch(site.url + '/api/v1/' + operation, { method: 'POST',
       headers: { Authorization: 'Bearer ' + credential(site, 'a'), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body) })
+      body: JSON.stringify(submission) })
     const result = await response.json()
     assert.equal(response.status, 200, result.error)
     assert.equal(response.headers.get('cache-control'), 'no-store')
@@ -31,11 +35,15 @@ for (const operation of ['task.download', 'task.finalize', 'task.shorten'] as co
       assert.equal(result.status, 'completed')
       assert.equal(result.number, operation === 'task.finalize' ? 3 : 6)
     }
-    const owner = await connect(t, site, 'a', 'http')
     const read = await owner('task.read', { taskId })
     success(read)
     assert.equal(read.history.length, operation === 'task.shorten' ? 6 : 5)
     assert.equal(read.personalFinal?.number, operation === 'task.finalize' ? 3 : undefined)
+    if (operation === 'task.shorten') {
+      assert.equal(read.history[5]!.body, shortBody)
+      assert.equal(read.history[5]!.method, '助手缩短')
+      assert.deepEqual(site.received, [{ operation: 'shorten', body: read.history[4]!.body, instruction: '再短一点' }])
+    } else assert.deepEqual(site.received, [])
   })
 }
 
@@ -44,7 +52,7 @@ const until = () => Date.now() + 600000
 function requests(edit: ReturnType<typeof sample>) {
   const { taskId, baseVersionId: versionId, fileId, expectedLatestVersionId } = edit
   const download = { taskId, versionId, fileId }
-  const choice = { taskId, versionId, requestKey: randomUUID(), instruction: '第三版定稿', expectedGeneration: 0 }
+  const choice = { taskId, versionId, requestKey: randomUUID(), instruction: '第三版定稿', expectedGeneration: 0, confirmed: true }
   const shorten = { taskId, versionId: expectedLatestVersionId, requestKey: randomUUID(), instruction: '请帮我把文稿再缩短一点' }
   return { taskId, download, choice, shorten }
 }
@@ -58,7 +66,7 @@ function snapshot(dir: string) {
   } finally { db.close() }
 }
 
-test('F49 · exact V3 under V5, ambiguity, invalid intent, reselect, replacement, stale replay and ABA', async t => {
+test('F49 · exact V3 under V5, homonyms, unconfirmed text, reselect, replacement, stale replay and ABA', async t => {
   const site = await fixture(t)
   const { taskId, download, choice, shorten } = requests(sample(site.db))
   const other = requests(sample(site.db))
@@ -72,9 +80,9 @@ test('F49 · exact V3 under V5, ambiguity, invalid intent, reselect, replacement
   assert.equal(candidates.tasks.length, 2)
   for (const instruction of ['第三版定稿吗', '第三版定稿？', '第三版不定稿', '不要第三版定稿', '别人说第三版定稿',
     '“第三版定稿”', '他说「第三版就定稿吧」', '第三版定稿以后呢', '第零版定稿', '这句什么意思', '定稿', '第十十版定稿']) {
-    assert.deepEqual(await a('task.finalize', { ...choice, instruction }), failure('clarify'))
+    assert.deepEqual(await a('task.finalize', { ...choice, confirmed: undefined, instruction }), failure('clarify'))
   }
-  assert.deepEqual(await a('task.finalize', { ...choice, instruction: '第六版定稿' }), failure('reselect'))
+  assert.deepEqual(await a('task.finalize', { ...choice, versionId: randomUUID(), instruction: '第六版定稿' }), failure('reselect'))
   assert.deepEqual(await a('task.finalize', { ...choice, versionId: other.choice.versionId }), failure('reselect'))
   assert.deepEqual(await a('task.download', { ...download, fileId: read.files[0]!.fileId }), failure('reselect'))
   assert.deepEqual(await a('task.shorten', { ...shorten, versionId: choice.versionId }), failure('stale'))
@@ -103,11 +111,11 @@ test('F49 · exact V3 under V5, ambiguity, invalid intent, reselect, replacement
   assert.deepEqual(await a('task.shorten', { ...shorten, requestKey: choice.requestKey }), failure('conflict'))
   assert.deepEqual(await a('task.note', { taskId, text: '仅归档', requestKey: choice.requestKey }), failure('conflict'))
   assert.deepEqual(snapshot(site.dir), [2,10,14,10,2,3,3])
-  console.log('same title, 12 non-commands, 5 non-edits, unchanged files + provenance, three choices', before, snapshot(site.dir))
+  console.log('same title, 12 missing confirmations, 5 missing preview phases, unchanged files + provenance, three choices', before, snapshot(site.dir))
 })
 
 test('S15-A2 · identical owner reads, downloads, receipts, denial and replay across HTTP / CLI / stdio MCP', async t => {
-  const site = await fixture(t)
+  const site = await draftSite(t, shortBody)
   const { taskId, download, choice, shorten } = requests(sample(site.db))
   const owners = await Promise.all(channels.map(channel => connect(t, site, 'a', channel)))
   const expected = { ok: true, version: 1, status: 'ready', filename: '拍摄邀请稿 1-V3-79fd74ec.txt', body: content }
@@ -115,7 +123,9 @@ test('S15-A2 · identical owner reads, downloads, receipts, denial and replay ac
   for (const a of owners) assert.deepEqual(await a('task.download', download), expected)
   assert.deepEqual(snapshot(site.dir), before)
   const first = await owners[0]!('task.finalize', choice)
-  const second = await owners[1]!('task.shorten', shorten)
+  const confirm = await preview(owners[2]!, 'task.shorten', shorten, shortBody)
+  assert.equal(snapshot(site.dir)[1], 5)
+  const second = await owners[1]!('task.shorten', confirm)
   assert.ok(first.ok && first.status === 'completed' && first.versionId === download.versionId && first.number === 3)
   assert.ok(second.ok && second.status === 'completed' && second.number === 6)
   const read = await owners[2]!('task.read', { taskId })
@@ -138,7 +148,7 @@ test('S15-A2 · identical owner reads, downloads, receipts, denial and replay ac
 })
 
 test('F48-A1 / F49-A1 · scoped delegation across all channels, approval, refusal, revocation, expiry and switching', async t => {
-  const site = await fixture(t)
+  const site = await draftSite(t, shortBody)
   const edit = sample(site.db)
   const { taskId, download, choice, shorten } = requests(edit)
   const owner = await connect(t, site, 'a', 'http')
@@ -189,7 +199,10 @@ test('F48-A1 / F49-A1 · scoped delegation across all channels, approval, refusa
   assert.deepEqual(snapshot(site.dir), before)
   const ready = await writers[1]!('task.download', file)
   const chosen = await writers[2]!('task.finalize', mark)
-  const delivered = await writer('task.shorten', trim)
+  assert.deepEqual(site.received, [])
+  const confirm = await preview(writers[1]!, 'task.shorten', trim, shortBody)
+  await approveCandidate(owner, writers[2]!, 'task.shorten', confirm, shortBody)
+  const delivered = await writer('task.shorten', confirm)
   assert.deepEqual(ready, { version: 1, ok: true, status: 'ready', filename: '拍摄邀请稿 1-V3-79fd74ec.txt', body: content })
   assert.ok(chosen.ok && chosen.status === 'completed' && chosen.versionId === mark.versionId && chosen.number === 3)
   assert.ok(delivered.ok && delivered.status === 'completed' && delivered.number === 6)
@@ -259,21 +272,35 @@ test('F48-A3 · abort a partial response, resubmit, then no cached path or recei
   assert.deepEqual(snapshot(site.dir), [1,5,6,5,1,1,1])
 })
 
-test('F48 · conservative local reduction preserves complete units and rejects an exhausted draft', async t => {
-  const site = await fixture(t)
+test('F48 · a non-prefix shortening needs confirmation, and an unchanged candidate is rejected', async t => {
+  const answer = '🎬 来，一起拍！'
+  const site = await draftSite(t, answer)
   const a = await connect(t, site, 'a', 'http')
-  const source = await a('task.submit', { requestKey: 'new', action: 'organize', text: '口播\n他说：“出发吧！”来一起拍！🎬' })
+  const text = '口播\n他说：“出发吧！”来一起拍！🎬'
+  const source = await a('task.submit', { requestKey: 'new', action: 'save', title: '口播', text })
   success(source)
   const { taskId, versionId } = source
-  const request = { taskId, versionId, requestKey: 'first', instruction: '缩短文稿' }
-  const result = await a('task.shorten', request)
+  const request = { taskId, versionId, requestKey: 'first', instruction: '留一句短短的邀请' }
+  const confirm = await preview(a, 'task.shorten', request, answer)
+  const before = await a('task.read', { taskId })
+  success(before)
+  assert.equal(before.history.length, 1)
+  assert.equal(before.history[0].body, text)
+  assert.deepEqual(await a('task.shorten', { ...confirm, previewId: randomUUID() }), failure('clarify'))
+  assert.deepEqual(await a('task.read', { taskId }), before)
+  const result = await a('task.shorten', confirm)
   assert.ok(result.ok && result.status === 'completed')
   const read = await a('task.read', { taskId })
   success(read)
-  assert.equal(read.history[1]!.body, '1. 口播\n2. 他说：“出发吧！”')
-  const exhausted = { ...request, requestKey: 'no-more', versionId: result.versionId }
+  assert.equal(read.history[1]!.body, answer)
+  assert.ok(!text.startsWith(answer))
+  const ledger = audit(join(site.dir, 'site.sqlite'))
+  assert.equal(ledger.actions[0]!.receipt, result.receiptId)
+  assert.equal(ledger.versions[1]!.sha256, digest(answer))
+  await checkDraftAudit(t, site, audit, result.receiptId)
+  const exhausted = { ...request, requestKey: 'no-more', versionId: result.versionId, phase: 'preview' }
   assert.deepEqual(await a('task.shorten', exhausted), failure('clarify'))
-  assert.deepEqual(await a('task.shorten', { ...exhausted, instruction: '短' }), failure('clarify'))
+  assert.deepEqual(await a('task.shorten', { ...exhausted, requestKey: 'again', instruction: '短' }), failure('clarify'))
   assert.deepEqual(await a('task.read', { taskId }), read)
 })
 
@@ -285,8 +312,8 @@ test('F48 · owner B, duplicate names, safe paths and explicit rights for the re
   const helper = await connect(t, site, 'reader', 'cli')
   const names = new Set<string>()
   for (const suffix of ['甲场景','乙场景']) {
-    const result = await b('task.submit', { action: 'organize', requestKey: randomUUID(),
-      text: '../同名:🎬\\?\u202e*\n' + suffix })
+    const result = await b('task.submit', { action: 'save', requestKey: randomUUID(),
+      title: '../同名:🎬\\?\u202e*', text: suffix })
     success(result)
     const { taskId, versionId } = result
     const read = await b('task.read', { taskId })
@@ -299,7 +326,7 @@ test('F48 · owner B, duplicate names, safe paths and explicit rights for the re
     names.add(file.filename)
     assert.deepEqual(await a('task.download', download), denied)
     success(await b('assistant.switch', { taskId, helper: 'reader' }))
-    const choice = { taskId, versionId, instruction: '第一版定稿', requestKey: randomUUID(), expectedGeneration: 0 }
+    const choice = { taskId, versionId, instruction: '第一版定稿', requestKey: randomUUID(), expectedGeneration: 0, confirmed: true }
     const grant = await b('grant.issue', { ...choice, helper: 'reader', permission: 'finalize', expiresAt: until() })
     success(grant)
     const exact = { ...choice, grantId: grant.grantId }
@@ -313,4 +340,43 @@ test('F48 · owner B, duplicate names, safe paths and explicit rights for the re
   }
   assert.equal(names.size, 2)
   console.log('B-owned files', names, 'replacement helper can only mark the delegated version')
+})
+
+
+test('F48 · owner approval binds a delegated non-prefix shortening to one delivered version', async t => {
+  const site = await draftSite(t, shortBody)
+  const owner = await connect(t, site, 'a', 'mcp')
+  const writer = await connect(t, site, 'writer', 'http')
+  const text = '下周我们会在老地方拍一条宣传短片，期待你也来！'
+  assert.ok(!text.startsWith(shortBody))
+  const first = await owner('task.submit', { action: 'save', title: '约拍', text, requestKey: 'first' })
+  success(first)
+  const { taskId, versionId } = first
+  const request = { taskId, versionId, instruction: '缩短为一句邀请', requestKey: 'brief' }
+  const permit = await owner('grant.issue', { ...request, permission: 'shorten', helper: 'writer', expiresAt: until() })
+  success(permit)
+  const delegated = { ...request, grantId: permit.grantId }
+  const inspect = () => audit(join(site.dir, 'site.sqlite'))
+  const before = inspect()
+  const confirm = await preview(writer, 'task.shorten', delegated, shortBody)
+  await approveCandidate(owner, writer, 'task.shorten', confirm, shortBody)
+  const signed = inspect()
+  assert.deepEqual(signed.counts, { ...before.counts, agent_calls: 1, agent_approvals: 1 })
+  assert.deepEqual(signed.versions, before.versions)
+  const saved = await writer('task.shorten', confirm)
+  assert.ok(saved.ok && saved.status === 'completed' && saved.number === 2)
+  const after = inspect()
+  assert.deepEqual(after.counts, { ...signed.counts, versions: 2, files: 2, messages: 3, progress: 2, receipts: 2, draft_actions: 1 })
+  assert.equal(after.versions[1]!.sha256, digest(shortBody))
+  assert.equal(after.actions[0]!.receipt, saved.receiptId)
+  assert.equal(JSON.stringify(after).includes(permit.grantId), false)
+  assert.equal(after.actions[0]!.grantIdHash, digest(permit.grantId))
+  assert.deepEqual(await writer('task.shorten', confirm), saved)
+  assert.deepEqual(await writer('task.shorten', delegated), saved)
+  assert.deepEqual(inspect(), after)
+  assert.deepEqual(site.received, [{ operation: 'shorten', body: text, instruction: request.instruction }])
+  await checkDraftAudit(t, site, audit, saved.receiptId, true)
+  success(await owner('agent.configure', { enabled: false }))
+  assert.deepEqual(await writer('task.shorten', delegated), saved)
+  assert.deepEqual(inspect(), after)
 })

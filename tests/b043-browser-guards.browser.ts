@@ -13,7 +13,7 @@ async function open(t: TestContext, pauseContinuation = false) {
   const cleanup = new AsyncDisposableStack()
   t.after(() => cleanup.disposeAsync())
   const root = mkdtempSync(join(tmpdir(), 'b043-guards-'))
-  cleanup.defer(() => rmSync(root, { recursive: true, force: true }))
+  cleanup.defer(() => rmSync(root, { recursive: true }))
   const dir = join(root, 'site')
   const draft = seed(dir, 1)[0]!
   const site = await launch(dir, { pauseContinuation })
@@ -75,19 +75,22 @@ test('F50 · whitespace in the ending field still allows reselecting a draft and
   await page.getByText('基于 V3 追加文字').waitFor()
 })
 
-test('F50 · paused ending change preserves the private chat input and leaves append available', async t => {
+test('F50 · paused continuation preserves the private chat input and leaves append available', async t => {
   const { page, click, dialog, candidate, draft } = await open(t, true)
   const text = '「宣传片口播」第三版，把结尾改为『周五，一起开拍！』'
   const composer = page.getByLabel('私聊内容')
   await composer.fill(text)
   await click('选择底稿')
   await candidate.click()
-  await dialog.getByText(/改写结尾已暂停/).waitFor()
+  await dialog.getByText(/助手续写已暂停/).waitFor()
   assert.ok((await dialog.innerText()).includes('把结尾改为『周五，一起开拍！』'), 'Missing original instruction')
   await click('取消')
   assert.equal(await composer.inputValue(), text)
   await click('选择底稿')
   await candidate.click()
+  const versions = dialog.locator('select')
+  assert.equal(await versions.inputValue(), '')
+  await versions.selectOption({ label: 'V3' })
   await page.getByLabel('追加的正文').fill('新增镜头。')
   const sent = page.waitForResponse(/\/task\.(append|continue)$/)
   await click('确认生成 V6')
@@ -96,4 +99,6 @@ test('F50 · paused ending change preserves the private chat input and leaves ap
   assert.equal(response.status(), 200)
   await page.getByText('基于 V3 追加文字').waitFor()
   assert.equal(await page.locator('article .selectable').textContent(), draft.versions[2]!.body + '\n新增镜头。')
+  await click('← 返回私聊')
+  assert.equal(await composer.inputValue(), text)
 })

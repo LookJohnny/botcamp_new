@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { fromVersion } from '../packages/contracts/draft.ts'
 import { failure, type RequestFor, type Success } from '../packages/contracts/index.ts'
 import { call } from '../src/client.ts'
-import { replaceEnding } from '../src/continuation.ts'
 import { difference } from '../src/difference.ts'
 import { digest } from '../src/site.ts'
 import { expected, phrase, sample } from './b03-fixture.ts'
 import { audit, delta } from './b042-audit.ts'
+import { sentContinuation } from './b042-success.ts'
 import { channels, connect, credential, success } from './driver.ts'
-import { fixture } from './fixture.ts'
+import { approveCandidate, checkDraftAudit, draftSite, preview } from './b041-fixture.ts'
 
 const instruction = '把结尾改为『周五，一起开拍！』'
 const edited = expected(phrase).replace('第三版尾段保留。', '周五，一起开拍！')
@@ -26,12 +27,12 @@ function request(d: Draft) {
 }
 
 for (const operation of ['task.continue', 'task.compare'] as const) test('S16 · ' + operation + ' on a non-adjacent base', async t => {
-  const site = await fixture(t)
+  const site = await draftSite(t, edited)
   const { taskId } = sample(site.db)
   const a = await connect(t, site, 'a', 'http')
   const draft = await a('task.read', { taskId })
   success(draft)
-  const body = operation === 'task.continue' ? request(draft) : { taskId, left: side(draft, 2), right: side(draft, 5) }
+  const body = operation === 'task.continue' ? await preview(a, operation, request(draft), edited) : { taskId, left: side(draft, 2), right: side(draft, 5) }
   const response = await fetch(site.url + '/api/v1/' + operation, { method: 'POST', headers: {
     'Content-Type': 'application/json', Authorization: 'Bearer ' + credential(site, 'a') }, body: JSON.stringify(body) })
   const result = await response.json()
@@ -40,6 +41,8 @@ for (const operation of ['task.continue', 'task.compare'] as const) test('S16 ·
     const read = await a('task.read', { taskId })
     success(read)
     assert.equal(read.history[5]?.body, edited)
+    assert.equal(read.history[5]?.method, '助手续写')
+    assert.deepEqual(site.received, [{ operation: 'continue', body: draft.history[2]!.body, instruction }])
     assert.equal(read.files[5]?.note, 'keep 3')
     assert.equal(result.baseVersionId, draft.history[2]!.versionId)
     assert.equal(result.expectedLatestVersionId, draft.history[4]!.versionId)
@@ -74,26 +77,79 @@ test('F53 · lossless ordered differences, repeated lines, insert/delete, Unicod
   console.log('121 line-pair round trips', kinds)
 })
 
-test('F50 · command is not body text, punctuation, numbers, indentation, CRLF and cancellation', () => {
+test('F50 · raw instructions, exact candidate bytes, explicit preview cancellation and retry', async t => {
   const prefix = '1. 脚本。\r\n\r\n  2. 不是结尾！？”  '
-  assert.equal(replaceEnding(prefix + '原结尾。  \r\n\n', instruction), prefix + '周五，一起开拍！  \r\n\n')
-  assert.equal(replaceEnding('1. 标题\n2. 原句。', instruction), '1. 标题\n2. 周五，一起开拍！')
-  assert.equal(replaceEnding('拍了三次。再拍吧！🎬\r\n', instruction), '拍了三次。周五，一起开拍！\r\n')
-  for (const bad of ['不要把结尾改为『周一』', '把结尾改为『周一』吗', '改结尾', '把结尾改为『  』', '把结尾改为『新句』再『旧句』',
-    '看看结尾', '把结尾改为『原句。』']) assert.equal(replaceEnding('原句。', bad), undefined)
-  for (const command of ['「宣传片口播」第三版，', '从宣传片口播第三版继续修改，', '修改《宣传片口播》的第3版，','宣传片口播 V3 ']) {
-    assert.deepEqual(fromVersion(command + instruction), { title: '宣传片口播', number: 3, instruction })
+  const original = prefix + '原结尾。  \r\n\n'
+  const answer = prefix + '拍摄邀请已寄出！🎬  \r\n\n'
+  const site = await draftSite(t, answer)
+  const { taskId } = sample(site.db, 'a', 0, original)
+  const a = await connect(t, site, 'a', 'http')
+  const draft = await a('task.read', { taskId })
+  success(draft)
+  const req = { ...request(draft), instruction: '希望收尾有一点给朋友写信的感觉。' }
+  const proposal = await preview(a, 'task.continue', req, answer)
+  assert.deepEqual(site.received, [{ operation: 'continue', body: original, instruction: req.instruction }])
+  assert.deepEqual(await a('task.read', { taskId }), draft)
+  const cancellation = await a('task.continue', { ...proposal, phase: 'cancel' })
+  assert.ok(cancellation.ok && cancellation.status === 'cancelled')
+  assert.deepEqual(await a('task.continue', proposal), failure('clarify'))
+  assert.deepEqual(await a('task.read', { taskId }), draft)
+  const attempt = { ...req, requestKey: 'again' }
+  const proof = sentContinuation(attempt)
+  const confirm = await preview(a, 'task.continue', attempt, answer)
+  const file = join(site.dir, 'site.sqlite')
+  const before = join(site.dir, 'before.json')
+  writeFileSync(before, JSON.stringify(audit(file)))
+  const saved = await a('task.continue', confirm)
+  assert.ok(saved.ok && saved.status === 'completed')
+  const report = join(site.dir, 'receipt.jsonl')
+  const entry = { ...saved, ...proof, previewIdHash:digest(confirm.previewId), actor: 'a', bodyHash: digest(answer) }
+  const reconcile = (row: object) => {
+    writeFileSync(report, JSON.stringify(row))
+    return spawnSync(process.execPath, ['tests/b042-audit.ts', file, before, report], { encoding: 'utf8' })
   }
-  assert.equal(fromVersion('周五前交第一版\n下周一复核'), undefined)
+  assert.equal(reconcile(entry).status, 0)
+  assert.equal(reconcile({ ...entry, grantIdHash: digest('wrong') }).status, 1)
+  for (const tamper of [{requestKey:'unrelated'}, {instruction:'different request'}, {author:'writer'},
+    {keyHash:digest('unrelated')}, {inputHash:digest('wrong input')}, {ok:false}, {status:'cancelled'},
+    {version:2}, {previewIdHash:digest(randomUUID())}, {previewIdHash:undefined}, {keyHash:undefined,inputHash:undefined}]) {
+    await t.test('reject substituted continuation evidence ' + Object.keys(tamper)[0], () => {
+      const attempt = reconcile({ ...entry, ...tamper })
+      assert.equal(attempt.status, 1)
+      assert.ok(!attempt.stderr.includes(req.instruction))
+    })
+  }
+  for (const key of ['sourceRevision', 'resultRevision'] as const) {
+    await t.test('reject a wrong client ' + key, () => {
+      const bad = reconcile({ ...entry, [key]: entry[key] + 1 })
+      assert.equal(bad.status, 1)
+      assert.match(bad.stderr, /AssertionError/)
+    })
+  }
+  await t.test('receipt retained but saved preview ID differs from the confirmed ID',()=>{
+    const previous = site.db.prepare('SELECT preview_id FROM agent_calls WHERE receipt=?').get(saved.receiptId)!.preview_id!
+    const update = site.db.prepare('UPDATE agent_calls SET preview_id=? WHERE receipt=?')
+    try {
+      assert.equal(update.run(randomUUID(),saved.receiptId).changes,1)
+      assert.equal(reconcile(entry).status,1)
+    } finally { update.run(previous,saved.receiptId) }
+    assert.equal(reconcile(entry).status,0)
+  })
+  await checkDraftAudit(t, site, audit, saved.receiptId)
+  const read = await a('task.read', { taskId })
+  success(read)
+  assert.equal(read.history[5]!.body, answer)
+  assert.equal(read.history[5]!.instruction, req.instruction)
+  assert.equal(read.history[2]!.body, original)
 })
 
 test('S16-A1/A2 · three channels, V3 → V6 under V5, V2 → V5, V7 then replay, same-key conflicts', async t => {
-  const site = await fixture(t)
+  const site = await draftSite(t, edited)
   const { taskId, baseVersionId } = sample(site.db)
   const other = sample(site.db)
   const clients = await Promise.all(channels.map(c => connect(t, site, 'a', c)))
   const a = clients[0]!
-  success(await a('task.finalize', { taskId, versionId: baseVersionId, instruction: '第三版定稿', requestKey: 'f', expectedGeneration: 0 }))
+  success(await a('task.finalize', { taskId, versionId: baseVersionId, instruction: '第三版定稿', requestKey: 'f', expectedGeneration: 0, confirmed: true }))
   const read = await a('task.read', { taskId })
   success(read)
   const req = request(read)
@@ -106,7 +162,9 @@ test('S16-A1/A2 · three channels, V3 → V6 under V5, V2 → V5, V7 then replay
   assert.deepEqual(await a('task.continue', { ...req, instruction: '可以改一下结尾吗' }), failure('clarify'))
   assert.deepEqual(await a('task.compare', { taskId, right: side(read, 1) }), { version: 1, ok: true, status: 'no_base' })
   delta(before, inspect(), 0)
-  const receipt = await a('task.continue', req)
+  const confirm = await preview(a, 'task.continue', req, edited)
+  delta(before, inspect(), 0, 1)
+  const receipt = await a('task.continue', confirm)
   assert.ok(receipt.ok && receipt.status === 'completed')
   assert.equal(receipt.author, 'a')
   assert.equal(receipt.instruction, instruction)
@@ -140,14 +198,16 @@ test('S16-A1/A2 · three channels, V3 → V6 under V5, V2 → V5, V7 then replay
   }
   assert.deepEqual(await a('task.continue', { ...req, requestKey: 'stale' }), failure('stale'))
   delta(after, inspect(), 0)
-  success(await clients[1]!('task.continue', { ...req, expectedLatestVersionId: receipt.versionId, requestKey: 'v7' }))
+  const next = { ...req, expectedLatestVersionId: receipt.versionId, requestKey: 'v7' }
+  const nextConfirm = await preview(clients[2]!, 'task.continue', next, edited)
+  success(await clients[1]!('task.continue', nextConfirm))
   for (const client of clients) assert.deepEqual(await client('task.continue', req), receipt)
   delta(before, inspect(), 2)
   console.log('HTTP=CLI=stdio MCP, saved V6 then replay after V7', receipt.receiptId)
 })
 
 test('S16-A2 · per-file compare, exact delegated ending, pending, revoke either side, denial, expiry, epoch and logout', async t => {
-  const site = await fixture(t)
+  const site = await draftSite(t, edited)
   const { taskId } = sample(site.db)
   const other = sample(site.db, 'b')
   const a = await connect(t, site, 'a', 'http')
@@ -216,10 +276,34 @@ test('S16-A2 · per-file compare, exact delegated ending, pending, revoke either
     assert.deepEqual(await a('task.compare', { taskId, left: side(read,4), right: bad }), failure('reselect'))
   }
   delta(approved, inspect(), 0)
-  const saved = await writers[2]!('task.continue', exact)
+  assert.deepEqual(site.received, [])
+  const proof = sentContinuation(exact)
+  const grantIdHash = createHash('sha256').update(exact.grantId, 'utf8').digest('hex')
+  const confirm = await preview(writer, 'task.continue', exact, edited)
+  await approveCandidate(a, writer, 'task.continue', confirm, edited)
+  delta(approved, inspect(), 0, 1, 1)
+  const saved = await writers[2]!('task.continue', confirm)
   assert.ok(saved.ok && saved.status === 'completed' && saved.author === 'writer')
   for (const client of writers) assert.deepEqual(await client('task.continue', exact), saved)
-  delta(approved, inspect(), 1)
+  const after = delta(approved, inspect(), 1, 1, 1)
+  const before = join(site.dir, 'approved.json')
+  const journal = join(site.dir, 'delegated.jsonl')
+  writeFileSync(before, JSON.stringify(approved))
+  const check = (evidence: object) => {
+    writeFileSync(journal, JSON.stringify({ ...saved, ...proof, previewIdHash:digest(confirm.previewId), actor: 'writer', bodyHash: digest(edited), ...evidence }))
+    return spawnSync(process.execPath, ['tests/b042-audit.ts', join(site.dir, 'site.sqlite'), before, journal], { encoding: 'utf8' })
+  }
+  await t.test('reject missing or misbound delegated client evidence', () => {
+    for (const bad of [{}, { grantIdHash: null }, { grantIdHash: digest(refused.grantId) }, { grantId: exact.grantId }]) {
+      assert.equal(check(bad).status, 1)
+    }
+  })
+  const report = check({ grantIdHash })
+  assert.equal(report.status, 0)
+  assert.equal(report.stdout.includes(exact.grantId), false)
+  assert.equal(JSON.stringify(after).includes(exact.grantId), false)
+  assert.equal(after.writes[0]!.grantIdHash, grantIdHash)
+  await checkDraftAudit(t, site, audit, saved.receiptId, true)
   await revoke(left.grantId)
   for (const client of writers) assert.deepEqual(await client('task.compare', pair), denied)
   const restored = { ...pair, left: await permit(3) }
@@ -250,7 +334,9 @@ test('S16-A2 · per-file compare, exact delegated ending, pending, revoke either
   success(await a('session.open', { sessionDigest: digest(session) }))
   const ownerPair = { taskId, right: side(read, 4) }
   success(await call('task.compare', ownerPair, session, site.url))
-  success(await call('task.continue', next, session, site.url))
+  const offered = await call('task.continue', { ...next, phase: 'preview' }, session, site.url)
+  assert.ok(offered.ok && offered.status === 'preview')
+  success(await call('task.continue', { ...next, phase: 'confirm', previewId: offered.previewId }, session, site.url))
   success(await call('session.logout', {}, session, site.url))
   const closed = inspect()
   assert.deepEqual(await call('task.compare', ownerPair, session, site.url), failure('unauthenticated'))
@@ -260,7 +346,7 @@ test('S16-A2 · per-file compare, exact delegated ending, pending, revoke either
 })
 
 test('S16-A2 · owner B, actual clock expiry after success, only one side remains live', async t => {
-  const site = await fixture(t)
+  const site = await draftSite(t, edited, 'b')
   const { taskId } = sample(site.db, 'b')
   const b = await connect(t, site, 'b', 'cli')
   const owner = await connect(t, site, 'b', 'http')
@@ -282,7 +368,9 @@ test('S16-A2 · owner B, actual clock expiry after success, only one side remain
   assert.deepEqual(await other('task.compare', pair), denied)
   assert.deepEqual(await other('task.continue', exact), denied)
   success(await writer('task.compare', pair))
-  const saved = await writer('task.continue', exact)
+  const confirm = await preview(writer, 'task.continue', exact, edited)
+  await approveCandidate(owner, writer, 'task.continue', confirm, edited)
+  const saved = await writer('task.continue', confirm)
   assert.ok(saved.ok && saved.status === 'completed' && saved.author === 'writer')
   const before = audit(join(site.dir,'site.sqlite'))
   await new Promise(resolve => setTimeout(resolve, Math.max(0, expiresAt - Date.now()) + 10))
@@ -293,4 +381,16 @@ test('S16-A2 · owner B, actual clock expiry after success, only one side remain
   assert.deepEqual(await writer('task.read', { taskId }), denied)
   delta(before, audit(join(site.dir,'site.sqlite')), 0)
   console.log('B, CLI + HTTP permission, stdio MCP success → elapsed deadline → no replay or implicit comparison')
+})
+
+test('Continuation ledger refuses another empty site as its baseline', async t => {
+  const left=await draftSite(t,'甲站'),right=await draftSite(t,'乙站')
+  const baseline=join(left.dir,'baseline.json')
+  const ledger=join(left.dir,'success.jsonl')
+  writeFileSync(baseline,JSON.stringify(audit(join(left.dir,'site.sqlite'))))
+  writeFileSync(ledger,'')
+  const check=(dir:string)=>spawnSync(process.execPath,
+    ['tests/b042-audit.ts',join(dir,'site.sqlite'),baseline,ledger],{encoding:'utf8'})
+  assert.equal(check(left.dir).status,0)
+  assert.equal(check(right.dir).status,1)
 })

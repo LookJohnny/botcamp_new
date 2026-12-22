@@ -3,6 +3,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { openSite } from '../src/site.ts'
+import { start } from '../src/server.ts'
+import { agentId, consent, preview } from './b041-fixture.ts'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,23 +16,49 @@ import { connect, success } from './driver.ts'
 import { failure, type ResponseFor } from '../packages/contracts/index.ts'
 import { seed } from './b042-fixture.ts'
 import { audit, delta } from './b042-audit.ts'
+import { sentContinuation } from './b042-success.ts'
 
 test('S16 · fixed synthetic inputs, repeated V3 branches, byte and receipt reconciliation', async t => {
   const root = mkdtempSync(join(tmpdir(), 'b042-smoke-'))
   const dir = join(root,'site')
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  t.after(() => rmSync(root, { recursive: true }))
   const tasks = seed(dir, 4)
   const file = join(dir, 'site.sqlite')
   const snapshot = () => audit(file)
-  const before = snapshot()
   const baseline = join(root,'before.json'), ledger = join(root,'success.jsonl')
-  writeFileSync(baseline, JSON.stringify(before))
   const server = await launch(dir)
+  // Every branch gets a preselected response. The substitute never reads
+  // instructions to choose text, versions, tasks or permissions.
+  const handles: Array<() => Promise<void>> = []
+  const openBranch = async (owner: 'a' | 'b') => {
+    const site = openSite(dir)
+    const received: object[] = []
+    let proposal = ''
+    const gateway = start(site, 0, { agent: { id: agentId, async run(input) {
+      received.push(input)
+      return { body: proposal }
+    } } })
+    handles.push(async () => {
+      await new Promise<void>(done => gateway.close(() => done()))
+      site.db.close()
+    })
+    await once(gateway, 'listening')
+    const address = gateway.address()
+    assert.ok(address && typeof address !== 'string')
+    const client = await connect(t, { dir, url: 'http://127.0.0.1:' + address.port }, owner, 'http')
+    return { client, received, offer(value: string) { proposal = value } }
+  }
   const rows: object[] = []
   const clients = await Promise.all((['a','b'] as const).map(owner => connect(t, server, owner, 'http')))
   const writer = await connect(t, server, 'writer', 'http')
   const reader = await connect(t, server, 'reader', 'http')
+  let before
   try {
+    const branches = await Promise.all(tasks.map(task => openBranch(task.owner === 'a' ? 'a' : 'b')))
+    for (const owner of ['a', 'b']) await consent(branches[tasks.findIndex(task => task.owner === owner)]!.client)
+    before = snapshot()
+    assert.equal(before.counts.agent_consent, 2)
+    writeFileSync(baseline, JSON.stringify(before))
     await Promise.all(tasks.map(async ({ taskId, edit, versions, grants, owner, prefix, suffix }, index) => {
       const client = clients[owner === 'a' ? 0 : 1]!
       const file = (n: number) => ({ versionId: versions[n-1]!.versionId, fileId: versions[n-1]!.fileId })
@@ -42,11 +72,19 @@ test('S16 · fixed synthetic inputs, repeated V3 branches, byte and receipt reco
         const expected = prefix + ending + suffix
         const body = { ...edit, expectedLatestVersionId: head, requestKey: 'repeat-' + index + '-' + round,
           instruction: '把结尾改为『' + ending + '』' }
-        const receipt: ResponseFor<'task.continue'> = await client('task.continue', body)
+        const proof = sentContinuation(body)
+        const branch = branches[index]!
+        branch.offer(expected)
+        const confirm = await preview(branch.client, 'task.continue', body, expected)
+        assert.equal(branch.received.length, round)
+        assert.deepEqual(branch.received.at(-1), { operation: 'continue', body: versions[2]!.body, instruction: body.instruction })
+        const receipt: ResponseFor<'task.continue'> = await branch.client('task.continue', confirm)
         assert.ok(receipt.ok && receipt.status === 'completed' && receipt.resultRevision === 5 + round)
         assert.equal(receipt.expectedLatestVersionId, head)
         assert.equal(receipt.baseVersionId, edit.baseVersionId)
-        rows.push({ ...receipt, actor: owner, bodyHash: createHash('sha256').update(expected).digest('hex') })
+        rows.push({ ...receipt, ...proof, actor: owner,
+          previewIdHash: createHash('sha256').update(confirm.previewId).digest('hex'),
+          bodyHash: createHash('sha256').update(expected).digest('hex') })
         head = receipt.versionId
         const read: ResponseFor<'task.read'> = await client('task.read', { taskId })
         success(read)
@@ -64,7 +102,9 @@ test('S16 · fixed synthetic inputs, repeated V3 branches, byte and receipt reco
         assert.deepEqual(await client('task.continue', { ...body, instruction: '把结尾改为『异文』' }), failure('conflict'))
       }
     }))
-  } finally { await server.stop() }
+  } finally {
+    await Promise.all([server.stop(), ...handles.map(close => close())])
+  }
   writeFileSync(ledger, rows.map(row => JSON.stringify(row)).join('\n'))
   const output = execFileSync(process.execPath, ['tests/b042-audit.ts', file, baseline, ledger], { encoding: 'utf8' })
   const after = delta(before, snapshot(), 64)

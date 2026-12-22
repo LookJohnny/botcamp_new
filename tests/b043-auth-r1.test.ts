@@ -5,12 +5,12 @@ import { test, type TestContext } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
 import { example } from './b043-fixture.ts'
 import { channels, connect, success } from './driver.ts'
-import { fixture } from './fixture.ts'
+import { reviewSite } from './protocol-site.ts'
 
 const denied = failure('forbidden')
 
-async function setup(t: TestContext) {
-  const site = await fixture(t)
+async function setup(t: TestContext, outcome='unverified') {
+  const site = await reviewSite(t,outcome)
   const { ask, taskId, materials } = example(site.db, site.dir)
   const owner = await connect(t, site, 'a', 'http')
   const helpers = await Promise.all(channels.map(channel => connect(t, site, 'writer', channel)))
@@ -59,7 +59,7 @@ test('S17-A2 · 待批动作不能掩盖已撤销资料，三端拒绝且零写�
 const pending = (grantId: string) => ({ version: 1, ok: true, status: 'pending', grantId })
 
 test('S17-A2 · 混合授权按拒绝优先，新增、同键重放和历史三端一致', { timeout: 60000 }, async t => {
-  const { site, owner, helpers, issue, ask, taskId, materials, draft, source, check, revoke } = await setup(t)
+  const { site, owner, helpers, issue, ask, taskId, materials, draft, source, check, revoke } = await setup(t,'conflict')
   const first = source(materials[1]!), second = source(materials[2]!)
   const pair = { ...ask, materialIds: [materials[1]!, materials[2]!] }
   const action = { permission: 'review', ...pair }

@@ -7,7 +7,12 @@ import { execute } from '../src/service.ts'
 import { initSite, openSite } from '../src/site.ts'
 import { success } from './driver.ts'
 
-const material = ['春季口播\n周五到店', '夏季预告\n海报', '春季口播\n周一直播', '拍摄清单\n场记']
+const material = [
+  { title: '春季口播', text: '春季口播\n周五到店' },
+  { title: '夏季预告', text: '夏季预告\n海报' },
+  { title: '春季口播', text: '春季口播\n周一直播' },
+  { title: '拍摄清单', text: '拍摄清单\n场记' },
+]
 const repeat = '到店请带邀请函'
 const additions = [repeat, repeat, '请在前台签到', '现场见！']
 
@@ -19,12 +24,14 @@ export function seed(dir: string, v1Only = false, older = 0) {
     const manifest = []
     for (const actor of ['a', 'b']) {
       const token = readFileSync(join(dir, actor + '.token'), 'utf8')
-      function create(text: string, requestKey: string) {
-        const result = execute(db, token, 'task.submit', { action: 'organize', text, requestKey })
+      function create(source: { title: string, text: string }, requestKey: string) {
+        const result = execute(db, token, 'task.submit', { action: 'save', ...source, requestKey })
         success(result)
         return result
       }
-      for (let i = 0; i < older; i++) create('历史稿 ' + i + '\n' + actor + ' 的材料', 'older-' + i)
+      for (let i = 0; i < older; i++) {
+        create({ title: '历史稿 ' + i, text: '历史稿 ' + i + '\n' + actor + ' 的材料' }, 'older-' + i)
+      }
       const tasks = material.map((source, i) => create(source, 'fixture-' + i))
       const { taskId, versionId } = tasks[0]!
       let head = versionId
@@ -38,6 +45,9 @@ export function seed(dir: string, v1Only = false, older = 0) {
       }
       const check = execute(db, token, 'task.read', { taskId })
       success(check)
+      assert.equal(check.title, material[0]!.title)
+      assert.equal(check.history[0].method, '原样保存')
+      assert.equal(check.history[0].body, material[0]!.text)
       assert.deepEqual(check.history.map(v => v.versionId), versions)
       assert.deepEqual(check.history.map(v => v.number), v1Only ? [1] : [1, 2, 3, 4, 5])
       if (!v1Only) {

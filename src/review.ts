@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, version, type Actor, type RequestFor } from '../packages/contracts/index.ts'
-import { isReviewQuestion, normalizeClaim, questionKind, questionText } from '../packages/contracts/review.ts'
+import { hashJson, type Candidate } from './agent.ts'
 import { authorize, recordGrant } from './delivery.ts'
-import { assistant } from './revision.ts'
+import { assistant, reservedEditKey } from './revision.ts'
 import { digest } from './site.ts'
 
 type Request = RequestFor<'task.review'>
@@ -57,8 +57,7 @@ function checkQuote(db: DatabaseSync, d: Request) {
     if (scope.start < 0 || scope.start >= scope.end || scope.end > body.length ||
         body.slice(scope.start, scope.end) !== scope.excerpt || scope.excerpt.trim() !== focus) return reselect
   } else if (scope.bodyDigest !== digest(body) || !body.includes(focus)) return reselect
-  if (!isReviewQuestion(d.question, focus)) return failure('clarify')
-  return { ...ok, number: Number(row.number) }
+  return { ...ok, number:Number(row.number), excerpt:scope.kind === 'selection' ? scope.excerpt : body }
 }
 
 export function issueReview(db: DatabaseSync, owner: Actor, id: string, d: Grant) {
@@ -74,7 +73,10 @@ export function issueReview(db: DatabaseSync, owner: Actor, id: string, d: Grant
     case 'review': {
       const target = checkQuote(db, d)
       if (!target.ok) return target
-      return sources(db, owner, d.taskId, d.materialIds) ? grant(action(d)) : denied
+      if (!sources(db, owner, d.taskId, d.materialIds)) return denied
+      const issued = grant(action(d))
+      db.prepare("INSERT INTO agent_grants VALUES (?,'review')").run(id)
+      return issued
     }
   }
 }
@@ -109,34 +111,6 @@ function access(db: DatabaseSync, actor: Actor, d: Request | Lookup, target: Tar
   return pending ?? auth
 }
 
-function conclude(d: Request, notes: { text: string }[]) {
-  const kind = questionKind(questionText(d.question, d.focus), d.question)
-  if (kind === 'opinion') {
-    const length = Array.from(d.focus).length
-    const tip = length > 35 ? '句子较长，可以考虑分句。' : '朗读时可结合上下文检查主语和停顿。'
-    return { outcome: 'unverified', answer: '仅看措辞，原句共 ' + length + ' 个字符。' + tip + '事实未核实，原稿未改。' }
-  }
-  const claim = normalizeClaim(d.focus)
-  if (!claim || !kind) {
-    return { outcome: 'unverified', answer: '未核实。无法确定问题和引用是同一项说法，请只问这句是否属实或是否已上线。' }
-  }
-  const release = kind === 'release' || /上线|发布/u.test(claim)
-  const label = release ? '上线记录' : '验证通过'
-  const negative = release ? '未上线记录' : '验证未通过'
-  const matches = new Set<string>()
-  for (const { text } of notes) {
-    const parts = /^(功能说明|上线记录|未上线记录|验证通过|验证未通过)[：:]\s*(.+)$/su.exec(text.trim())
-    if (parts && normalizeClaim(parts[2]!) === claim) matches.add(parts[1]!)
-  }
-  if (matches.has(label) && matches.has(negative)) {
-    return { outcome: 'conflict', answer: '未核实。所选资料中同时有“' + label + '”和“' + negative + '”，记录相互矛盾。' }
-  }
-  if (matches.has(negative)) return { outcome: 'contradicted', answer: '所选资料记录为“' + negative + '”，与所问说法不符。仅依据这次选定的本地记录。' }
-  if (matches.has(label)) return { outcome: 'supported', answer: '所选本地资料有对应的“' + label + '”记录。仅核对记录，未独立实测或联网。' }
-  const reason = !notes.length ? '没有指定本地资料。' : matches.has('功能说明') ? '找到了功能说明，' : '在所选资料中，'
-  return { outcome: 'unverified', answer: '未核实。' + reason + '没有找到与原句对应的“' + label + '”记录。' }
-}
-
 const saved = `SELECT q.id reviewId,q.task taskId,q.version versionId,q.file_id fileId,v.number,
   q.scope,q.focus,q.question,q.materials,q.outcome,q.answer,q.receipt receiptId,q.reply replyId,
   r.message messageId,r.actor author,r.request_key requestKey,m.created createdAt
@@ -149,7 +123,21 @@ function result(db: DatabaseSync, id: string, owner: string) {
   const { materials, scope, ...fields } = row
   const notes = sources(db, owner, String(row.taskId), JSON.parse(String(materials)))
   if (!notes) return denied
-  return { ...ok, ...fields, status: 'reviewed', method, scope: JSON.parse(String(scope)), sources: notes }
+  const historic = db.prepare("SELECT 1 FROM agent_history WHERE kind='receipt' AND id=?").get(row.receiptId!)
+  const entry = { ...ok, ...fields, status:'reviewed', scope:JSON.parse(String(scope)), sources:notes }
+  if (historic) return { ...entry, method }
+  const call = db.prepare(`SELECT citations,output_digest,request_digest FROM agent_calls
+    WHERE receipt=? AND operation='review' AND state='completed' AND actor=? AND request_key=?`)
+    .get(row.receiptId!,row.author!,row.requestKey!)
+  if (!call?.citations) return failure('unavailable')
+  const citations:unknown = JSON.parse(String(call.citations))
+  const { outcome, answer } = fields
+  if (!Array.isArray(citations) || new Set(citations).size!==citations.length ||
+      citations.some(n=>!Number.isInteger(n) || n<0 || n>=notes.length) || (!citations.length && outcome!=='unverified') ||
+      call.output_digest!==hashJson({outcome,answer,citations}) ||
+      call.request_digest!==hashJson(['review',row.taskId,row.versionId,row.fileId,entry.scope,row.focus,row.question,notes.map(n=>n.messageId)]))
+    return failure('unavailable')
+  return { ...entry, method:'用户授权助手', citations }
 }
 
 export function listReviews(db: DatabaseSync, actor: Actor, d: RequestFor<'review.list'>) {
@@ -186,7 +174,7 @@ export function readReview(db: DatabaseSync, actor: Actor, d: Lookup) {
 }
 
 // One transaction, with receipt last. No version, draft action or progress row.
-export function review(db: DatabaseSync, actor: Actor, d: Request) {
+export function review(db: DatabaseSync, actor: Actor, d: Request, prepare = false, candidate?: Candidate) {
   const { taskId, requestKey, materialIds } = d
   const auth = access(db, actor, d, d, materialIds)
   if (!auth.ok || 'status' in auth) return auth
@@ -207,12 +195,17 @@ export function review(db: DatabaseSync, actor: Actor, d: Request) {
     if (prior.operation !== 'review' || prior.request_digest !== hash || prior.authority !== authority) return failure('conflict')
     return concludeSubmission(String(prior.id), auth.owner, true)
   }
-  if (db.prepare('SELECT 1 FROM revision_jobs WHERE actor=? AND request_key=?').get(actor, requestKey)) return failure('conflict')
+  if (reservedEditKey(db, actor, requestKey, 'review')) return failure('conflict')
   const target = checkQuote(db, d)
   if (!target.ok) return target
   const notes = sources(db, auth.owner, taskId, materialIds)
   if (!notes) return denied
-  const { outcome, answer } = conclude(d, notes)
+  if (d.grantId && !db.prepare("SELECT 1 FROM agent_grants WHERE grant_id=? AND operation='review'").get(d.grantId)) return denied
+  if (!prepare) return failure('disconnected')
+  if (!candidate) return { agent:true as const, owner:auth.owner, epoch:assistant(db,taskId).epoch, hash,
+    context:{operation:'review' as const,excerpt:target.excerpt,focus:d.focus,question:d.question,materials:notes.map(n=>n.text)} }
+  if (!('outcome' in candidate)) return failure('clarify')
+  const { outcome, answer } = candidate
   const reviewId = randomUUID(), message = randomUUID(), reply = randomUUID(), receipt = randomUUID(), now = Date.now()
   const insert = db.prepare('INSERT INTO messages VALUES (?,?,?,?,?,?,?,?,NULL)')
   insert.run(message, taskId, taskId, auth.owner, actor, now, 'review', '请复核 V' + target.number + '。')
@@ -223,5 +216,7 @@ export function review(db: DatabaseSync, actor: Actor, d: Request) {
       d.question, d.focus, JSON.stringify(materialIds), authority, outcome, answer, receipt, reply)
   db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?,?)')
     .run(receipt, actor, requestKey, d.grantId ?? null, taskId, 'review', message, null, hash)
+  db.prepare(`UPDATE agent_calls SET state='completed',receipt=? WHERE actor=? AND request_key=?
+    AND operation='review' AND state='ready'`).run(receipt,actor,requestKey)
   return concludeSubmission(reviewId, auth.owner, false)
 }

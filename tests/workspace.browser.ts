@@ -10,6 +10,7 @@ import { chromium, type Page } from 'playwright'
 import { initSite } from '../src/site.ts'
 import { connect, counts, credential, material, success } from './driver.ts'
 import { fixture } from './fixture.ts'
+import { enable, production } from './network-site.ts'
 
 async function launch(dir: string) {
   const child = spawn(process.execPath, ['src/server.ts'], { env: { BC_DATA: dir, PORT: '0' } })
@@ -49,7 +50,10 @@ async function capture(page: Page, file: string) {
 }
 
 test('T01 · explicit action only, first delivery from a new private chat', async context => {
-  const site = await fixture(context)
+  const site = await production(context)
+  await enable(context, site)
+  const candidate = { title: '交付安排', body: '周五交初稿，下周一复核。' }
+  site.respond(candidate)
   const browser = await chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
   context.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -79,6 +83,10 @@ test('T01 · explicit action only, first delivery from a new private chat', asyn
   assert.equal(saved.history[0].sourceId, receipt.messageId)
   assert.equal(saved.history[0].versionId, receipt.versionId)
   assert.equal(saved.message.text, material.text)
+  assert.equal(saved.title, candidate.title)
+  assert.equal(saved.history[0].body, candidate.body)
+  assert.equal(saved.history[0].method, '用户授权助手')
+  assert.deepEqual(site.calls(), [{ operation: 'organize', text: material.text }])
   await capture(page, 'first-delivery')
   counts(site.db, 1)
 })
@@ -95,7 +103,7 @@ for (const size of ['desktop', 'narrow']) {
     context.after(async () => {
       await browser.close()
       await site.close()
-      rmSync(root, { recursive: true, force: true })
+      rmSync(root, { recursive: true })
     })
     async function open() {
       const page = await browser.newPage({ viewport })
@@ -117,12 +125,13 @@ for (const size of ['desktop', 'narrow']) {
     await capture(page, size + '-empty')
     const editor = page.getByLabel('私聊内容')
     await editor.fill(material.text)
+    await page.getByLabel('稿件标题').fill('周五前交第一版')
     const keys: string[] = []
     page.on('request', request => {
       if (request.url().endsWith('/task.submit')) keys.push(request.postDataJSON().requestKey)
     })
     await page.context().setOffline(true)
-    await button('整理成稿').click()
+    await button('原样保存').click()
     await page.getByRole('alert').waitFor()
     assert.equal(await editor.inputValue(), material.text)
     assert.equal(await page.getByText('已保存', { exact: true }).count(), 0)
@@ -133,14 +142,14 @@ for (const size of ['desktop', 'narrow']) {
       await route.fetch()
       await route.abort('failed')
     }, { times: 1 })
-    await button('重试整理').click()
-    await button('重试整理').waitFor()
+    await button('重试保存').click()
+    await button('重试保存').waitFor()
     await page.waitForFunction(() => !document.querySelector('textarea')?.disabled &&
       document.querySelector('[role=alert]') !== null)
     assert.equal(await editor.inputValue(), material.text)
     assert.equal(await page.getByText('已保存', { exact: true }).count(), 0)
     const disk = inspect(dir, 1)
-    await button('重试整理').click()
+    await button('重试保存').click()
     await page.getByText('已保存', { exact: true }).waitFor()
     assert.equal(keys.length, 3)
     assert.equal(new Set(keys).size, 1)
@@ -160,7 +169,7 @@ for (const size of ['desktop', 'narrow']) {
       assert.equal(await article.locator('pre').textContent(), before.history[0].body)
       assert.equal(await page.getByLabel('原始消息').textContent(), material.text)
       await article.getByText('V1', { exact: true }).waitFor()
-      await article.getByText('本地规则整理', { exact: true }).waitFor()
+      await article.getByText('原样保存', { exact: true }).waitFor()
       await button('查看原文').click()
       assert.equal(await page.getByLabel('原始消息').getAttribute('id'), before.history[0].sourceId)
       assert.deepEqual(inspect(dir, 1), disk)
@@ -211,7 +220,7 @@ for (const width of [1440, 375]) {
     context.after(async () => {
       await browser.close()
       await site.close()
-      rmSync(root, { recursive: true, force: true })
+      rmSync(root, { recursive: true })
     })
     const viewport = { width, height: width === 375 ? 812 : 900 }
     let page = await browser.newPage({ viewport })
@@ -244,7 +253,8 @@ for (const width of [1440, 375]) {
     const tasks = []
     for (const source of ['春季口播\n周五到店', '夏季预告\n海报', '春季口播\n周一直播', '拍摄清单\n场记']) {
       await editor().fill(source)
-      await click('整理成稿')
+      await page.getByLabel('稿件标题').fill(source.split('\n')[0]!)
+      await click('原样保存')
       await page.getByRole('article').waitFor()
       tasks.push((await page.getByRole('article').getAttribute('data-task'))!)
       await click('← 返回私聊')
@@ -272,14 +282,17 @@ for (const width of [1440, 375]) {
     assert.equal(await page.locator('.stream').evaluate(el => el.scrollTop), position)
     await click('选择底稿')
     await dialog().getByText(/周五到店/).waitFor()
-    assert.equal(await dialog().locator('.choices button').count(), 2)
+    assert.equal(await dialog().locator('.choices button').count(), 4)
+    assert.equal(await dialog().locator('.choices button').filter({ hasText: '春季口播' }).count(), 2)
     await captureStep('choose')
     await click('取消')
     assert.equal(await editor().inputValue(), '给「春季口播」补一句「到店请带邀请函」')
     inspectRows([4, 4, 4, 4, 4])
     await click('续写原稿')
     await dialog().getByRole('button', { name: /周五到店/ }).click()
-    assert.equal(await dialog().getByLabel('追加的正文').inputValue(), '到店请带邀请函')
+    const addition = dialog().getByLabel('追加的正文')
+    assert.equal(await addition.inputValue(), '给「春季口播」补一句「到店请带邀请函」')
+    await addition.fill('到店请带邀请函')
     await captureStep('confirm')
     const keys: string[] = []
     page.on('request', req => {
@@ -383,7 +396,7 @@ for (const width of [1440, 375]) {
 test('B02-02/06 · stale GUI reselects, replay after a later edit shows the acknowledged revision', async context => {
   const site = await fixture(context)
   const owner = await connect(context, site, 'a', 'cli')
-  const first = await owner('task.submit', material)
+  const first = await owner('task.submit', { ...material, action: 'save', title: '复核计划' })
   success(first)
   const browser = await chromium.launch({ channel: process.env.BC_BROWSER || 'chrome' })
   context.after(() => browser.close())
@@ -401,13 +414,14 @@ test('B02-02/06 · stale GUI reselects, replay after a later edit shows the ackn
   const second = await remoteEdit(first.versionId, '先写的 V2')
   success(second)
   await click('确认生成 V2')
-  await page.getByRole('alert').getByText(/版本或归类已更新/).waitFor()
+  await page.getByRole('alert').filter({ hasText: '版本或归类已更新' }).waitFor()
   assert.equal(await page.getByLabel('追加的正文').inputValue(), '我选定的补充')
   assert.equal(site.db.prepare('SELECT count(*) AS n FROM versions').get()!.n, 2)
   await capture(page, 'b02-conflict')
   await click('重新选择')
   await page.getByRole('dialog').getByRole('button', { name: /先写的 V2/ }).click()
   assert.equal(await page.getByLabel('追加的正文').inputValue(), '我选定的补充')
+  await page.getByRole('dialog').locator('select').selectOption({ label: 'V2' })
   await page.route('**/task.append', async route => {
     await route.fetch()
     await route.abort('failed')

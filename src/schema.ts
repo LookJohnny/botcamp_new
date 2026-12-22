@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { deriveDeliveredHeads } from './legacy-delivery.ts'
+import { recordLegacyJobs } from './recovery.ts'
 
 // task is the immutable scope of a message. Only assigned changes on correction.
 const grantTable = (name: string) => `
@@ -197,7 +199,52 @@ const review = `
   CREATE INDEX review_history ON reviews(task,seq);
 `
 
-export const latest = 7
+// The confirmation window expires, but a retired key stays closed. A
+// retained binding contains digests only. The lifecycle is decoded by
+// previewState in the revision service.
+const previews = `
+  CREATE TABLE revision_previews (
+    id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES identities, request_key TEXT NOT NULL,
+    task TEXT NOT NULL REFERENCES tasks, grant_id TEXT REFERENCES grants, request_digest TEXT NOT NULL,
+    epoch INTEGER NOT NULL, mode TEXT NOT NULL CHECK(mode IN ('replace','rewrite')),
+    session_digest TEXT NOT NULL, expires INTEGER NOT NULL, value_digest TEXT,
+    UNIQUE(actor, request_key)
+  ) STRICT;
+  CREATE INDEX preview_scope ON revision_previews(actor,task,grant_id,epoch,session_digest)
+    WHERE value_digest IS NOT NULL;
+`
+const network = `
+  CREATE TABLE agent_history (
+    kind TEXT NOT NULL CHECK(kind IN ('receipt','job')), id TEXT NOT NULL,
+    PRIMARY KEY(kind,id)
+  ) STRICT;
+  INSERT INTO agent_history SELECT 'receipt',id FROM receipts;
+  INSERT INTO agent_history SELECT 'job',call_id FROM revision_jobs;
+  CREATE TABLE agent_consent (
+    owner TEXT PRIMARY KEY REFERENCES identities, agent_id TEXT, generation INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE agent_grants (
+    grant_id TEXT PRIMARY KEY REFERENCES grants, operation TEXT NOT NULL CHECK(operation IN ('review','rewrite'))
+  ) STRICT;
+  CREATE TABLE agent_calls (
+    call_id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES identities, actor TEXT NOT NULL REFERENCES identities,
+    request_key TEXT NOT NULL, operation TEXT NOT NULL CHECK(operation IN ('organize','continue','shorten','ask','review','rewrite','choose')),
+    grant_id TEXT REFERENCES grants, request_digest TEXT NOT NULL, authority_digest TEXT NOT NULL, session_digest TEXT NOT NULL,
+    epoch INTEGER NOT NULL, agent_id TEXT NOT NULL, generation INTEGER NOT NULL, created INTEGER NOT NULL,
+    context_digest TEXT NOT NULL, output_digest TEXT, citations TEXT, receipt TEXT UNIQUE REFERENCES receipts DEFERRABLE INITIALLY DEFERRED,
+    state TEXT NOT NULL CHECK(state IN ('processing','unknown','failed','cancelled','ready','completed')),
+    preview_id TEXT, expires INTEGER, proposal TEXT, UNIQUE(actor,request_key)
+  ) STRICT;
+  CREATE TABLE agent_approvals (
+    preview_id TEXT PRIMARY KEY, call_id TEXT NOT NULL REFERENCES agent_calls,
+    base TEXT NOT NULL REFERENCES versions, expected TEXT NOT NULL REFERENCES versions,
+    instruction TEXT NOT NULL, start INTEGER, end INTEGER, expires INTEGER NOT NULL, candidate_digest TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK(decision IN ('pending','approved','denied')), decided INTEGER,
+    CHECK ((decision='pending')=(decided IS NULL))
+  ) STRICT;
+  CREATE INDEX candidate_call ON agent_approvals(call_id);
+`
+export const latest = 9
 
 export function readSchemaVersion(db: DatabaseSync) {
   return Number(db.prepare('PRAGMA user_version').get()!.user_version)
@@ -233,6 +280,17 @@ export function checkSchema(db: DatabaseSync) {
   if (n >= 5) db.prepare('SELECT task,version,receipt,generation,reply FROM draft_actions LIMIT 0').all()
   if (n >= 6) db.prepare('SELECT a.expected,j.expected FROM draft_actions a, revision_jobs j LIMIT 0').all()
   if (n >= 7) db.prepare('SELECT seq,id,task,version,file_id,scope,question,focus,materials,authority,outcome,answer,receipt,reply FROM reviews LIMIT 0').all()
+  if (n >= 8) db.prepare('SELECT id,actor,request_key,task,grant_id,request_digest,epoch,mode,session_digest,expires,value_digest FROM revision_previews LIMIT 0').all()
+  if (n >= 8 && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='revision_recovery' AND type='table'").get()) {
+    db.prepare('SELECT call_id,source_schema,binding FROM revision_recovery LIMIT 0').all()
+  }
+  if (n >= 9) db.prepare(`SELECT h.kind,h.id,c.agent_id,c.generation,c.owner,g.grant_id,g.operation,
+      a.call_id,a.actor,a.owner,a.request_key,a.operation,a.grant_id,a.request_digest,a.authority_digest,
+      a.session_digest,a.epoch,a.agent_id,a.generation,a.created,a.context_digest,a.output_digest,
+      a.citations,a.receipt,a.state,a.preview_id,a.expires,a.proposal
+      FROM agent_history h,agent_consent c,agent_grants g,agent_calls a LIMIT 0`).all()
+  if (n >= 9) db.prepare(`SELECT preview_id,call_id,base,expected,instruction,start,end,expires,
+    candidate_digest,decision,decided FROM agent_approvals LIMIT 0`).all()
   if (db.prepare('PRAGMA foreign_key_check').get()) throw Error('Broken site references')
   return n
 }
@@ -277,20 +335,26 @@ export function upgrade(db: DatabaseSync, beforeChange: (n: number) => void) {
       db.exec(fromB02)
     } else if (rebuild) {
       db.exec(widenScopes)
-    } else throw Error('Incompatible site')
+    } else if (current !== 7 && current !== 8) throw Error('Incompatible site')
     if (current === 1 || current === 2 || current === 3) {
       db.exec(selection)
       const insert = db.prepare("INSERT INTO files VALUES (?,?,'正文.txt',?,'')")
       for (const row of db.prepare('SELECT id FROM versions').iterate()) insert.run(row.id!, randomUUID(), randomUUID())
     }
-    if (current !== 6) {
+    if (current < 6) {
       if (current !== 5) db.exec(delivery)
       db.exec(`
         ALTER TABLE draft_actions ADD COLUMN expected TEXT REFERENCES versions;
         ALTER TABLE revision_jobs ADD COLUMN expected TEXT REFERENCES versions;
       `)
+      if (current === 4 || current === 5) deriveDeliveredHeads(db)
     }
-    db.exec(review)
+    if (current < 7) db.exec(review)
+    if (current < 8) {
+      db.exec(previews)
+      recordLegacyJobs(db, current)
+    }
+    db.exec(network)
     db.exec('PRAGMA user_version=' + latest)
     checkSchema(db)
     db.exec('COMMIT')

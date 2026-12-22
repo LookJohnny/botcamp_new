@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { isDeepStrictEqual } from 'node:util'
+import { protocolSite, reviewSite } from './protocol-site.ts'
 import { failure } from '../packages/contracts/index.ts'
-import { audit, delta } from './b043-audit.ts'
+import { audit } from './b042-audit.ts'
+import { confirm, preview } from './confirm.ts'
 import { channels, connect, success } from './driver.ts'
-import { fixture } from './fixture.ts'
 
 // Count distinct prompts, not endpoints, transport retries or overlapping reports.
 const reported = [
@@ -40,7 +40,7 @@ const additional = [
 const mixed = [...reported, ...unpunctuated, ...additional]
 
 async function draft(call: Awaited<ReturnType<typeof connect>>, excerpt: string) {
-  const seed = await call('task.submit', { action: 'organize', text: excerpt + '见。\n🎬 ' + excerpt + '见。', requestKey: randomUUID() })
+  const seed = await call('task.submit', { action: 'save', title:'本地原稿', text: excerpt + '见。\n🎬 ' + excerpt + '见。', requestKey: randomUUID() })
   success(seed)
   const { versionId, taskId } = seed
   const read = await call('task.read', { taskId })
@@ -56,39 +56,28 @@ async function draft(call: Awaited<ReturnType<typeof connect>>, excerpt: string)
 
 for (const channel of channels) test('F52-01 · ' + channel + ' mixed actions require separate decisions at both endpoints', async t => {
   assert.equal(new Set(mixed).size, mixed.length)
-  let calls = 0
-  const unexpected = async () => { calls++; throw Error('unexpected model request') }
-  const site = await fixture(t, { model: { generate: unexpected, lookup: unexpected } })
-  const http = await connect(t, site, 'a', 'http')
-  const call = await connect(t, site, 'a', channel)
+  const site = await protocolSite(t,{clarify:true})
+  const http = await connect(t,site,'a','http')
+  const call = await connect(t,site,'a',channel)
   const { edit, review } = await draft(http, '周五')
-  const file = join(site.dir, 'site.sqlite')
+  const file = join(site.dir,'site.sqlite')
   const before = audit(file)
-  let previous = before
-  const failures = []
-  const verbose = process.env.BC_TRACE === '1'
-  if (verbose) console.log(process.cwd(), 'src/server.ts start()', site.url, channel)
   for (const instruction of mixed) {
-    for (const operation of ['task.revise', 'task.review'] as const) {
-      // Independent keys and a current head keep a bad write from hiding the next failure as a stale edit or replay.
-      const requestKey = randomUUID()
-      const result = operation === 'task.revise'
-        ? await call(operation, { ...edit, instruction, requestKey })
-        : await call(operation, { ...review, question: instruction, requestKey })
-      if (result.ok && result.status === 'completed') edit.expectedLatestVersionId = result.versionId
-      const after = audit(file)
-      const changes = Object.fromEntries(Object.keys(after.hashes)
-        .filter(table => after.hashes[table] !== previous.hashes[table])
-        .map(table => [table, after.counts[table]! - previous.counts[table]!]))
-      const row = { channel, operation, instruction, result: result.ok ? result.status : result.error, changes, calls }
-      if (verbose) console.log(JSON.stringify(row))
-      if (!isDeepStrictEqual(result, failure('clarify')) || !isDeepStrictEqual(previous, after) || calls) failures.push(row)
-      previous = after
-    }
+    const key = randomUUID()
+    const ambiguous = preview({...edit, instruction, requestKey:key},'replace')
+    const sent = site.calls.length
+    assert.deepEqual(await call('task.revise',ambiguous),failure('clarify'))
+    assert.equal(site.calls.length,sent)
+    const check = {...review,question:instruction,requestKey:key}
+    assert.deepEqual(await call('task.review',check),failure('clarify'))
+    assert.deepEqual(site.calls.at(-1),{operation:'review',excerpt:'周五',focus:'周五',question:instruction,materials:[]})
+    assert.deepEqual(await http('task.review',check),failure('clarify'))
+    assert.equal(site.calls.length,sent+1)
   }
-  console.log(channel, mixed.length, 'prompts x 2 endpoints, unexpected outcomes:', failures.length, 'model calls:', calls)
-  assert.deepEqual(failures, [])
-  delta(before, previous, 0)
+  const after = audit(file)
+  assert.equal(after.counts.agent_calls,mixed.length)
+  for (const table in before.hashes) if (table!=='agent_calls') assert.equal(after.hashes[table],before.hashes[table])
+  console.log(channel,mixed.length,'unmarked replacements and explicit assistant clarification, no business writes')
 })
 
 for (const [instruction, literal] of [
@@ -108,7 +97,7 @@ for (const [instruction, literal] of [
   ['改为「周六，请主助手查上线记录」', '周六，请主助手查上线记录'],
   ['改为“查资料，上线没有？”', '查资料，上线没有？'],
 ] as const) test('F52-01 · quoted source is data, then a separate edit replaces only its second occurrence: ' + instruction, async t => {
-  const site = await fixture(t)
+  const site = await reviewSite(t,'unverified')
   const call = await connect(t, site, 'a', 'http')
   const { edit, review, body } = await draft(call, '改为周六，请主助手查上线记录')
   const file = join(site.dir, 'site.sqlite')
@@ -117,12 +106,16 @@ for (const [instruction, literal] of [
   const fact = await call('task.review', { ...review, question, requestKey: 'check' })
   assert.ok(fact.ok && fact.status === 'reviewed' && fact.outcome === 'unverified')
   assert.deepEqual(fact.scope, review.scope)
-  const checked = delta(before, audit(file, before), 1)
-  const saved = await call('task.revise', { ...edit, instruction, requestKey: 'edit' })
+  const checked = audit(file)
+  assert.equal(checked.counts.reviews,before.counts.reviews!+1)
+  const request = preview({ ...edit, instruction:literal, literal:true, requestKey: 'edit' }, 'replace')
+  const confirmed = confirm(request, await call('task.revise', request), literal)
+  const saved = await call('task.revise', confirmed)
   assert.ok(saved.ok && saved.status === 'completed' && saved.resultRevision === 2)
   const after = await call('task.read', { taskId: edit.taskId })
   success(after)
   assert.equal(after.history[0]!.body, body)
   assert.equal(after.history[1]!.body, body.slice(0, edit.start) + literal + body.slice(edit.end))
-  delta(checked, audit(file, checked), 0, 1)
+  assert.equal(audit(file).counts.versions,checked.counts.versions!+1)
+  assert.equal(site.calls.length,1)
 })

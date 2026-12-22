@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight, CheckCheck, FileText, History, LockKeyhole, LogOut,
   Menu, MessageSquareText, MountainSnow, Plus, ShieldCheck, Sparkles, X,
 } from 'lucide-react'
-import { DownloadDraft, DraftCommand, unscoped } from './DraftActions.tsx'
-import { SelectionReply, type ReplyProps } from './SelectionReply.tsx'
+import { DownloadDraft, DraftCommand } from './DraftActions.tsx'
+import { SelectionReply, verifiedRevision, type ReplyProps } from './SelectionReply.tsx'
 import { call } from '../src/client.ts'
 import { ReviewDetail, type Access } from './Review.tsx'
+import { AgentSettings, agentError } from './AgentSettings.tsx'
 import { Compare } from './Compare.tsx'
-import { EditDialog, wholeCommand, continuation, date, type Action, type Draft } from './EditDialog.tsx'
+import { CandidateApproval } from './CandidateApproval.tsx'
+import { EditDialog, date, type Action, type Draft } from './EditDialog.tsx'
 import type { Success } from '../packages/contracts/index.ts'
 
 export type Session = { token: string, actor: 'a' | 'b' }
@@ -36,10 +38,11 @@ function Paper() {
   </svg>
 }
 
-function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...replyProps }: ReplyProps & Access & {
-  reviewed: () => void, draft: Draft, initial?: string, instruction?: string, edit: (action: Action) => void, back: () => void, notice: string
+function Delivery({ draft, initial, edit, back, notice, logout, suggested, ...replyProps }: ReplyProps & Access & {
+  reviewed: () => void, draft: Draft, initial?: string, suggested?: string, edit: (action: Action) => void, back: () => void, notice: string
 }) {
-  const [active, setActive] = useState(initial)
+  // A background receipt can advance the head while this version is being edited.
+  const [active, setActive] = useState(initial ?? draft.history.at(-1)?.versionId)
   const revision = draft.history.find(entry => entry.versionId === active) ?? draft.history.at(-1)!
   const latest = draft.history.at(-1)!
   const final = draft.personalFinal
@@ -78,8 +81,8 @@ function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...
     <div className="meta">{signature(author)} · {first ? '原文' : selection || changed ? '改稿要求' : '续写要求'}
       {source ? <button onClick={() => edit({ kind: 'move', message: source })}>纠正归类</button> : ' · 已归入其他任务'}
     </div>
-    <div className="reply"><Sparkles size={17} />{revision.method === '历史快照' || !receipt ? '历史稿件' : first ? '已根据你的原文整理成稿' :
-      '基于 V' + base?.number + (changed ? ' 改写结尾' : selection ? ' 只改选中处' : revision.method === '本地缩短' ? ' 缩短文稿' : ' 追加文字')}</div>
+    <div className="reply"><Sparkles size={17} />{revision.method === '历史快照' || !receipt ? '历史稿件' : first ? revision.method === '原样保存' ? '已原样保存' : '已根据你的原文整理成稿' :
+      '基于 V' + base?.number + (changed ? revision.method === '改写结尾' ? ' 改写结尾' : ' 续写稿件' : selection ? ' 只改选中处' : revision.method === '本地缩短' || revision.method === '助手缩短' ? ' 缩短文稿' : ' 追加文字')}</div>
     <article data-task={draft.taskId} data-version={revision.versionId} data-receipt={receipt}>
       <div className="tags"><FileText size={19}/><span>V{revision.number}</span>
         {revision === latest && <strong>最新</strong>}
@@ -94,7 +97,7 @@ function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...
         <button onClick={focusSource}>查看原文<ArrowUpRight size={15}/></button>
         <button onClick={() => edit(draft.continuationPaused
           ? { kind: 'append', instruction: '', addition: '', draft, versionId: revision.versionId }
-          : { kind: 'whole', instruction: '', draft, versionId: revision.versionId })}>
+          : { kind: 'whole', instruction: revision.versionId === initial ? suggested ?? '' : '', draft, versionId: revision.versionId })}>
           {draft.continuationPaused ? '追加正文' : '继续修改'}
         </button>
         <Compare logout={logout} key={'compare-' + revision.versionId} draft={draft} token={replyProps.token} selected={revision.versionId}/>
@@ -106,8 +109,9 @@ function Delivery({ draft, initial, edit, back, notice, instruction, logout, ...
         {v === latest && <strong>最新</strong>}
         {final?.versionId === v.versionId && <span className="chosen">已定稿</span>}
       </button>)}</div>
-    <DraftCommand draft={draft} displayed={revision.versionId} initial={instruction} {...replyProps}
+    <DraftCommand key={revision.versionId} draft={draft} displayed={revision.versionId} edit={edit} logout={logout} {...replyProps}
       saved={(read, message, id) => { setActive(id); replyProps.saved(read, message, id) }}/>
+    <CandidateApproval key={revision.versionId + latest.versionId} draft={draft} token={replyProps.token} logout={logout}/>
     <details><summary>版本记录与回执</summary>
       <dl>{[['任务', draft.taskId], ['V' + revision.number, revision.versionId], ['原文', revision.sourceId],
         ['署名', signature(author)], ['底稿', base && 'V' + base.number + ' · ' + base.versionId], ['正文', file.fileId], ['附注', file.noteId],
@@ -133,25 +137,75 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   const [chatReview, setChatReview] = useState<string>()
   const [draft, setDraft] = useState<Draft>()
   const [initial, setInitial] = useState<string>()
+  const [suggested, setSuggested] = useState<string>()
+  const choiceKeys = useRef(new Map<string, string>())
   const [visit, setVisit] = useState(0)
-  const [instruction, setInstruction] = useState<string>()
   const [action, setAction] = useState<Action>()
   const [menu, setMenu] = useState(false)
   const [text, setText] = useState('')
-  const [pending, setPending] = useState<{ key: string, original: string }>()
+  const [title, setTitle] = useState('')
+  const [pending, setPending] = useState<{ key: string, original: string, action: 'organize' | 'save' }>()
   const [submitting, setSubmitting] = useState(false)
   const [reading, setReading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [historyError, setHistoryError] = useState('')
+  const [retirements, setRetirements] = useState<{ key: string, taskId: string, text: string, waiting: boolean, receipt?: string }[]>([])
   const stream = useRef<HTMLDivElement>(null)
   const position = useRef<number | undefined>(undefined)
   const prependHeight = useRef(0)
   const busy = reading || submitting
   const generation = useRef(0)
+  const visitGeneration = generation.current
+  const activeVisit = useRef({ visit, taskId: draft?.taskId })
+  useLayoutEffect(() => { activeVisit.current = { visit, taskId: draft?.taskId } }, [visit, draft?.taskId])
+
+  // Feedback follows the original request across task navigation. It never
+  // replaces a new selection, the chat composer or a different session.
+  const retired: ReplyProps['retired'] = async (request, response, explicit) => {
+    if (generation.current !== visitGeneration) return
+    if (response && !response.ok && response.error === 'unauthenticated') return logout()
+    const { taskId, requestKey: key } = request
+    function lostAccess() {
+      if (activeVisit.current.visit === visit && activeVisit.current.taskId === taskId) return denied('revise')
+      setRetirements(rows => rows.filter(row => row.key !== key))
+    }
+    if (response && !response.ok && response.error === 'forbidden') return lostAccess()
+    const waiting = !!response && !response.ok && response.error === 'unavailable'
+    const cancelled = response?.ok && response.status === 'cancelled'
+    let receipt: string | undefined
+    let readbackLost = false, inconsistent = false
+    if (response?.ok && response.status === 'completed' && response.taskId === taskId && response.requestKey === key) {
+      const read = await call('task.read', { taskId }, token)
+      if (generation.current !== visitGeneration) return
+      if (!read.ok && read.error === 'unauthenticated') return logout()
+      if (!read.ok && read.error === 'forbidden') return lostAccess()
+      readbackLost = !read.ok && read.error === 'unavailable'
+      if (read.ok && verifiedRevision(read,request,response)) {
+        receipt = response.receiptId
+        setDraft(current => current?.taskId === taskId && current.history.at(-1)?.versionId === request.expectedLatestVersionId
+          ? read : current)
+        void refresh()
+      } else if (read.ok) inconsistent = true
+    }
+    const text = waiting ? '已关闭预览，暂未能确认取消。恢复网络后将重试取消。' :
+      cancelled ? '预览已取消。' :
+      inconsistent ? '改稿已完成，无法取消。读取的版本与原请求不符，请重开任务核对。' :
+      readbackLost ? '改稿已完成，无法取消。暂时无法读取新版，请重开任务核对版本和回执。' :
+      receipt && response?.ok && response.status === 'completed'
+        ? '改稿已完成，无法取消。已保存为 V' + response.resultRevision + '，回执 ' + receipt.slice(0, 8) + '。'
+        : '无法确认取消结果，请重开任务核对。'
+    setRetirements(rows => {
+      if (cancelled && !explicit && !rows.some(row => row.key === key)) return rows
+      return [{ key, taskId, text, waiting, receipt }, ...rows.filter(row => row.key !== key)]
+    })
+  }
 
   function denied(origin: 'review' | 'open' | 'revise' = 'review') {
     generation.current++
+    setRetirements([])
+    choiceKeys.current.clear()
+    setSuggested(undefined)
     setAction(undefined)
     setChatReview(undefined)
     setChat(undefined)
@@ -162,6 +216,7 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     setSubmitting(false)
     if (origin === 'review') {
       setText('')
+      setTitle('')
       setPending(undefined)
     }
     setError(origin === 'open' ? '没有打开该任务的权限，请刷新任务列表。' :
@@ -214,10 +269,10 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     setError('')
   }
 
-  function show(read: Draft, message = '', versionId?: string) {
+  function show(read: Draft, message = '', versionId?: string, instruction?: string) {
+    setSuggested(instruction)
     if (!draft) position.current = stream.current?.scrollTop
     setChatReview(undefined)
-    setInstruction(undefined)
     setNotice(message)
     setInitial(versionId)
     setDraft(read)
@@ -252,10 +307,15 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
   }
 
   function delivered(read: Draft, message: string, versionId?: string) {
-    if (!draft && action?.kind !== 'move') setText('')
+    if (!draft && action?.kind !== 'move') {
+      if (!(action?.kind === 'whole' && read.continuationPaused)) {
+        setText('')
+        setTitle('')
+        setPending(undefined)
+      }
+    }
     setAction(undefined)
     setError('')
-    setPending(undefined)
     if (action?.kind === 'note' && draft?.taskId === read.taskId) {
       setDraft(read)
       setNotice(message)
@@ -263,27 +323,31 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
     void refresh()
   }
 
-  async function organize(event: FormEvent) {
-    event.preventDefault()
-    if (!text.trim() || busy) return
-    const explicit = wholeCommand(text) ?? unscoped(text)
-    if (explicit) { setAction(explicit); return }
-    const request = continuation(text)
-    if (request.title) { setAction(request); return }
-    const requestKey = pending?.original === text ? pending.key : crypto.randomUUID()
-    setPending({ key: requestKey, original: text })
+  async function submit(action: 'organize' | 'save') {
+    if (!text.trim() || busy || (action === 'save' && !title.trim())) return
+    const body = action === 'save' ? { action, text, title } : { action, text }
+    const original = JSON.stringify(body)
+    const requestKey = pending?.original === original ? pending.key : crypto.randomUUID()
+    setPending({ key: requestKey, original, action })
     setSubmitting(true)
     setError('')
     const started = generation.current
-    const receipt = await call('task.submit', { text, requestKey, action: 'organize' }, token)
+    const receipt = await call('task.submit', { ...body, requestKey }, token)
     const read = receipt.ok ? await call('task.read', { taskId: receipt.taskId }, token) : receipt
     if (started !== generation.current) return
     if (!read.ok && read.error === 'unauthenticated') return logout()
     setSubmitting(false)
-    if (!receipt.ok || !read.ok || read.receiptId !== receipt.receiptId) {
+    if (action === 'organize' && !receipt.ok && receipt.error === 'stale') {
+      setPending(undefined)
+      return setError('原助手授权已变更，原文已保留。请确认后重新整理。')
+    }
+    if (!receipt.ok || !read.ok || read.taskId !== receipt.taskId || read.receiptId !== receipt.receiptId ||
+        read.history[0].versionId !== receipt.versionId || read.history[0].sourceId !== receipt.messageId ||
+        read.message.text !== text || (action === 'save' && read.history[0].body !== text)) {
       setError(read.ok || read.error === 'unavailable' ? '未能确认保存。请检查连接，用原文重试。' :
-        read.error === 'invalid' ? '内容格式无效，请修改后再试。' :
-        read.error === 'conflict' ? '请求内容冲突，请核对最近任务。' : '没有保存权限，请重新登录。')
+        agentError(read.error) ?? (read.error === 'invalid' ? '内容格式无效，请修改后再试。' :
+        read.error === 'clarify' ? '请补充整理要求后再试。原文已保留。' :
+        read.error === 'conflict' ? '请求内容冲突，请核对最近任务。' : '没有保存权限，请重新登录。'))
       return
     }
     delivered(read, '', receipt.versionId)
@@ -291,7 +355,6 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
 
   const tasks = directory?.tasks ?? []
   const label = actor === 'a' ? '甲' : '乙'
-  const command = wholeCommand(text) ?? continuation(text)
   return <div className="workspace" onKeyDown={event => { if (event.key === 'Escape') setMenu(false) }}>
     {menu && <button className="shade" aria-label="收起任务列表" onClick={() => setMenu(false)} />}
     <aside className={menu ? 'open' : ''}>
@@ -325,10 +388,17 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
         <button className="mobile" onClick={() => setMenu(true)} aria-label="打开任务列表"><Menu size={20}/></button>
         <MessageSquareText className="chatIcon" size={19}/><h1>我的 Agent</h1>
         <span><LockKeyhole size={14}/>私人空间</span>
+        <AgentSettings token={token} logout={logout}/>
       </header>
+      <div className="edit-notices">{retirements.filter(row => !draft || draft.taskId === row.taskId).map(row =>
+        <div className="edit-notice" key={row.key} data-receipt={row.receipt} role={row.waiting ? 'alert' : 'status'}>
+          <span>{draft ? '请求 ' + row.key.slice(0, 8) : '任务 ' + row.taskId.slice(0, 8)} · {row.text}</span>
+          {!row.waiting && <button aria-label="关闭改稿提示" onClick={() =>
+            setRetirements(rows => rows.filter(item => item.key !== row.key))}><X size={16}/></button>}
+        </div>)}</div>
       {draft ? <>
         {error && <p role="alert">{error}</p>}
-        <Delivery actor={actor} denied={denied} reviewed={() => void refresh()} logout={logout} key={visit + draft.taskId + (initial ?? '')} draft={draft} initial={initial} instruction={instruction}
+        <Delivery actor={actor} suggested={suggested} denied={denied} retired={retired} reviewed={() => void refresh()} logout={logout} key={visit + draft.taskId + (initial ?? '')} draft={draft} initial={initial}
           token={token} saved={delivered} refresh={read => { setNotice(''); setDraft(read) }} edit={setAction} back={() => { setDraft(undefined); setError('') }} notice={notice}/>
       </> : <>
         {!!chat?.messages.length && <div ref={stream} className="stream" aria-label="私聊记录">
@@ -357,33 +427,49 @@ export function Workspace({ session, logout }: { session: Session, logout: () =>
         </div>}
         <section className={'compose' + (chat?.messages.length ? ' compact' : '')}>
           {!chat?.messages.length && <><Paper/><h2>今天想整理什么？</h2>
-            <p>首行写标题，按行整理成稿。也可以接着改上次的稿件。</p></>}
-          <form onSubmit={organize}>
+            <p>可以把原文直接存为稿件，也可以请已授权的助手整理。</p></>}
+          <form onSubmit={event => event.preventDefault()}>
+            <input className="draft-title" aria-label="稿件标题" maxLength={120} value={title} disabled={submitting}
+              placeholder="稿件标题（原样保存时必填）" onChange={event => { setTitle(event.target.value); setError('') }}/>
             <textarea aria-label="私聊内容" value={text} maxLength={8000} disabled={submitting}
-              placeholder={'写下想法，或说「任务名」第三版，把结尾改为『新句』'} onChange={event => {
+              placeholder="写下正文或整理要求" onChange={event => {
                 setText(event.target.value)
                 setError('')
               }}/>
             <div className="tools">
-              <button type="button" disabled={busy} onClick={() => setAction(command)}>续写原稿</button>
+              <button type="button" disabled={busy} onClick={() => setAction({ kind: 'whole', instruction: text })}>选择底稿</button>
+              <button type="button" disabled={busy} onClick={() => setAction({ kind: 'append', instruction: '', addition: text })}>续写原稿</button>
               <button type="button" disabled={busy} onClick={() => setAction({ kind: 'note', text })}>补充资料</button>
-              <button className="primary" disabled={busy || !text.trim()}>
-                {submitting ? '正在整理…' : command.kind === 'whole' ? '选择底稿' : unscoped(text) ? '选择任务' : command.title ? '选择底稿' : pending && error ? '重试整理' : '整理成稿'}<ArrowUpRight size={18}/>
+              <button type="button" disabled={busy || !text.trim() || !title.trim()} onClick={() => void submit('save')}>
+                {pending?.action === 'save' && error ? '重试保存' : '原样保存'}
+              </button>
+              <button type="button" className="primary" disabled={busy || !text.trim()} onClick={() => void submit('organize')}>
+                {submitting ? '正在提交…' : pending?.action === 'organize' && error ? '重试整理' : '整理成稿'}<ArrowUpRight size={18}/>
               </button>
             </div>
           </form>
           {error && <p role="alert">{error}</p>}
-          <footer><ShieldCheck size={15}/>仅保存在本机，不会对外发送</footer>
+          <footer><ShieldCheck size={15}/>原样保存仅在本机完成。整理成稿会将正文交给已授权的助手。</footer>
         </section>
       </>}
     </main>
     {action && <EditDialog logout={logout} action={action} token={token} saved={delivered}
-      openCommand={(read, value) => {
-        setAction(undefined)
-        show(read)
-        setInstruction(value)
-        setText('')
-      }}
+      directory={!draft && action.kind === 'whole' && !action.draft ? {
+        denied: () => denied('open'),
+        keyFor(signature) {
+          const key = choiceKeys.current.get(signature) ?? crypto.randomUUID()
+          choiceKeys.current.set(signature, key)
+          return key
+        },
+        retire(signature, key) {
+          if (choiceKeys.current.get(signature) === key) choiceKeys.current.delete(signature)
+        },
+        open(read, versionId, instruction) {
+          setAction(undefined)
+          setError('')
+          show(read, '已打开你选择的版本。尚未修改或定稿。', versionId, instruction)
+        },
+      } : undefined}
       cancel={value => { if (!text && value) setText(value); setAction(undefined) }}/>}
   </div>
 }

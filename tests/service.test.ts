@@ -3,14 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { failure } from '../packages/contracts/index.ts'
 import { fixture } from './fixture.ts'
-import { channels, connect, counts, credential, material, success } from './driver.ts'
+import { channels, connect, counts, credential, success } from './driver.ts'
+import { assistedSite, literal, organized, source as material } from './b02-agent.ts'
 
 const denied = failure('forbidden')
 const expiry = () => Date.now() + 60000
 const changed = { ...material, text: '换一句' }
 
 test('T01/T02 · real service, provenance and repeat reads', async context => {
-  const site = await fixture(context)
+  const site = await assistedSite(context)
   const owner = await connect(context, site, 'a', 'http')
   assert.deepEqual(await owner('task.list'), { version: 1, ok: true, tasks: [] })
   const archive = await owner('task.submit', material)
@@ -21,8 +22,10 @@ test('T01/T02 · real service, provenance and repeat reads', async context => {
   assert.equal(read.taskId, archive.taskId)
   assert.deepEqual(read.message, { messageId: archive.messageId, text: material.text })
   assert.equal(read.receiptId, archive.receiptId)
-  assert.deepEqual(read.history, [{ number: 1, versionId: archive.versionId, method: '本地规则整理',
-    sourceId: archive.messageId, body: '1. 周五前交第一版\n2. 下周一复核' }])
+  assert.equal(read.title, organized.title)
+  assert.deepEqual(read.history, [{ number: 1, versionId: archive.versionId, method: '用户授权助手',
+    sourceId: archive.messageId, body: organized.body }])
+  assert.deepEqual(site.received, [{ operation: 'organize', text: material.text }])
   assert.deepEqual(await owner('task.read', target), read)
   counts(site.db, 1)
 })
@@ -30,7 +33,7 @@ test('T01/T02 · real service, provenance and repeat reads', async context => {
 test('T03 · HTTP / CLI / MCP equivalent success, fields, errors and effects', async context => {
   const projections = []
   for (const channel of channels) {
-    const site = await fixture(context)
+    const site = await assistedSite(context, channel)
     const owner = await connect(context, site, 'a', channel)
     const reader = await connect(context, site, 'reader', channel)
     const deniedHelper = await connect(context, site, 'none', channel)
@@ -54,6 +57,8 @@ test('T03 · HTTP / CLI / MCP equivalent success, fields, errors and effects', a
     assert.deepEqual(await owner('task.submit', { ...material, actor: 'a' }), failure('invalid'))
     success(await owner('grant.revoke', { grantId: grant.grantId }))
     assert.deepEqual(await reader('task.read', target), denied)
+    assert.equal(read.history[0].body, organized.body)
+    assert.deepEqual(site.received, [{ operation: 'organize', text: material.text }])
     const normalized = JSON.stringify({ submission, read, scoped })
       .replaceAll(submission.taskId, 'TASK').replaceAll(submission.versionId, 'VERSION')
       .replaceAll(submission.messageId, 'MESSAGE').replaceAll(receiptId!, 'RECEIPT')
@@ -69,21 +74,24 @@ test('T03 · HTTP / CLI / MCP equivalent success, fields, errors and effects', a
 test('T04/T05 · sequential and concurrent cross-entry retries, changed body/target/principal', async context => {
   const site = await fixture(context)
   const callers = await Promise.all(channels.map(channel => connect(context, site, 'a', channel)))
-  const attempts = await Promise.all(callers.flatMap(call => [call('task.submit', material), call('task.submit', material)]))
+  const attempts = await Promise.all(callers.flatMap(call => [call('task.submit', literal), call('task.submit', literal)]))
   const initial = attempts[0]!
   success(initial)
   for (const attempt of attempts) assert.deepEqual(attempt, initial)
-  for (const call of callers) assert.deepEqual(await call('task.submit', material), initial)
+  for (const call of callers) assert.deepEqual(await call('task.submit', literal), initial)
   const owner = callers[0]!
-  assert.deepEqual(await owner('task.submit', changed), failure('conflict'))
+  assert.deepEqual(await owner('task.submit', { ...literal, text: changed.text }), failure('conflict'))
   assert.deepEqual(await owner('task.submit', { ...material, taskId: randomUUID(), grantId: randomUUID() }), denied)
   const other = await connect(context, site, 'b', 'http')
   assert.deepEqual(await other('task.read', { taskId: initial.taskId }), denied)
   const saved = await owner('task.read', { taskId: initial.taskId })
   success(saved)
-  assert.equal(saved.message.text, material.text)
+  assert.equal(saved.message.text, literal.text)
+  assert.equal(saved.history[0].body, literal.text)
+  assert.equal(saved.history[0].method, '原样保存')
+  assert.equal(site.db.prepare('SELECT count(*) AS n FROM agent_calls').get()?.n, 0)
   counts(site.db, 1)
-  const second = await other('task.submit', material)
+  const second = await other('task.submit', literal)
   success(second)
   assert.notEqual(second.receiptId, initial.receiptId)
   assert.notEqual(second.taskId, initial.taskId)
@@ -91,8 +99,35 @@ test('T04/T05 · sequential and concurrent cross-entry retries, changed body/tar
   counts(site.db, 2)
 })
 
+test('T04 · one in-flight organization across HTTP, CLI and MCP, then one recoverable receipt', async context => {
+  const arrived = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const site = await assistedSite(context, 'http', () => {
+    arrived.resolve()
+    return release.promise
+  })
+  const clients = await Promise.all(channels.map(channel => connect(context, site, 'a', channel)))
+  const first = clients[0]!('task.submit', material)
+  try {
+    await Promise.race([arrived.promise, first.then(() => assert.fail('No pending organization'))])
+    for (const client of clients) {
+      assert.deepEqual(await client('task.submit', material), failure('unknown'))
+      assert.deepEqual(await client('task.submit', changed), failure('conflict'))
+      assert.deepEqual(await client('task.submit', literal), failure('conflict'))
+    }
+    counts(site.db, 0)
+  } finally {
+    release.resolve()
+  }
+  const delivered = await first
+  success(delivered)
+  for (const client of clients) assert.deepEqual(await client('task.submit', material), delivered)
+  assert.deepEqual(site.received, [{ operation: 'organize', text: material.text }])
+  counts(site.db, 1)
+})
+
 test('T06 · unauthorized, forged and foreign-site requests reveal nothing', async context => {
-  const site = await fixture(context)
+  const site = await assistedSite(context)
   const foreign = await fixture(context)
   const owner = await connect(context, site, 'a', 'http')
   const submitted = await owner('task.submit', material)
@@ -120,13 +155,14 @@ test('T06 · unauthorized, forged and foreign-site requests reveal nothing', asy
 })
 
 test('T07/T08 · limited delegation, no self approval, recheck before replay', async context => {
-  const site = await fixture(context)
+  const site = await assistedSite(context)
   const owner = await connect(context, site, 'a', 'cli')
   const other = await connect(context, site, 'b', 'http')
   const reader = await connect(context, site, 'reader', 'http')
   const writer = await connect(context, site, 'writer', 'mcp')
   const submit = { helper: 'writer', permission: 'submit', text: material.text,
     requestKey: material.requestKey, expiresAt: expiry() }
+  assert.deepEqual(await writer('agent.configure', site.configure), denied)
   assert.deepEqual(await writer('grant.issue', submit), denied)
   assert.deepEqual(await reader('grant.issue', submit), denied)
   assert.deepEqual(await owner('grant.issue', { ...submit, expiresAt: Date.now() - 1 }), failure('invalid'))
@@ -141,6 +177,7 @@ test('T07/T08 · limited delegation, no self approval, recheck before replay', a
   assert.deepEqual(await writer('task.submit', { ...exact, ...changed }), denied)
   assert.deepEqual(await reader('task.submit', exact), denied)
   counts(site.db, 0)
+  assert.deepEqual(site.received, [])
   const receipt = await writer('task.submit', exact)
   success(receipt)
   assert.equal(receipt.taskId, target.taskId)
@@ -154,6 +191,8 @@ test('T07/T08 · limited delegation, no self approval, recheck before replay', a
   const saved = await owner('task.read', target)
   success(saved)
   assert.equal(saved.receiptId, receipt.receiptId)
+  assert.equal(saved.history[0].body, organized.body)
+  assert.equal(saved.history[0].method, '用户授权助手')
   const read = { ...target, helper: 'reader', permission: 'read', expiresAt: expiry() }
   assert.deepEqual(await other('grant.issue', read), denied)
   const permission = await owner('grant.issue', read)
@@ -178,12 +217,13 @@ test('T07/T08 · limited delegation, no self approval, recheck before replay', a
   }
   assert.deepEqual(await reader('task.read', target), denied)
   assert.deepEqual(await owner('task.read', target), saved)
+  assert.deepEqual(site.received, [{ operation: 'organize', text: material.text }])
   console.log('T07 limited submit +1; T08 revoked replay/late × 3 channels +0')
   counts(site.db, 1)
 })
 
 test('T07/T08 · expiry blocks read and retry before returning old receipt', async context => {
-  const site = await fixture(context)
+  const site = await assistedSite(context)
   const owner = await connect(context, site, 'a', 'http')
   const writer = await connect(context, site, 'writer', 'http')
   const reader = await connect(context, site, 'reader', 'http')
@@ -202,5 +242,6 @@ test('T07/T08 · expiry blocks read and retry before returning old receipt', asy
   assert.deepEqual(await reader('task.read', { taskId }), denied)
   assert.deepEqual(await writer('task.submit', request), denied)
   success(await owner('task.read', { taskId }))
+  assert.deepEqual(site.received, [{ operation: 'organize', text: material.text }])
   counts(site.db, 1)
 })
