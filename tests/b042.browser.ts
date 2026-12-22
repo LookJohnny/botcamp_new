@@ -11,6 +11,7 @@ import { select } from './selection.ts'
 import { connect, credential, success } from './driver.ts'
 import { audit, delta } from './b042-audit.ts'
 import { seed } from './b042-fixture.ts'
+import { initialObservation } from './b043-browser-observer.ts'
 
 const instruction = '把结尾改为『周五，一起开拍！』'
 const original = '宣传片口播\n昨晚，我写完了一个剧本。'
@@ -81,6 +82,7 @@ for (const width of [1440,375]) test('S16-A1/A4 · empty Chrome to personal V3, 
     }
     await visit()
     await login('a')
+    await initialObservation(site.db)
     assert.equal(inspect().counts.tasks, 0)
     await page.getByLabel('私聊内容').fill(original)
     await page.getByLabel('稿件标题').fill('宣传片口播')
@@ -374,6 +376,7 @@ test('F50/F53 · shared source, duplicate titles, stale reselect, long text, rev
   await press('进入我的 Agent')
   const shared = page.locator('.turn').filter({ hasText: '准备最后两版' })
   await shared.first().waitFor()
+  await initialObservation(site.db)
   const baseline = inspect()
   await shared.first().getByRole('button', { name: '回复', exact: true }).click()
   await dialog.getByText(/关联多版/).waitFor()
