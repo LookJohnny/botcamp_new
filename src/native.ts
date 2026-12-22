@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import type { DatabaseSync } from 'node:sqlite'
 import { localKey } from './binding.ts'
 import { acknowledge, currentDevice } from './device.ts'
+import { revisionAttempt } from './telemetry.ts'
 
 type Control = {deviceId:string,generation:number,state:'active'|'paused'|'unbound'}
 export type Permit = { deviceId:string,generation:number,signal:AbortSignal }
@@ -56,6 +57,8 @@ async function print(executable: string, helper:string, id: string, input: strin
       env: { HOME: cwd, TMPDIR: cwd, PATH: '/usr/bin:/bin', NODE_V8_COVERAGE: undefined },
       encoding: 'buffer', shell: false, maxBuffer: 1024 * 1024, timeout: 60_000, killSignal: 'SIGKILL',
     })
+    const exited=call.child.pid ? revisionAttempt.getStore()?.begin('process') : undefined
+    call.child.once('close',code=>exited?.(code===0?'returned':'unknown',code!==0))
     // Only the current one-shot child belongs to this request. A cancellation
     // is best effort. Wait for execFile to settle before reporting its return.
     signal?.addEventListener('abort',()=>call.child.kill('SIGTERM'),{once:true})

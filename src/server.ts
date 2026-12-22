@@ -7,9 +7,35 @@ import { openSite, siteDir, type Site } from './site.ts'
 import type { Options } from './revision.ts'
 import { nativeAgent } from './native.ts'
 import { handle } from './api.ts'
+import { Diagnostics } from './telemetry.ts'
+import { currentDevice, deviceRequest } from './device.ts'
+import { localKey } from './binding.ts'
 import { failure } from '../packages/contracts/index.ts'
 
+function coreReady(site:Site) {
+  try {
+    // Resolve the tables used together by a revision without taking a write
+    // lock or interpreting an unrelated in-flight writer as an outage.
+    site.db.prepare(`SELECT r.id,v.id,m.id FROM receipts r JOIN versions v ON v.id=r.version
+      JOIN messages m ON m.id=r.message LIMIT 0`).all()
+    return site.db.prepare('SELECT id FROM site').get()?.id===site.id &&
+      site.db.prepare('PRAGMA query_only').get()?.query_only===0 &&
+      site.db.prepare('PRAGMA journal_mode').get()?.journal_mode==='wal'
+  } catch { return false }
+}
+
+function executionState(site:Site,agent:Options['agent']) {
+  try {
+    const device=currentDevice(site.db)
+    if (device.state!=='active') return device.state
+    if (!device.credential || device.credential!==localKey(site.db,device.id)) return 'degraded'
+    if (!agent) return 'unconfigured'
+    return agent.current?.()===false?'degraded':'available'
+  } catch { return 'degraded' }
+}
+
 export function start(site: Site, port = 0, options: Options = {}) {
+  const diagnostics = new Diagnostics(site.id,options.trace)
   const server = createServer((request, response) => {
     response.setHeader('Cache-Control', 'no-store')
     response.setHeader('X-Content-Type-Options', 'nosniff')
@@ -26,8 +52,21 @@ export function start(site: Site, port = 0, options: Options = {}) {
       return
     }
     const path = request.url ?? ''
+    if (request.method==='GET' && (path==='/api/v1/live' || path==='/api/v1/ready')) {
+      const ok=path==='/api/v1/live' || coreReady(site)
+      response.writeHead(ok?200:503,{'Content-Type':'application/json'}).end(JSON.stringify({version:1,ok}))
+      return
+    }
+    if (request.method==='GET' && path==='/api/v1/diagnostics') {
+      const token=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.authorization??'')?.[1]
+      const gate=token ? deviceRequest(site.db,token,'device.status',{}) : failure('unauthenticated')
+      const code=gate.ok?200:gate.error==='unauthenticated'?401:gate.error==='forbidden'?403:503
+      const snapshot=gate.ok ? {version:1,ok:true,execution:executionState(site,options.agent),...diagnostics.snapshot()} : gate
+      response.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(snapshot))
+      return
+    }
     if (request.method === 'POST' && path.startsWith('/api/v1/')) {
-      void handle(site.db, request, response, options)
+      void handle(site.db, request, response, options,diagnostics)
       return
     }
     if (request.method === 'GET' && path === '/api/v1/health') {
@@ -60,9 +99,16 @@ export function start(site: Site, port = 0, options: Options = {}) {
 
 if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) {
   const site = openSite(siteDir)
+  // A closed or saturated diagnostic pipe must never terminate the server
+  // or hold an unbounded queue of private local spans.
+  const tracing=process.env.BC_TRACE==='1'
+  if (tracing) process.stderr.on('error',()=>{ /* reported by the write callback */ })
   const server = start(site, Number(process.env.PORT ?? 4317), {
     agent: nativeAgent(process.env.BC_AGENT_CLAUDE,process.env.BC_AGENT_CLAUDE_AUTH_HELPER),
-    trace: process.env.BC_TRACE === '1' ? event => console.error(JSON.stringify(event)) : undefined,
+    trace: tracing ? event => new Promise<void>((resolve,reject)=>{
+      if (!process.stderr.writable || process.stderr.writableNeedDrain) return reject()
+      process.stderr.write(JSON.stringify(event)+'\n',error=>error?reject():resolve())
+    }) : undefined,
   })
   server.once('listening', () => {
     const address = server.address()

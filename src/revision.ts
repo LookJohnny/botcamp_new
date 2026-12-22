@@ -9,6 +9,8 @@ import {
 import { digest, identify } from './site.ts'
 import { checkOffer } from './approval.ts'
 import { registered } from './recovery.ts'
+import { revisionAttempt, type Sink } from './telemetry.ts'
+export type { Trace } from './telemetry.ts'
 
 type Edit = RequestFor<'task.revise'>
 type Query = RequestFor<'revision.status'>
@@ -16,9 +18,8 @@ type Grant = Extract<RequestFor<'grant.issue'>, { permission: 'request' | 'revis
 type Outcome = ResponseFor<'task.revise'>
 type Engine = 'direct' | 'builtin' | 'model'
 type Execution = { engine: Engine, callId: string, lookup: boolean, legacy?: boolean, lease?: Lease }
-export type Trace = { correlation: string, stage: string, elapsedMs: number, category: string }
 // Query only, for previously recorded calls from pre-network sites.
-export type Options = { agent?: NativeAgent, model?: { lookup?: (callId: string) => Promise<string | undefined> }, trace?: (event: Trace) => void }
+export type Options = { agent?: NativeAgent, model?: { lookup?: (callId: string) => Promise<string | undefined> }, trace?: Sink }
 const ok = { version, ok: true } as const
 const denied = failure('forbidden')
 const reselect = failure('reselect')
@@ -119,8 +120,13 @@ function pending(db: DatabaseSync, job: NonNullable<ReturnType<typeof jobFor>>) 
 }
 
 export function status(db: DatabaseSync, actor: Actor, d: Query) {
+  const attempt=revisionAttempt.getStore()
+  attempt?.bind(actor,d.requestKey,'status')
+  const checked=attempt?.begin('authorize')
   const auth = access(db, actor, d)
+  checked?.(!auth.ok?auth.error:'status' in auth?auth.status:'ok',!auth.ok)
   if (!auth.ok || 'status' in auth) return auth
+  attempt?.checkingReceipt()
   const saved = receipt(db, actor, d, true)
   if (saved) return saved
   const job = jobFor(db, actor, d.requestKey)
@@ -316,12 +322,19 @@ function expiry(db: DatabaseSync, token: string, actor: Actor, d: Edit, fingerpr
 type Recovery = { value: unknown }
 function advance(db: DatabaseSync, token: string, d: Edit, options: Options, finish?: string,
   recovered?: Recovery): Outcome | Execution {
+  const attempt=revisionAttempt.getStore()
+  const checked=attempt?.begin('authorize')
   const actor = identify(db, token)
-  if (!actor) return failure('unauthenticated')
+  if (!actor) {
+    checked?.('unauthenticated',true)
+    return failure('unauthenticated')
+  }
   const fingerprint = hash(d)
   const job = jobFor(db, actor, d.requestKey)
   const auth = access(db, actor, d, fingerprint, !job && d.phase === 'preview' ? d : undefined)
+  checked?.(!auth.ok?auth.error:'status' in auth?auth.status:'ok',!auth.ok)
   if (!auth.ok || 'status' in auth) return auth
+  attempt?.checkingReceipt()
   const saved = receipt(db, actor, d, true, fingerprint)
   if (saved) {
     // An acknowledged edit predates the new protocol or may have lost its
@@ -405,6 +418,7 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
         context:rewriteContext(d)},consent,hashJson({grantId:d.grantId}))
       db.prepare(`INSERT INTO revision_jobs VALUES (?,?,?,?,?,?,?,?,?,'processing',NULL,?)`)
         .run(callId, actor, d.requestKey, d.taskId, d.grantId ?? null, fingerprint, auth.epoch, Date.now(), engine, d.expectedLatestVersionId)
+      attempt?.claiming(callId)
       const lease = claim(db,callId,token,actor,options.agent!,rewriteContext(d),()=>{
         const fresh = access(db,actor,d,fingerprint)
         const active = previewFor(db,actor,d.requestKey)
@@ -490,6 +504,8 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
         base:d.baseVersionId,expected:d.expectedLatestVersionId,instruction:d.instruction,start:d.start,end:d.end},options.agent,true)
       if (blocked && !blocked.ok) return blocked
     }
+    attempt?.preview(d.literal?'literal':recovered?'lookup':finish?'generated':'cached',
+      job ? String(job.call_id) : undefined)
     return expiry(db,token,actor,d,fingerprint,Number(plan.expires)) ??
       { ...ok, status: 'preview', previewId: String(plan.id), requestKey: d.requestKey,
       expiresAt: Number(plan.expires), engine, ...(!d.grantId && { replacement: value }) }
@@ -502,6 +518,7 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
       base:d.baseVersionId,expected:d.expectedLatestVersionId,instruction:d.instruction,start:d.start,end:d.end},options.agent,false)
     if (held) return held.ok ? {...held,scope:'revise'} : held
   }
+  attempt?.publishing()
   db.prepare('DELETE FROM revision_previews WHERE id=?').run(plan.id!)
   const savedEdit = publish(db, actor, d, auth.owner, auth.helper, base, engine, value, job ? String(job.call_id) : undefined)
   if (!savedEdit.ok) return savedEdit
@@ -511,19 +528,13 @@ function advance(db: DatabaseSync, token: string, d: Edit, options: Options, fin
 }
 
 export async function revise(db: DatabaseSync, token: string, body: unknown, options: Options): Promise<Outcome> {
-  const start = performance.now()
-  let correlation: string = randomUUID()
-  function trace(stage: string, category = 'ok') {
-    try { options.trace?.({ correlation, stage, category, elapsedMs: Math.round(performance.now() - start) }) } catch {}
-  }
+  const attempt=revisionAttempt.getStore()
   // Caller holds BEGIN IMMEDIATE, including while settling a model reply.
   function step(d: Edit, finish?: string, recovered?: Recovery) {
     const outcome = advance(db, token, d, options, finish, recovered)
     if ('ok' in outcome) result['task.revise'].parse(outcome)
     db.exec('ok' in outcome && !outcome.ok ? 'ROLLBACK' : 'COMMIT')
-    const replay = 'ok' in outcome && outcome.ok && outcome.status === 'completed' && outcome.replayed
-    trace(replay ? 'replay' : finish ? 'settle' : 'request',
-      'ok' in outcome ? outcome.ok ? outcome.status : outcome.error : 'claimed')
+    attempt?.transaction('ok' in outcome?outcome:undefined)
     return outcome
   }
   try {
@@ -537,20 +548,29 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
       return selection ? reselect : failure('invalid')
     }
     const d = parsed.data
-    correlation = digest(JSON.stringify([actor, d.requestKey])).slice(0, 24)
+    attempt?.bind(actor,d.requestKey,d.phase??'invalid')
     db.exec('BEGIN IMMEDIATE')
     const action = step(d)
     if ('ok' in action) return action
     // No open write transaction during model I/O. A timeout never grants a new execution.
     const { callId, lookup, legacy } = action
-    trace(lookup ? 'lookup' : 'generate')
     if (action.lease) return await runLeased<Outcome>(db,action.lease,returned=>{
       const output = returned.value
-      return settle(returned.unknown ? undefined : output && 'replacement' in output ? output.replacement : null,returned)
+      const settled=attempt?.begin('settle')
+      try {
+        const result=settle(returned.unknown ? undefined : output && 'replacement' in output ? output.replacement : null,returned)
+        settled?.(result.ok?result.status:result.error,!result.ok)
+        return result
+      } catch (error) {
+        settled?.('unavailable',true)
+        throw error
+      }
     })
     if (!lookup) return denied
     let recovered:unknown
+    const lookedUp=attempt?.begin('lookup')
     try { recovered = await options.model!.lookup!(callId) } catch {}
+    lookedUp?.(recovered===undefined?'unknown':'returned',recovered===undefined)
     return settle(recovered)
 
     function settle(value:unknown, returned?:Returned):Outcome {
@@ -572,9 +592,9 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
       // Another lookup can finish while this one is outside SQLite. Its receipt
       // takes precedence over a now stale head, but never over a lost grant.
       if (auth.ok && !('status' in auth) && current?.state === 'completed') {
+        attempt?.checkingReceipt()
         const saved = receipt(db, actor, d, true, hash(d))
         db.exec('COMMIT')
-        trace('replay', saved?.ok ? saved.status : 'unavailable')
         return saved ?? failure('unavailable')
       }
       const source = locate(db, d)
@@ -601,7 +621,6 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
           stateAtReturn === 'cancelled' ? clarify :
           stateAtReturn === 'disconnected' || disconnected ? failure('disconnected') :
           !source.ok ? source : denied
-        trace('discard', problem.error)
         return problem
       }
       if (returned) {
@@ -620,14 +639,12 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
           const blocked = blocksOffer(laterChoice(db,actor,token,d,auth.epoch,Number(plan.rowid)),plan)
           if (blocked) {
             db.exec('ROLLBACK')
-            trace('discard',blocked.error)
             return blocked
           }
         }
         const unchanged = value === d.excerpt
         if (unchanged) db.prepare("UPDATE revision_previews SET expires=0 WHERE id=? AND value_digest=''").run(plan.id!)
         db.exec('COMMIT')
-        trace('discard', unchanged && !d.grantId ? 'readonly' : 'clarify')
         return unchanged ? noChange(d) : clarify
       }
       const outcome = step(d, callId)
@@ -635,7 +652,7 @@ export async function revise(db: DatabaseSync, token: string, body: unknown, opt
     }
   } catch {
     if (db.isTransaction) db.exec('ROLLBACK')
-    trace('failure', 'unavailable')
+    attempt?.transaction(failure('unavailable'))
     return failure('unavailable')
   }
 }

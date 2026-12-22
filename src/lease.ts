@@ -6,6 +6,7 @@ import { currentDevice } from './device.ts'
 import { localKey } from './binding.ts'
 import type { NativeAgent } from './native.ts'
 import { identify, digest } from './site.ts'
+import { revisionAttempt } from './telemetry.ts'
 
 export type Lease = {
   callId:string, device:string, generation:number, secret:string, credential:string,
@@ -106,6 +107,8 @@ export function currentResult(db:DatabaseSync, callId:string) {
 
 export async function runLeased<T extends {ok:boolean}>(db:DatabaseSync, lease:Lease,
   settle:(returned:Returned)=>T):Promise<T|Failure> {
+  const attempt=revisionAttempt.getStore()
+  const ended=attempt?.begin('lease')
   const { callId,agent,context } = lease
   const abort = new AbortController()
   let nextRenewal = Date.now()+2000
@@ -141,18 +144,23 @@ export async function runLeased<T extends {ok:boolean}>(db:DatabaseSync, lease:L
   try {
     // Serialize the final gate and synchronous spawn/stdin handoff against
     // pause. Never keep the lock while awaiting the child.
+    const handedOff=attempt?.begin('handoff')
     db.exec('BEGIN IMMEDIATE')
     const refused = check(db,lease)
     if (refused) {
+      handedOff?.(refused.error,true)
       reason=refused.error
       return refused
     }
     db.prepare('UPDATE device_leases SET launched=? WHERE call_id=?').run(Date.now(),callId)
     event(db,lease,'launch')
     const returned:Returned = {id:callId,lease,unknown:false}
+    const executed=attempt?.executing()
     const running = requestCandidate(agent,context,{deviceId:lease.device,generation:lease.generation,signal:abort.signal})
-      .then(value=>{returned.value=value},()=>{returned.unknown=true})
+      .then(value=>{returned.value=value;executed?.(value?'returned':'clarify')},
+        ()=>{returned.unknown=true;executed?.('unknown',true)})
     db.exec('COMMIT')
+    handedOff?.('ok')
     timer=setInterval(heartbeat,300)
     await running
     const response = settle(returned)
@@ -163,12 +171,16 @@ export async function runLeased<T extends {ok:boolean}>(db:DatabaseSync, lease:L
     if (db.isTransaction) db.exec('ROLLBACK')
     // Early authorization failures precede submit(). Record the observed
     // return without ever saving its body or manufacturing a business receipt.
-    if (db.prepare('SELECT 1 FROM device_leases WHERE call_id=? AND ended IS NULL').get(callId)) {
+    const row=db.prepare('SELECT ended,outcome FROM device_leases WHERE call_id=?').get(callId)
+    if (row?.ended===null) {
       db.exec('BEGIN IMMEDIATE')
       try {
-        finish(db,lease,'discarded',reason)
+        const discarded=finish(db,lease,'discarded',reason)
         db.exec('COMMIT')
+        ended?.(discarded?'discarded':'unavailable',true)
       } finally { if (db.isTransaction) db.exec('ROLLBACK') }
-    }
+    } else if (row?.outcome==='submitted') ended?.('submitted')
+    else if (row?.outcome==='discarded') ended?.('discarded',true)
+    else ended?.('unknown',true)
   }
 }

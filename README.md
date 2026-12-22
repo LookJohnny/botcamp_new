@@ -2,7 +2,7 @@
 
 **项目导航**　[完整施工包](BotCamp-整合施工包/) · [开发顺序](docs/handoffs/开发顺序/BotCamp-开发顺序.md) · [当前任务](team/当前任务.md) · [验收和压测](docs/qa/README.md) · [全部资料](docs/README.md)
 
-当前应用版本为 S05 [1e6cc801](https://github.com/LookJohnny/botcamp_new/commit/1e6cc8016600d233459b68fcaac7034bc1840cad)。[S07 在研快照](https://github.com/LookJohnny/botcamp_new/tree/work/s07-20261222) 单独存放，尚未完成独立验收。
+**开发快照**　S07 改稿重试追踪，采集于 2026-12-22 22:31:17 +0800。尚未完成独立验收。[返回主分支](https://github.com/LookJohnny/botcamp_new) · [S05 验收版本](https://github.com/LookJohnny/botcamp_new/tree/1e6cc8016600d233459b68fcaac7034bc1840cad)
 
 这是仅供本机合成数据使用的开发站。服务只监听 `127.0.0.1`，同一进程提供 React 页面和业务 API。不要把站点、目录或登录码发布到公网。设置 `NODE_ENV=production` 会拒绝建站和启动。
 
@@ -105,6 +105,35 @@ HTTP、业务 CLI、stdio MCP 共用 `device.status` 和 `device.control`。先�
 旧站仍按原记录读取。自 schema 9 起，仅对 `revision_previews` 的改写行在 `value_digest IS NULL` 时以 `expires=9007199254740989` 标记助手停用等造成的作废。该值不表示日期，不改签发时的审批期限或整稿期限。旧记录若只有关闭标记，无法独证当时原因，保持关闭，不从当前授权倒推。
 
 本机 HTTP/1.1 的 409 状态说明只用于显示取代或历史歧义提示。说明丢失时使用中性提示。JSON、CLI 和 MCP 仍返回 `stale`，不能据文案代替版本检查。可在所有实例统一设置 `BC_CONTINUE_READONLY=1` 暂停新续写，或用 `BC_FINAL_READONLY=1` 暂停新定稿，重启后生效。既有合法回执与历史按当前权限复读。
+
+## 在本机追查一次选区改稿
+
+在「我的 Agent」打开稿件，选中文字，点「回复」→「改稿」→「助手改写」。在已获准的站点输入要求，点「预览改稿」，核对候选后点「确认改稿」。如提交中断，保留原要求，点「原请求重试」。页面先用原键查询 `revision.status`。预览仍有效时重发原确认，已交付时按当前许可核实原回执。重开稿件核对版本、原选区外的文字和附注。逐字替换不调用助手。
+
+只有获准查看站点进程输出的本机操作人可排查。默认关闭明细，临时启用时在私有终端分进程保存标准错误，勿转发。以下用已初始化的隔离站，保留原站点目录与执行配置。
+
+```sh
+umask 077
+TRACE_DIR="$(mktemp -d)"
+BC_TRACE=1 pnpm start 2>"$TRACE_DIR/revision.jsonl"
+```
+
+每次请求有独立的 OpenTelemetry `traceId`，阶段用 `parentSpanId` 指向请求的 `spanId`。同站点、同主体、同请求键在重启及不同入口沿用一个 `correlation`。可以从本机记录的时间和结果定位该编号，也可用成功回执的 `receiptId` 原字节 SHA-256 前 24 位十六进制查 `receipt`。不把请求键、回执原号、身份或正文写入追踪。以下在保存文件的终端查看，以实际关联编号替换示例值。多进程时合并各自文件。
+
+```sh
+jq -R 'fromjson? | select(.stage=="request") | [.startMs,.correlation,.phase,.category]' "$TRACE_DIR"/*.jsonl
+jq -R --arg id '填入关联编号' 'fromjson? | select(.correlation==$id)' "$TRACE_DIR"/*.jsonl |
+  jq -s 'sort_by(.startMs)[] | [.traceId,.phase,.stage,.category,.elapsedMs,.source,.call,.receipt]'
+```
+
+- 按 `startMs`（Unix 毫秒）看先后，`elapsedMs` 是该阶段耗时。并行或嵌套阶段不能相加。`auth` 核身份与输入，`authorize` 核稿件或委托范围。只按 `stage=request` 且 `phase=confirm` 数确认请求，区分预览、查状态、取消及拒绝。
+- `claim` 记录租约事务，`handoff` 记录最终派发检查和交接，`execute` 覆盖助手适配器调用，`process` 表示已取得实际子进程，`settle` 是返回后复核与保存候选。看 `lease` 核对租约结束结果。`call` 是调用号摘要，可与租约及执行见证核对。助手退出和候选可用都不能证明交付。
+- 预览的 `source` 可区分本次生成（`generated`）、已有候选（`cached`）、逐字替换（`literal`）和查询旧作业（`lookup`）。确认的 `auth` 记录在进入写事务前送出，单独出现只能说明请求已到达。
+- 确认写入后看 `delivery` 的 `rolled_back` 或 `committed`，再看 `response`。服务端写完不保证客户端收到了答复。`replay` 指找回已提交的回执，不另计交付。用客户端原键、输入和回执逐笔核对版本、消息、`receipts` 与 `device_events`。进程被强杀、管道断开或背压时明细可能缺失，按业务记录与客户端实收查证，不据缺行重发新任务。
+
+`GET /api/v1/live` 只测进程应答。`GET /api/v1/ready` 检查站点标记、核心表、WAL 和连接只读开关，未就绪返回 503，不探发模型请求。`/api/v1/health` 仍供页面核对站点。仅本机设备机主可用原 Bearer 凭据读取 `GET /api/v1/diagnostics`，只返回当前进程累计计数与单项状态。执行状态表示本机设备和程序配置，不能证明助手已登录、获授权或模型服务可用。遥测状态为 `off`、`available` 或 `degraded`。导出失败累计在 `dropped`，恢复写出后状态更新。计数随进程重启归零。
+
+回退时在所有实例取消 `BC_TRACE` 并正常重启，仍有本地计数，原权限、设备代次、租约及业务审计照常保留。无需迁库。隔离复现用 `pnpm build` 后执行 `node --test tests/s07*.test.ts tests/s07.browser.ts tests/b03-recovery.test.ts`，使用无网进程替身，勿把故障触发器装到日常站点。
 
 ## 个人版 SQLite 升级、备份与隔离回退
 

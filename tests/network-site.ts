@@ -13,7 +13,7 @@ import { connect, success } from './driver.ts'
 // This is the outermost process boundary. No product imports, authorization
 // shortcuts or text classification in the executable. The script reads only
 // a preselected synthetic response and records the exact stdin it received.
-export async function production(t:TestContext, initialize:(dir:string)=>unknown = initSite) {
+export async function production(t:TestContext, initialize:(dir:string)=>unknown = initSite, trace=false) {
   const root = mkdtempSync(join(tmpdir(),'bc-network-'))
   const dir = join(root,'site'), executable = join(root,'claude')
   initialize(dir)
@@ -66,12 +66,14 @@ export async function production(t:TestContext, initialize:(dir:string)=>unknown
     for (let i=0;i<200 && calls().length<n;i++) await delay(25)
     assert.equal(calls().length,n)
   }
-  async function launch(connected:boolean|'missing-helper'=true) {
+  async function launch(connected:boolean|'missing-helper'=true, tracing=trace) {
     const child = spawn('pnpm',['start'],{detached:true,stdio:['ignore','pipe','pipe'],
-      env:{PATH:process.env.PATH,HOME:root,BC_DATA:dir,PORT:'0',...(connected && {BC_AGENT_CLAUDE:executable}),...(connected===true && {BC_AGENT_CLAUDE_AUTH_HELPER:helper})}})
+      env:{PATH:process.env.PATH,HOME:root,BC_DATA:dir,PORT:'0',BC_TRACE:tracing?'1':'0',
+        ...(connected && {BC_AGENT_CLAUDE:executable}),...(connected===true && {BC_AGENT_CLAUDE_AUTH_HELPER:helper})}})
     const closed = once(child,'close')
     let log = ''
-    child.stderr.on('data',chunk=>{log+=chunk})
+    let stderr=''
+    child.stderr.on('data',chunk=>{log+=chunk;stderr+=chunk})
     const url = await new Promise<string>((resolve,reject)=>{
       child.stdout.on('data',chunk=>{
         log+=chunk
@@ -84,20 +86,21 @@ export async function production(t:TestContext, initialize:(dir:string)=>unknown
       if (child.exitCode===null && !child.signalCode) process.kill(-child.pid!,'SIGTERM')
       await closed
     }
-    return {url,stop}
+    return {url,stop,diagnostics:()=>stderr,cutPipe:()=>child.stderr.destroy()}
   }
   let server = await launch()
   const db = new DatabaseSync(join(dir,'site.sqlite'),{readOnly:true,timeout:5000})
   t.after(async()=>{db.close();await server.stop();rmSync(root,{recursive:true})})
   const site = {dir,get url(){return server.url},db,respond,calls,waitCount,
+    diagnostics:()=>server.diagnostics(),cutPipe:()=>server.cutPipe(),
     reviewOutputs(){return readFileSync(executable+'.mjs.outputs','utf8').trim().split('\n').map(s=>JSON.parse(s))},
     async peer(){
       const other=await launch()
       t.after(other.stop)
-      return {dir,url:other.url}
+      return {dir,url:other.url,diagnostics:other.diagnostics}
     },
     changeHelper(){writeFileSync(helper,'#!/bin/sh\nexit 2\n# changed\n')},
-    async restart(connected:boolean|'missing-helper'=true){await server.stop();server=await launch(connected)}}
+    async restart(connected:boolean|'missing-helper'=true,tracing=trace){await server.stop();server=await launch(connected,tracing)}}
   return site
 }
 

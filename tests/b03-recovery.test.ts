@@ -114,10 +114,19 @@ for (const mode of ['abort', 'loss']) test(mode === 'abort' ?
   assert.ok(rows.every(row => row.stage && row.category && row.elapsedMs >= 0))
   assert.equal(rows.at(-1).category, 'completed')
   assert.ok(rows.some(row => row.category === 'preview'))
-  assert.equal(rows.filter(row => row.category !== 'preview')[0].category, loss ? 'claimed' : 'unavailable')
+  const requests = rows.filter(row => row.stage === 'request')
+  assert.deepEqual(requests.slice(0,2).map(row=>[row.phase,row.category]),
+    [['preview','preview'],['confirm',loss?'completed':'unavailable']])
+  assert.deepEqual(rows.filter(row=>row.stage==='delivery').map(row=>row.category),
+    loss?['committed']:['rolled_back','committed'])
+  assert.deepEqual(rows.filter(row=>row.stage==='claim').map(row=>row.category),loss?['claimed']:[])
+  assert.deepEqual(rows.filter(row=>row.stage==='handoff').map(row=>row.category),loss?['ok']:[])
+  assert.equal(rows.filter(row=>row.stage==='execute').length,loss?1:0)
   if (loss) {
-    assert.ok(rows.some(row => row.category === 'disconnected'))
-    assert.equal(rows.at(-1).stage, 'replay')
+    assert.ok(rows.some(row => row.stage==='response' && row.category === 'disconnected'))
+    const replays=rows.filter(row=>row.stage==='replay')
+    assert.deepEqual(replays.map(row=>row.phase),['cancel','confirm','status'])
+    assert.ok(replays.every(row=>row.receipt===digest(receipt.receiptId).slice(0,24)))
   }
   console.log('R27 redacted traces', traces, 'CLI', { ...receipt, requestKey: '[redacted]' })
 })
@@ -272,6 +281,10 @@ test('R18/R26 SQLite WAL · process dies between staging V6 and inserting the re
   await first.close()
   const cut = JSON.parse(first.logs().trim().split('\n').at(-1)!)
   assert.deepEqual(cut, { visible: { v: 5, m: 4, r: 0 }, staged: { v: 6, m: 6, r: 0 } })
+  const interrupted = first.logs().trim().split('\n').map(line=>JSON.parse(line))
+    .filter(row=>row.phase==='confirm')
+  assert.ok(interrupted.some(row=>row.stage==='auth'))
+  assert.ok(!interrupted.some(row=>row.stage==='delivery'))
   console.log('SIGKILL before receipt', cut)
   const cold = await gateway(t, dir, 'retry')
   assert.deepEqual(ledger(dir, 'cold reopen after SIGKILL', 1), [5, 4, 0])

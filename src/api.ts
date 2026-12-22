@@ -2,7 +2,8 @@ import { deviceRequest } from './device.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { DatabaseSync } from 'node:sqlite'
 import { failure, input, type Operation, type ResponseFor } from '../packages/contracts/index.ts'
-import { revise, uncertainPreview, type Options, type Trace } from './revision.ts'
+import { revise, uncertainPreview, type Options } from './revision.ts'
+import { revisionAttempt, type Diagnostics } from './telemetry.ts'
 import { preference } from './agent.ts'
 import { ownerDecision } from './approval.ts'
 import { assisted } from './assisted.ts'
@@ -19,10 +20,15 @@ function send(response: ServerResponse, outcome: ResponseFor<Operation>) {
   response.end(JSON.stringify(outcome))
 }
 
-export async function handle(db: DatabaseSync, request: IncomingMessage, response: ServerResponse, options: Options) {
+export async function handle(db: DatabaseSync, request: IncomingMessage, response: ServerResponse, options: Options,
+  diagnostics:Diagnostics) {
   const name = request.url!.slice('/api/v1/'.length)
   const authorization = request.headers.authorization ?? ''
-  if (!/^Bearer [a-f0-9]{64}$/.test(authorization)) return send(response, failure('unauthenticated'))
+  if (!/^Bearer [a-f0-9]{64}$/.test(authorization)) {
+    const rejected=failure('unauthenticated')
+    if (name==='task.revise' || name==='revision.status') diagnostics.attempt(response).complete(rejected)
+    return send(response,rejected)
+  }
   if (!Object.hasOwn(input, name) || request.headers['content-type']?.split(';')[0] !== 'application/json') {
     return send(response, failure('invalid'))
   }
@@ -58,20 +64,11 @@ export async function handle(db: DatabaseSync, request: IncomingMessage, respons
       operation === 'task.review' || operation === 'task.submit' || operation === 'task.continue' ||
       operation === 'task.shorten' || (operation==='task.revise' && body && typeof body==='object' &&
         'phase' in body && body.phase==='ask')) return send(response,await assisted(db,token,operation,body,options))
-  if (operation !== 'task.revise') return send(response, execute(db, token, operation, body))
-  if (!options.trace) return send(response, await revise(db, token, body, options))
-  let last: Trace | undefined
-  const start = performance.now()
-  response.once('close', () => {
-    if (last && !response.writableFinished) {
-      try {
-        options.trace?.({ correlation: last.correlation, stage: 'response', category: 'disconnected',
-          elapsedMs: Math.round(performance.now() - start) })
-      } catch {}
-    }
+  if (operation !== 'task.revise' && operation !== 'revision.status') return send(response, execute(db, token, operation, body))
+  const attempt=diagnostics.attempt(response)
+  return revisionAttempt.run(attempt,async()=>{
+    const outcome = operation==='revision.status' ? execute(db,token,operation,body) : await revise(db,token,body,options)
+    attempt.complete(outcome)
+    send(response,outcome)
   })
-  send(response, await revise(db, token, body, { ...options, trace(event) {
-    last = event
-    options.trace!(event)
-  } }))
 }
